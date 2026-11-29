@@ -31,6 +31,11 @@ VORSCHAU_ZELLEN_MAX = 4096
 TEIL_FARBEN = ("#2f6f9f", "#7a4f9f", "#2f8f6f", "#9f6f2f", "#8f2f4f", "#4f6f2f")
 
 
+#: FM-83: so viele Textzeilen hat der Meldungsbereich fest (die laengste
+#: Meldung — Info mit Patch-Angabe — braucht bei Mindestbreite vier).
+MELDUNG_ZEILEN = 5
+
+
 def _touch() -> bool:
     try:
         from src.ui.touch_keyboard import is_touch_mode
@@ -301,13 +306,25 @@ class LedMatrixAssistent(QDialog):
         f.addRow("Zeilen je Universum:", self.sp_zeilen)
         links.addWidget(g_k)
 
+        # FM-83: Info und Fehler stehen in einem Bereich FESTER Hoehe. Vorher
+        # wuchs/schrumpfte er mit der Meldung (1 bis 4 Zeilen), und die
+        # Felder darueber rutschten um 10-20 px — ein Klick auf
+        # „Verdrahtung“ traf dann „Erstes Pixel“.
+        self.meldungsbereich = QWidget()
+        mb = QVBoxLayout(self.meldungsbereich)
+        mb.setContentsMargins(0, 0, 0, 0)
+        mb.setSpacing(0)
         self.lbl_info = QLabel("")
         self.lbl_info.setWordWrap(True)
-        links.addWidget(self.lbl_info)
+        mb.addWidget(self.lbl_info)
         self.lbl_fehler = QLabel("")
         self.lbl_fehler.setWordWrap(True)
         self.lbl_fehler.setStyleSheet("color: #ff7b72;")
-        links.addWidget(self.lbl_fehler)
+        mb.addWidget(self.lbl_fehler)
+        mb.addStretch(1)
+        self.meldungsbereich.setFixedHeight(
+            self.lbl_info.fontMetrics().lineSpacing() * MELDUNG_ZEILEN + 4)
+        links.addWidget(self.meldungsbereich)
 
         zeile = QHBoxLayout()
         self.chk_patchen = QCheckBox("Gleich patchen ab Universum")
@@ -481,16 +498,19 @@ class LedMatrixAssistent(QDialog):
                 if not _ueberschreiben_fragen(
                         self, self._profil_id, f"{a.hersteller} {a.modell}", folgen):
                     return False
-                pid = fdb.update_user_profile(self._profil_id, payload)
-                try:
-                    from src.core.app_state import profil_geaendert
-                    profil_geaendert(pid)
-                except Exception:
-                    pass
+                from src.ui.dialog_hilfe import sanduhr
+                with sanduhr():       # FM-83: grosse Matrix = 2400 Kanaele
+                    pid = fdb.update_user_profile(self._profil_id, payload)
+                    try:
+                        from src.core.app_state import profil_geaendert
+                        profil_geaendert(pid)
+                    except Exception:
+                        pass
                 self.gespeichert_meldung = f"LED-Matrix „{a.modell}“ aktualisiert."
                 if state is not None:
                     try:
-                        n = LM.teile_nachziehen(state, int(pid), a)
+                        with sanduhr():
+                            n = LM.teile_nachziehen(state, int(pid), a)
                     except Exception as e:
                         n = 0
                         QMessageBox.warning(
@@ -522,7 +542,9 @@ class LedMatrixAssistent(QDialog):
                     f"Profil gespeichert, aber nicht gepatcht:\n{e}")
         try:
             from src.core.sync import SyncEvent, get_sync
-            get_sync().emit(SyncEvent.REFRESH_ALL, None)
+            from src.ui.dialog_hilfe import sanduhr
+            with sanduhr():
+                get_sync().emit(SyncEvent.REFRESH_ALL, None)
         except Exception:
             pass
         self.accept()

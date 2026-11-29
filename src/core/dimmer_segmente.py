@@ -343,14 +343,19 @@ class SegmentZiele:
     def merken(self, channels) -> None:
         """Alle Ziele aus den aktuellen Nummern neu aufbauen (nach Laden)."""
         self._ziele = {}
+        # FM-83: die Weiss-Liste EINMAL bilden (vorher je Kanal neu —
+        # quadratisch, bei 2400 Kanaelen ueber eine Sekunde).
+        weiss = self._weiss(channels)
         for c in channels:
-            self.setzen(channels, c)
+            self._setzen_mit(weiss, c)
 
     def setzen(self, channels, ch) -> None:
         """Das Ziel EINES Kanals aus seiner aktuellen Nummer uebernehmen
         (nach einer Eingabe in der Spalte oder dem Vorschlag)."""
+        self._setzen_mit(self._weiss(channels), ch)
+
+    def _setzen_mit(self, weiss, ch) -> None:
         seg = segment_von(ch)
-        weiss = self._weiss(channels)
         if seg is None or seg >= len(weiss):
             self._ziele.pop(id(ch), None)
         else:
