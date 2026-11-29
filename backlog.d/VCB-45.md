@@ -14,3 +14,5 @@ Status-Notiz: Schritte 1-4 geliefert und am Rig mit zwei Bildschirmen bestaetigt
 
 
 **Rig-Probe 22.11.2026 (Linux, zwei Bildschirme uebereinander, APC mini mk2, Probelauf):** Bank 1 geloest -> Fenster ging von selbst maximiert auf dem unteren Touch-Bildschirm auf („Bank 1 — geloest“, „Andocken“); oben weitergeblaettert, unten blieb Bank 1 stehen; APC-Pads steuern die oben angezeigte Bank (so gewollt, Entscheidung des Betreibers: der APC folgt der oberen Seite, die geloeste Bank wird per Finger bedient); Andocken stellt Bank 1 an ihrem Platz wieder her. APC-Seitentasten im Probelauf nicht belegt (MIDI-Zuordnungen liegen im echten Datenordner) — dort nicht pruefbar, kein VCB-45-Befund.
+
+**Entscheidung des Projektinhabers vom 29.11.2026:** Schritt 5 (frei blaettern im geloesten Bank-Fenster) wird gebaut — der Punkt bleibt bis dahin offen.
