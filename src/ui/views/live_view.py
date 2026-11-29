@@ -4695,7 +4695,11 @@ class LiveView(QWidget):
             self, "Gruppe erstellen",
             f"Name der neuen Gruppe ({len(self._canvas._selected_fids)} Fixture(s)):"
         )
-        if not ok or not name.strip():
+        if not ok:
+            return
+        if not name.strip():
+            # FM-84: leerer Name mit OK — nicht still nichts tun.
+            self._set_status("Keine Gruppe erstellt: bitte einen Namen eingeben")
             return
         gid = self.create_group_from_selection(name)
         if gid is not None:

@@ -77,7 +77,8 @@ Alle Anleitungen: [Übersicht](../ANLEITUNGEN.md).
    ![Gedrehter Block](img/a3_schritt05.png)
 6. Willst du die Geräte einzeln haben: Rechtsklick und **Block in Einzelzellen aufteilen**.
    ![Block aufteilen](img/a3_schritt06.png)
-7. Aus dem Block werden normale Zellen. Unten erscheint die Farb-Legende.
+7. Aus dem Block werden normale Zellen. Unten erscheint die Farb-Legende. Jede Farbe
+   darin ist genau die Farbe der Zellen dieses Geräts, auch nach dem Löschen einer Untergruppe.
    ![Einzelzellen mit Legende](img/a3_schritt07.png)
 8. Schutz gegen Schleifen: In einer Untergruppe kannst du die Obergruppe nicht als Block
    einsetzen. Sie fehlt einfach in der Liste (hier fehlt „Gesamt“).
