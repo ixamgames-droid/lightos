@@ -53,10 +53,17 @@ Universum, das du zuletzt benutzt hast.
    ![Fenster Adresskonflikte auflösen](img/a2_02_dialog.png)
 3. **Verschieb das richtige Gerät.** Klick die Zeile des Geräts an, das wandern soll — meist
    das neue. Dann klick auf **Auf Vorschlag verschieben**. Prüf vor jedem Klick, welche Zeile
-   gewählt ist.
+   gewählt ist. Nach dem Verschieben bleibt die Auswahl beim selben Gerät.
    ![Zeile wählen und verschieben](img/a2_03_zeile.png)
+
+   **Alle verschieben** löst alle Konflikte auf einmal: Je Paar weicht das Gerät mit der
+   höheren Nummer (das später gepatchte), das ältere bleibt stehen. In der Spalte
+   **Vorschlag** steht bei jedem Gerät, das wandert, seine eigene Zieladresse; beim älteren
+   steht „bleibt (älter)“.
 4. **Oder ändere die Adresse von Hand.** Doppelklick auf die Zeile öffnet **Gerät bearbeiten**.
-   Trag eine neue DMX-Adresse ein.
+   Trag eine neue DMX-Adresse ein. Ist die Zahl zu groß (das Gerät ragte über Kanal 512
+   hinaus), sagt die rote Zeile „DMX-Adresse höchstens …“; beim Verlassen des Feldes setzt
+   LightOS sie auf den Höchstwert.
    ![Gerät bearbeiten](img/a2_04_bearbeiten.png)
 5. **Achte auf die rote Zeile im Fenster.** Steht dort „Adresskonflikt mit FID …“, ist die
    Adresse belegt. Schau auf die Zahl im Feld, bevor du speicherst.
@@ -119,6 +126,6 @@ Beispiel: 20 × 40 Pixel, RGB, Fläche 30 × 50 cm.
     **Ja**.
     ![Profil aktualisieren](img/a3_10_aendern.png)
 
-**Gut zu wissen:** Bei sehr großen Matrizen (mehrere hundert Pixel) dauert das Aktualisieren
-eine Weile. Warte, bis LightOS wieder reagiert. Hast du Verdrahtung oder Startecke geändert,
+**Gut zu wissen:** Bei sehr großen Matrizen (mehrere hundert Pixel) dauern Aktualisieren und
+**Profil bearbeiten** einen Moment; solange zeigt der Mauszeiger eine Sanduhr. Hast du Verdrahtung oder Startecke geändert,
 prüfe danach die schon gepatchten Teile; im Zweifel löschst du sie und patchst die Matrix neu.

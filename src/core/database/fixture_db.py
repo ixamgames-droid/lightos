@@ -627,13 +627,32 @@ def update_user_profile(profil_id: int, payload: dict, *, engine=None) -> int:
             payload.get("beam_angle_min"), payload.get("beam_angle_max"))
         prof.zoom_inverted = bool(payload.get("zoom_inverted", False))
         _matrix_felder(prof, payload)
-        for alt in s.execute(select(FixtureMode).where(
-                FixtureMode.fixture_id == prof.id)).scalars().all():
-            s.delete(alt)
-        s.flush()
+        # FM-83: die alten Modi samt Kanaelen und Bereichen mit DREI
+        # Mengen-Abfragen loeschen. Vorher lief das ueber ``s.delete`` je
+        # Modus: die Cascade lud fuer jeden Kanal einzeln seine Bereiche nach
+        # (bei einer 20x40-Matrix rund 2400 Abfragen, gemessen 1,4 s).
+        modi_loeschen(s, prof)
         _modi_schreiben(s, prof, payload)
         s.commit()
         return int(prof.id)
+
+
+def modi_loeschen(s, prof) -> None:
+    """FM-83: alle Modi eines Profils mit Kanaelen und Bereichen loeschen —
+    dieselbe Wirkung wie die ORM-Cascade, aber in drei Abfragen."""
+    from sqlalchemy import delete
+    s.flush()                   # Kopf-Aenderungen zuerst schreiben
+    profil_id = prof.id
+    modi = select(FixtureMode.id).where(FixtureMode.fixture_id == int(profil_id))
+    kanaele = select(FixtureChannel.id).where(FixtureChannel.mode_id.in_(modi))
+    s.execute(delete(ChannelRange).where(ChannelRange.channel_id.in_(kanaele))
+              .execution_options(synchronize_session=False))
+    s.execute(delete(FixtureChannel).where(FixtureChannel.mode_id.in_(modi))
+              .execution_options(synchronize_session=False))
+    s.execute(delete(FixtureMode).where(FixtureMode.fixture_id == int(profil_id))
+              .execution_options(synchronize_session=False))
+    # Ein schon geladenes ``prof.modes`` waere sonst veraltet.
+    s.expire(prof, ["modes"])
 
 
 def _modi_schreiben(s, prof, payload: dict) -> None:
@@ -668,11 +687,13 @@ def _modi_schreiben(s, prof, payload: dict) -> None:
             white_rows=_geo_wert(m.get("white_rows")),
             white_cols=_geo_wert(m.get("white_cols")),
         )
+        # FM-83: Kanaele und Bereiche haengen ueber die Beziehungen am Modus
+        # und werden am Ende gemeinsam geschrieben (ein flush statt je Kanal
+        # einer — bei 2400 Kanaelen der Unterschied zwischen Sekunden und
+        # Sekundenbruchteilen).
         s.add(mode)
-        s.flush()
         for i, ch in enumerate(channels, 1):
             fc = FixtureChannel(
-                mode_id=mode.id,
                 channel_number=int(ch.get("channel_number", i)),
                 name=ch.get("name", f"Kanal {i}"),
                 attribute=ch.get("attribute", "raw") or "raw",
@@ -689,16 +710,15 @@ def _modi_schreiben(s, prof, payload: dict) -> None:
                 # ist er ungueltig, bleibt das Feld leer = keine Angaben.
                 laser_angaben=_laser_text(ch.get("laser")),
             )
-            s.add(fc)
-            s.flush()
+            mode.channels.append(fc)
             for r in ch.get("ranges", []):
-                s.add(ChannelRange(
-                    channel_id=fc.id,
+                fc.ranges.append(ChannelRange(
                     range_from=int(r.get("range_from", 0)),
                     range_to=int(r.get("range_to", 255)),
                     name=r.get("name", ""),
                     kind=r.get("kind", "") or "",
                 ))
+    s.flush()
 
 
 def _add_zq01424(s, mfr):

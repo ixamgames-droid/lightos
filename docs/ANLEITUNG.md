@@ -298,15 +298,15 @@ Schritt für Schritt:
   ungespeicherte Show (Speichern legt deine Kopie an).
 - **Datei → Show prüfen & reparieren…** (`Strg+Shift+R`) prüft die Show und zeigt, was gefunden wurde. Geändert wird dabei nichts; erst der Knopf **Reparieren** im Dialog behebt, was sich automatisch beheben lässt.
 
-### Das „Issues"-Banner und die Meldungen zu Knöpfen
+### Das Probleme-Banner und die Meldungen zu Knöpfen
 
 Findet LightOS beim Laden oder nach einer Patch-Änderung etwas, erscheint oben in der
 Leiste ein farbiges Feld; ein Klick darauf öffnet die Liste.
 
 | Feld | Bedeutung |
 | --- | --- |
-| rot „! N Issues" | mindestens ein Fehler |
-| gelb „* N Issues" | nur Warnungen |
+| rot „! N Probleme" (bei einem: „1 Problem") | mindestens ein Fehler |
+| gelb „* N Probleme" | nur Warnungen |
 | blau „i N Hinweis(e)" | nur Hinweise — nichts ist kaputt, aber einen Blick wert |
 
 Zwei Meldungen betreffen Knöpfe der Virtuellen Konsole mit der Aktion
