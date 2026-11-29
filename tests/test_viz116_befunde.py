@@ -336,6 +336,10 @@ class RingVorschauTest(_Basis):
         self.assertEqual(lbl.text(), "Durchmesser:")
         self.assertIn("entlang des Rings", dlg.lbl_abstand.text())
         self.assertNotIn("500", dlg.lbl_abstand.text())
+        # wie das 3D (matrix_formen.js): Band = min(D/2, Hoehe) = 15 cm,
+        # Pixelkreis-Radius 15 - 7.5 = 7.5 cm -> 2*pi*75 mm / 24 = 19.6 mm
+        dlg.sp_hoehe_cm.setValue(50)
+        self.assertIn("19.6 mm", dlg.lbl_abstand.text())
         v = dlg.vorschau
         img = v.grab().toImage()
         # Mitte frei (Hintergrund), statt eines bildhohen Streifens

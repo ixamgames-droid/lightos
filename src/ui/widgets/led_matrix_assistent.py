@@ -394,10 +394,16 @@ class LedMatrixAssistent(QDialog):
             if lbl is not None:
                 lbl.setText(beim_ring if ring else normal)
         if ring and a.breite_px > 0 and a.breite_cm > 0:
-            entlang = math.pi * float(a.breite_cm) * 10.0 / int(a.breite_px)
+            # Wie matrix_formen.js: Band = min(Radius, Hoehe), die aeussere
+            # Pixelreihe liegt eine halbe Reihenbreite innerhalb des Rands.
+            d = float(a.breite_cm)
+            band = min(d / 2.0, float(a.hoehe_cm) if a.hoehe_cm > 0 else d / 2.0)
+            rad = max(0.0, d / 2.0 - 0.5 * band / max(1, int(a.hoehe_px)))
+            umfang = 2.0 * math.pi * rad
+            entlang = umfang * 10.0 / int(a.breite_px)
             self.lbl_abstand.setText(
                 f"{entlang:.1f} mm entlang des Rings "
-                f"(Umfang {math.pi * float(a.breite_cm):.0f} cm)")
+                f"(Pixelkreis {umfang:.0f} cm)")
         fehler = a.fehler()
         if (not fehler and self._state is not None
                 and self.chk_patchen.isChecked()):
