@@ -7,3 +7,5 @@ Status-Notiz: Teil (b) Runde 23.11.2026: 10 Renderer-Bilder mit echter UI-Aender
 **Live-Sichtung:** Xephyr :7 und App als Probelauf liefen, die App bleibt aber ohne Lizenzdatei am Testlizenz-Dialog stehen; die Lizenz liegt nur im echten Datenordner. Abgleich deshalb ueber den Renderer (gleiche MainWindow offscreen in der Sandbox). Klickwege selbst sind damit nicht geprueft.
 
 **Offen (Rest-Liste im Audit, Abschnitt 3):** VC-Smart-Build-Karten (eigene Renderer-Szene mit Dimmer-Matrix noetig), VC-Workflow- und VC-Elemente-Bilder ohne „Pixelraster“, Patch-&-Gruppen-Bilder (alte Patch-Toolbar), Ordner aus der Zeit vor dem 14.07. mit archivierten Shows (Ablaeufe, Hochzeit, Test123, Colorfade, Farbchase, Matrix-Effekte, Moving Heads, tutorial_matrix, images), Kopfzeilen-Drift in BPM-Manager, 3D-Bilder nur am echten Bildschirm; Live-Runde mit Lizenz im Wegwerf-Ordner.
+
+**Entscheidung des Projektinhabers vom 29.11.2026:** Die 177 unverlinkten alten Handaufnahmen duerfen geloescht werden; die uebrigen veralteten Bilder werden nach und nach mit dem Renderer bzw. aus Live-Klicktests neu erzeugt.

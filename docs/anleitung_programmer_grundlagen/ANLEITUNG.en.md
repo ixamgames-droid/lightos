@@ -199,7 +199,12 @@ create one:
    selection. If nothing is selected, nothing happens apart from the hint
    „Keine Geräte ausgewählt“ (no fixtures selected). Right-clicking the tile opens a menu
    with **Anwenden** (apply), **Überschreiben (Programmer)** (overwrite from Programmer),
-   **In Ordner verschieben…** (move to folder) and **Löschen** (delete).
+   **Umbenennen…** (rename), **In Ordner verschieben…** (move to folder) and
+   **Löschen** (delete).
+
+If the name already exists in this tab, LightOS appends a number („Rot (2)“) and says
+so next to the button. Long names end with „…“ on the tile; the full name is in the
+tooltip.
 
 Recording without a selection takes the whole content of the Programmer.
 

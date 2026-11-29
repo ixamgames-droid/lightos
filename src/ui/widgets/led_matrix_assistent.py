@@ -540,6 +540,10 @@ class LedMatrixAssistent(QDialog):
                 QMessageBox.warning(
                     self, TITEL,
                     f"Profil gespeichert, aber nicht gepatcht:\n{e}")
+        elif self._profil_id is None:
+            # OUT-85 (5e): sagen, wie es weitergeht, statt still zu schliessen.
+            self.gespeichert_meldung += (
+                " Noch nicht gepatcht — im Patch-Reiter hinzufügen.")
         try:
             from src.core.sync import SyncEvent, get_sync
             from src.ui.dialog_hilfe import sanduhr
@@ -549,3 +553,49 @@ class LedMatrixAssistent(QDialog):
             pass
         self.accept()
         return True
+
+
+def assistent_oeffnen(parent, *, state=None, patchen_vorgabe: bool | None = None,
+                      nach_speichern=None) -> int | None:
+    """OUT-85 (5e): Assistent fuer ein NEUES Profil oeffnen, danach Rueckmeldung.
+
+    Aus Datenbank > LED-Matrix-Assistent schloss „In Bibliothek speichern“
+    ohne ein Wort und ohne „gleich patchen“, weil kein AppState mitkam. Jetzt
+    kommt er mit (``state``, sonst der geladene), ``patchen_vorgabe`` setzt den
+    Haken vor, und die Meldung (gespeichert, ggf. „n Gerät(e) gepatcht“) steht
+    in der Statusleiste des Fensters. Gibt die Profil-ID zurueck oder ``None``.
+    """
+    from src.ui import dialog_hilfe
+    if state is None:
+        state = _state_oder_none()
+    dlg = LedMatrixAssistent(parent, state=state)
+    if patchen_vorgabe is not None and state is not None:
+        dlg.chk_patchen.setChecked(bool(patchen_vorgabe))
+    with dialog_hilfe.offen(dlg):
+        if not dlg.exec() or dlg.saved_id is None:
+            return None
+        pid, meldung = int(dlg.saved_id), dlg.gespeichert_meldung
+    if nach_speichern is not None:
+        try:
+            nach_speichern(pid)
+        except Exception:
+            pass
+    meldung_zeigen(parent, meldung)
+    return pid
+
+
+def meldung_zeigen(parent, text: str, ms: int = 8000) -> bool:
+    """Meldung in der Statusleiste des Fensters von ``parent``; ohne
+    Statusleiste ein kurzer Hinweis-Dialog. ``True`` = gezeigt."""
+    if not text:
+        return False
+    fenster = parent.window() if parent is not None else None
+    leiste = getattr(fenster, "statusBar", None)
+    if callable(leiste):
+        try:
+            leiste().showMessage(text, ms)
+            return True
+        except Exception:
+            pass
+    QMessageBox.information(parent, TITEL, text)
+    return True

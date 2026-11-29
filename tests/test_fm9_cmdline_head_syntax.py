@@ -295,8 +295,10 @@ class EchterAppStateTests(unittest.TestCase):
         res = parse("1 thru 2 @ 50").execute(self.st)
         self.assertTrue(res.ok, res.message)
         self.assertEqual(sorted(self.st.programmer.get(1, {})), ["intensity"])
-        self.assertEqual(self.st.get_selected_cells(), [],
-                         "ein reiner Wert-Befehl aendert die Auswahl nicht")
+        # UI-146 (6): die getippte Auswahl wird mitgewaehlt — als GANZE
+        # Geraete, ohne Kopf-Einschraenkung (Bestandspfad bleibt kopf-frei).
+        self.assertEqual(sorted(self.st.get_selected_cells()), ["1", "2"],
+                         "getippte Auswahl = ganze Geraete, keine Koepfe")
 
     def test_geklickte_auswahl_wirkt_weiter_wie_in_a7(self):
         self.st.set_selected_cells(["2:1"])

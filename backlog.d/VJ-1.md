@@ -16,3 +16,5 @@ Titel: Visuals auf Bildschirmen: Musik-Effekte, Laufschrift und Tunnel ueber HDM
 **Erledigt, wenn:** mindestens ein zweiter Bildschirm per HDMI im Vollbild einen Musik-Effekt und einen pulsierenden Text zeigt, waehlbar ueber VC/Cue, mit Recherche-Ergebnis zu Video-Wall/NDI in docs/; weitere Wege als eigene Folgepunkte.
 
 **Ergaenzung des Projektinhabers (29.11.2026):** Der Bildschirm bzw. die Video-Wall soll ein **eigenes Fixture** sein — gepatcht wie ein Geraet (Bildschirm-/Video-Wall-Profil mit Groesse/Aufloesung/Anordnung), im **3D-Visualisierer** als Flaeche platzierbar und dort mit Vorschau des Inhalts sichtbar. Darauf lassen sich wie bei Lampen Funktionen „schicken“: Dimmer/Helligkeit, Farbe, **Stroboskop**, Effekt-Auswahl und Text — ueber Programmer, Szenen/Cues, VC und die Matrix-/Effekt-Engine (Video-Wall als Pixel-Raster wie eine LED-Matrix). Die Ausgabe an den echten Bildschirm laeuft ueber den HDMI-Ausgang (Vollbild auf dem gewaehlten Monitor) statt ueber DMX.
+
+**Entscheidung des Projektinhabers vom 29.11.2026:** VJ-1 ist das naechste grosse Vorhaben.

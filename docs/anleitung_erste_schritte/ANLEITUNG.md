@@ -95,7 +95,9 @@ Ein Klick auf einen Namen wechselt den Arbeitsbereich. Mit der Tastatur geht es 
    Grand Master, Blackout und NOT-AUS verrechnet. Unter jedem Gerät steht sein Name
    aus dem Patch (lange Namen gekürzt, die Nummer am Ende bleibt stehen). Heißen
    mehrere Geräte gleich oder ist zu wenig Platz, steht dort Kürzel + Nummer
-   (z. B. „MH 9"); ausgewählte Geräte zeigen ihren Namen auch bei wenig Platz.
+   (z. B. „MH 9"); ausgewählte Geräte zeigen ihren Namen auch bei wenig Platz —
+   außer zwei ausgewählte liegen so dicht, dass die Namen ineinanderlaufen
+   würden, dann steht dort die Nummer. Den vollen Namen zeigt die Info-Box.
 
    ![2D-Bühne der Demo-Show: acht PARs mit Farbverlauf von Rot nach Blau, darüber zwei Washes und zwei Spots, vorne die LED-Leiste; unter jedem Symbol der Gerätename, markiert „PAR 1" (1), „Spot 1" (2) und „LED-Leiste" (3)](img/12_buehne_namen.png)
 

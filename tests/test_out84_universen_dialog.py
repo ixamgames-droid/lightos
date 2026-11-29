@@ -5,6 +5,10 @@
 * OUT-85 (1): Art-Net und „Matrix verteilen“ lehnen ungueltige IPs ab.
 * OUT-85 (2): Schliessen mit ungespeicherten Aenderungen fragt nach.
 * OUT-85 (3): Loeschen eines Universums mit gepatchten Geraeten warnt.
+* OUT-85 Rest: sACN-Unicast-IP und die IP-Spalte beim Speichern werden
+  geprueft; „Übernehmen“ fragt bei ungespeicherten Universen-Aenderungen;
+  (5b) zweizeiliger WLED-Status verschiebt die Knopfreihe nicht;
+  (5e) LED-Matrix-Assistent aus dem Menue meldet sich und bietet Patchen an.
 
 Wegwerf-universes.json (tmp_path), kein Netz, Ausgaben sind Attrappen.
 Beispiel-IPs nur 192.0.2.x.
@@ -338,3 +342,238 @@ def test_loeschen_ohne_geraete_fragt_nicht(umgebung, monkeypatch):
     d._univ_delete()
     assert not [m for m in _MB.meldungen if m[0] == "question"]
     assert d._univ_table.rowCount() == 1 and _num(d, 0) == "1"
+
+
+# ── OUT-85 Rest: sACN-Unicast-IP ────────────────────────────────────────────
+
+@pytest.mark.parametrize("ip", ["abc", "999.1.1", "192.0.2"])
+def test_sacn_unicast_lehnt_ungueltige_ip_ab(umgebung, ip):
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    vorher = pfad.read_text(encoding="utf-8")
+    d._check_sacn.setChecked(True)
+    d._check_sacn_multicast.setChecked(False)
+    d._edit_sacn_ip.setText(ip)
+    d._apply_sacn()
+    text = d._lbl_sacn_status.text()
+    assert "keine gültige IP" in text and "Aktiv" not in text
+    assert pfad.read_text(encoding="utf-8") == vorher
+
+
+def test_sacn_gueltig_und_multicast_weiter_moeglich(umgebung):
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    d._spin_sacn_univ.setValue(1)
+    d._check_sacn.setChecked(True)
+    d._check_sacn_multicast.setChecked(False)
+    d._edit_sacn_ip.setText("192.0.2.20")
+    d._apply_sacn()
+    assert "Unicast → 192.0.2.20" in d._lbl_sacn_status.text()
+    d._check_sacn_multicast.setChecked(True)
+    d._edit_sacn_ip.setText("abc")          # bei Multicast egal
+    d._apply_sacn()
+    assert "Multicast" in d._lbl_sacn_status.text()
+
+
+# ── OUT-85 Rest: IP-Spalte beim Speichern ───────────────────────────────────
+
+@pytest.mark.parametrize("typ", ["ArtNet", "DDP", "sACN"])
+def test_speichern_lehnt_ungueltige_ip_in_der_spalte_ab(umgebung, typ):
+    oc, pfad, state, bauen = umgebung
+    d = bauen([{"num": 1, "name": "Main", "output": typ, "patch": "192.0.2.5"}])
+    vorher = pfad.read_text(encoding="utf-8")
+    d._univ_table.item(0, 3).setText("abc")
+    assert d._univ_save() is False
+    assert pfad.read_text(encoding="utf-8") == vorher
+    warn = [m for m in _MB.meldungen if m[0] == "warning"]
+    assert warn and "Ungültige IP" in warn[0][1] and "Zeile 1" in warn[0][2]
+
+
+def test_speichern_gueltige_leere_ip_und_port_bleiben_erlaubt(umgebung):
+    oc, pfad, state, bauen = umgebung
+    d = bauen([{"num": 1, "name": "A", "output": "ArtNet", "patch": ""},
+               {"num": 2, "name": "B", "output": "DDP", "patch": "192.0.2.50"},
+               {"num": 3, "name": "C", "output": "Enttec", "patch": "/dev/ttyUSB0"}])
+    assert d._univ_save() is True
+    rows = json.loads(pfad.read_text(encoding="utf-8"))
+    assert [r["patch"] for r in rows] == ["", "192.0.2.50", "/dev/ttyUSB0"]
+
+
+# ── OUT-85 Rest: „Übernehmen“ mit ungespeicherten Universen-Aenderungen ─────
+
+def _neue_ddp_zeile(d):
+    d._univ_add()
+    z = d._univ_table.rowCount() - 1
+    d._univ_table.item(z, 3).setText("192.0.2.70")
+    assert d.univ_ungespeichert()
+    return z
+
+
+def test_uebernehmen_fragt_und_zurueck_uebernimmt_nichts(umgebung, monkeypatch):
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    vorher = pfad.read_text(encoding="utf-8")
+    gefragt = []
+    monkeypatch.setattr(d, "_univ_rueckfrage",
+                        lambda **k: gefragt.append(k) or "zurueck")
+    _neue_ddp_zeile(d)
+    d._spin_artnet_univ.setValue(1)
+    d._edit_artnet_ip.setText("192.0.2.10")
+    d._check_artnet.setChecked(True)
+    d._apply_artnet()
+    assert gefragt == [{"anlass": "uebernehmen"}]
+    assert "Nicht übernommen" in d._lbl_artnet_status.text()
+    assert pfad.read_text(encoding="utf-8") == vorher
+    assert d._univ_table.rowCount() == 3          # neue Zeile noch da
+    d._check_sacn.setChecked(True)
+    d._apply_sacn()
+    assert len(gefragt) == 2 and "Nicht übernommen" in d._lbl_sacn_status.text()
+    assert d._univ_table.rowCount() == 3
+
+
+def test_uebernehmen_speichern_behaelt_neue_zeile(umgebung, monkeypatch):
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    monkeypatch.setattr(d, "_univ_rueckfrage", lambda **k: "speichern")
+    _neue_ddp_zeile(d)
+    d._spin_artnet_univ.setValue(1)
+    d._edit_artnet_ip.setText("192.0.2.10")
+    d._check_artnet.setChecked(True)
+    d._apply_artnet()
+    assert d._lbl_artnet_status.text().startswith("Aktiv → 192.0.2.10")
+    rows = json.loads(pfad.read_text(encoding="utf-8"))
+    assert [r["num"] for r in rows] == [1, 2, 3]
+    assert rows[0]["output"] == "ArtNet" and rows[2]["patch"] == "192.0.2.70"
+    assert d._univ_table.rowCount() == 3 and not d.univ_ungespeichert()
+
+
+def test_uebernehmen_verwerfen_laedt_neu(umgebung, monkeypatch):
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    monkeypatch.setattr(d, "_univ_rueckfrage", lambda **k: "verwerfen")
+    _neue_ddp_zeile(d)
+    d._spin_artnet_univ.setValue(1)
+    d._edit_artnet_ip.setText("192.0.2.10")
+    d._check_artnet.setChecked(True)
+    d._apply_artnet()
+    assert d._lbl_artnet_status.text().startswith("Aktiv → 192.0.2.10")
+    assert d._univ_table.rowCount() == 2
+
+
+def test_uebernehmen_ohne_aenderung_fragt_nicht(umgebung, monkeypatch):
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    gefragt = []
+    monkeypatch.setattr(d, "_univ_rueckfrage",
+                        lambda **k: gefragt.append(k) or "zurueck")
+    d._spin_artnet_univ.setValue(1)
+    d._edit_artnet_ip.setText("192.0.2.10")
+    d._check_artnet.setChecked(True)
+    d._apply_artnet()
+    assert not gefragt
+    assert d._lbl_artnet_status.text().startswith("Aktiv → 192.0.2.10")
+
+
+def test_rueckfrage_beim_uebernehmen_nennt_das_neuladen(umgebung, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    oc, pfad, state, bauen = umgebung
+    monkeypatch.setattr(oc, "QMessageBox", QMessageBox)
+    d = bauen(ZWEI)
+    gesehen = {}
+
+    def exec_(box):
+        gesehen["text"] = box.informativeText()
+        gesehen["default"] = box.defaultButton().text()
+        return 0
+    monkeypatch.setattr(QMessageBox, "exec", exec_)
+    assert d._univ_rueckfrage(anlass="uebernehmen") == "zurueck"
+    assert "neu aus der Datei" in gesehen["text"]
+    assert gesehen["default"] == "Zurück"
+
+
+# ── OUT-85 (5b): zweizeiliger WLED-Status ───────────────────────────────────
+
+def test_zweizeiliger_wled_status_verschiebt_knoepfe_nicht(umgebung):
+    from PySide6.QtWidgets import QTabWidget
+    oc, pfad, state, bauen = umgebung
+    d = bauen(ZWEI)
+    tabs = d.findChild(QTabWidget)
+    for i in range(tabs.count()):
+        if tabs.tabText(i) == "Universen":
+            tabs.setCurrentIndex(i)
+    d.resize(640, 700)
+    d.show()
+    assert _warten_bis(d.isVisible)
+    btn = d._btn_wled_suchen
+
+    def lage():
+        return (btn.mapTo(d, btn.rect().topLeft()).y(), btn.height())
+
+    d._lbl_wled_status.setText("Kurz.")
+    _warten_bis(lambda: False, 0.2)
+    eine = lage()
+    lbl = d._lbl_wled_status
+    zeile = lbl.fontMetrics().lineSpacing()
+    # So viele Woerter, dass die Meldung genau ZWEI Zeilen braucht.
+    woerter = "Keine WLED gefunden — die IP im Feld Patch eintragen".split()
+    text = ""
+    i = 0
+    while lbl.heightForWidth(lbl.width()) < 1.5 * zeile:
+        text = (text + " " + woerter[i % len(woerter)]).strip()
+        lbl.setText(text)
+        i += 1
+    assert lbl.heightForWidth(lbl.width()) < 2.5 * zeile
+    _warten_bis(lambda: False, 0.2)
+    assert lage() == eine
+
+
+# ── OUT-85 (5e): LED-Matrix-Assistent aus dem Menue ─────────────────────────
+
+class _State:
+    def get_patched_fixtures(self):
+        return []
+
+
+def test_matrix_assistent_menue_meldet_und_bietet_patchen(monkeypatch):
+    from PySide6.QtWidgets import QApplication, QMainWindow
+    QApplication.instance() or QApplication([])
+    from src.ui.widgets import led_matrix_assistent as LMA
+    from src.ui.main_window import MainWindow
+    gesehen = {}
+
+    def exec_(dlg):
+        gesehen["state"] = dlg._state
+        gesehen["angeboten"] = not dlg.chk_patchen.isHidden()
+        gesehen["haken"] = dlg.chk_patchen.isChecked()
+        dlg.saved_id = 7
+        dlg.gespeichert_meldung = "LED-Matrix „M1“ gespeichert."
+        return 1
+    monkeypatch.setattr(LMA.LedMatrixAssistent, "exec", exec_)
+    fenster = QMainWindow()
+    fenster._state = _State()
+    MainWindow._open_matrix_assistent(fenster)
+    assert gesehen == {"state": fenster._state, "angeboten": True,
+                       "haken": False}
+    assert "gespeichert" in fenster.statusBar().currentMessage()
+    fenster.deleteLater()
+
+
+def test_matrix_assistent_speichern_sagt_wie_es_weitergeht(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from src.ui.widgets import led_matrix_assistent as LMA
+    from src.core.database import fixture_db as fdb
+    from src.ui.widgets import fixture_generator as fg
+    import src.core.sync as sync
+    monkeypatch.setattr(fdb, "create_user_profile", lambda payload: 77)
+    monkeypatch.setattr(fg, "profil_dubletten", lambda *a, **k: [])
+    monkeypatch.setattr(sync, "get_sync",
+                        lambda: type("S", (), {"emit": lambda *a: None})())
+    dlg = LMA.LedMatrixAssistent(state=_State())
+    dlg.ed_hersteller.setText("Test")
+    dlg.ed_modell.setText("M1")
+    dlg.chk_patchen.setChecked(False)
+    assert dlg.speichern() is True
+    assert dlg.saved_id == 77
+    assert "Noch nicht gepatcht" in dlg.gespeichert_meldung
+    dlg.deleteLater()

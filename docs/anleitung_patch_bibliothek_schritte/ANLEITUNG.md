@@ -83,7 +83,10 @@ Beispiel: 20 × 40 Pixel, RGB, Fläche 30 × 50 cm.
 ![Ablauf: LED-Matrix-Assistent](img/a3_ablauf.gif)
 
 1. **Starte den Assistenten.** Im Patch klickst du auf **LED-Matrix…**. Ohne Patchen geht es
-   auch über das Menü **Datenbank → LED-Matrix-Assistent…**.
+   auch über das Menü **Datenbank → LED-Matrix-Assistent…**; dort ist **Gleich patchen ab
+   Universum** zunächst aus, du kannst es aber anhaken. Nach dem Speichern sagt die
+   Statusleiste, was passiert ist (zum Beispiel „gespeichert … Noch nicht gepatcht — im
+   Patch-Reiter hinzufügen“ oder „5 Gerät(e) gepatcht“).
    ![Knopf LED-Matrix](img/a3_01_knopf.png)
 2. **Gib die Größe ein.** Breite **20 Pixel**, Höhe **40 Pixel**, Fläche **30 cm** breit und
    **50 cm** hoch. Kanalformat **RGB**. Den Pixelabstand (15 × 12,5 mm) rechnet LightOS selbst

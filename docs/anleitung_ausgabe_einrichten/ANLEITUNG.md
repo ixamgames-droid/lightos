@@ -286,7 +286,8 @@ Reiter **sACN (E1.31)**:
 3. **Multicast (239.255.0.x)** — Standard. Jeder sACN-Empfänger im Netz, der dieses
    Universum hört, bekommt die Daten.
 4. **Unicast Ziel-IP:** — nur wenn der Haken bei Multicast **aus** ist: die Adresse eines
-   einzelnen Empfängers. Leer bleibt es Multicast.
+   einzelnen Empfängers. Leer bleibt es Multicast. Eine unvollständige oder falsche
+   Adresse (`abc`, `999.1.1`) nimmt **Übernehmen** nicht an und sagt es im Status.
 5. **Übernehmen** — richtet den Ausgang ein und speichert ihn; Status zum Beispiel
    `Aktiv · Multicast (239.255.0.x) · Universum 1 (gespeichert)`.
 
@@ -373,10 +374,16 @@ Jede Zeile ist ein Universum: **#** (1–32), **Name** (frei wählbar) und:
 
 Wer den Dialog mit ungespeicherten Änderungen in diesem Reiter schließt (**Schließen**,
 Esc oder das Fenster-X), wird gefragt: **Speichern**, **Verwerfen** oder **Zurück**
-(Voreinstellung, auch mit Esc).
+(Voreinstellung, auch mit Esc). Dieselbe Frage kommt vor **Übernehmen** bzw.
+**Verbinden** in den Reitern Enttec, uDMX, Art-Net und sACN, denn danach lädt die Tabelle
+neu aus der Datei: **Zurück** übernimmt dann nichts, **Verwerfen** übernimmt und lässt die
+ungespeicherten Zeilen fallen, **Speichern** speichert erst die Tabelle.
 
 Beim Speichern prüft LightOS die Tabelle und meldet sich, wenn
 
+- in einer Zeile **Art-Net**, **sACN** oder **DDP (WLED)** unter **Patch** keine gültige
+  IP-Adresse steht (*Ungültige IP-Adresse — nicht gespeichert*, mit Zeilennummer). Leer ist
+  erlaubt (Art-Net = an alle, sACN = Multicast).
 - **eine Nummer doppelt** vorkommt (*Doppelte Universumsnummer — nicht gespeichert*). Dann
   wird **nichts** gespeichert, sonst überschriebe eine Zeile die andere und ein Ausgang
   ginge verloren. Eine **#** ändern und erneut speichern.
