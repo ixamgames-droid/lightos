@@ -763,6 +763,50 @@ class _KioskNotausMeldung(QLabel):
         ev.accept()
 
 
+class StatusLeiste(QStatusBar):
+    """VIZ-116 (6): Statusleiste, die eine Meldung auch beim ersten Zeigen
+    vor die normalen Felder stellt.
+
+    ``QStatusBar.showMessage`` blendet die normalen Felder nur aus, wenn sie
+    gerade sichtbar sind. Kommt die Meldung („Show … geladen") vor dem ersten
+    ``show()`` des Fensters, werden die Felder danach trotzdem gezeigt — und
+    Meldung und „Enttec: nicht gefunden" lagen unten links uebereinander.
+    Hier holt ``showEvent`` das Ausblenden nach; ``clearMessage`` (auch nach
+    Ablauf der Zeit) bringt die Felder wie gewohnt zurueck."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._normale_felder: list = []
+
+    def addWidget(self, widget, stretch=0):  # noqa: N802 (Qt-Name)
+        self._normale_felder.append(widget)
+        super().addWidget(widget, stretch)
+
+    def insertWidget(self, index, widget, stretch=0):  # noqa: N802 (Qt-Name)
+        self._normale_felder.append(widget)
+        return super().insertWidget(index, widget, stretch)
+
+    def removeWidget(self, widget):  # noqa: N802 (Qt-Name)
+        if widget in self._normale_felder:
+            self._normale_felder.remove(widget)
+        super().removeWidget(widget)
+
+    def showEvent(self, event):  # noqa: N802 (Qt-Name)
+        super().showEvent(event)
+        if not self.currentMessage():
+            return
+        for w in self._normale_felder:
+            try:
+                if w.isVisible():
+                    w.hide()
+                    # wie QStatusBar intern: „nicht vom Nutzer versteckt", damit
+                    # clearMessage das Feld wieder zeigt
+                    w.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide,
+                                   False)
+            except RuntimeError:
+                pass
+
+
 class MainWindow(QMainWindow):
     # UI-93: dieses Fenster verteilt Rueckgaengig/Wiederholen selbst (event());
     # eingebettete Ansichten schalten ihre eigenen Kuerzel dafuer ab.
@@ -1978,6 +2022,10 @@ class MainWindow(QMainWindow):
     # ── Statusbar ─────────────────────────────────────────────────────────────
 
     def _setup_statusbar(self):
+        # VIZ-116 (6): eigene Leiste, s. StatusLeiste (Startmeldung ueberlagerte
+        # sonst die Felder).
+        if not isinstance(self.statusBar(), StatusLeiste):
+            self.setStatusBar(StatusLeiste(self))
         sb = self.statusBar()
         self._lbl_enttec   = QLabel("Enttec: --")
         # UI-24e: Enttec-Status anklickbar → Output-Einstellungen öffnen.

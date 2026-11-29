@@ -10,6 +10,9 @@
 4. Eine neu gepatchte Matrix landet unter dem Rig, nicht oben links; das
    2D-Symbol zeigt Bauform und Raster.
 5. Ring-Vorschau im Assistenten ist ein Kranz, keine bildhohen Streifen.
+6. Kosmetik: dicht beieinander liegende ausgewaehlte Geraete zeigen die
+   Nummer statt ineinanderlaufender Namen; eine Statusmeldung vor dem ersten
+   Zeigen des Fensters liegt nicht ueber den Feldern der Statusleiste.
 
 Alles offscreen, Wegwerf-Show, frische Bibliothek (nie die echte fixtures.db).
 """
@@ -354,3 +357,89 @@ class RingVorschauTest(_Basis):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# 6. Kosmetik: Beschriftungen, Listennamen, Statuszeile beim Start
+# ════════════════════════════════════════════════════════════════════════════
+
+class KosmetikTest(_LiveViewBasis):
+
+    def _rig(self, labels):
+        from src.core.database.models import FixtureProfile, PatchedFixture
+        with Session(self.eng) as s:
+            p = s.execute(select(FixtureProfile).where(
+                FixtureProfile.source == "builtin")).scalars().first()
+            pid, name, n = p.id, p.name, int(p.modes[0].channel_count)
+            mode, ft = p.modes[0].name, p.fixture_type
+        for i, lab in enumerate(labels, start=1):
+            self.state.add_fixture(PatchedFixture(
+                fid=i, label=lab, fixture_profile_id=pid, mode_name=mode,
+                universe=1, address=1 + (i - 1) * n, channel_count=n,
+                fixture_name=name, fixture_type=ft))
+
+    def test_abstand_nur_unter_ausgewaehlten(self):
+        from src.ui.views.live_view import abstaende_unter
+        pos = {1: (100.0, 100.0), 2: (110.0, 100.0), 3: (400.0, 100.0)}
+        self.assertEqual(abstaende_unter(pos, {1}), {1: 1e9})
+        g = abstaende_unter(pos, {1, 3})
+        self.assertAlmostEqual(g[1], 300.0)
+        self.assertAlmostEqual(abstaende_unter(pos, {1, 2})[2], 10.0)
+        self.assertEqual(abstaende_unter(pos, {7}), {})
+
+    def _gezeichnete_labels(self, lv):
+        from unittest import mock
+        from src.ui.views import live_view as LVM
+        gesehen = {}
+        echt = LVM.FixtureRenderer.draw
+
+        def spion(painter, rt, x, y, size, color, intensity, label, **kw):
+            gesehen[(round(x), round(y))] = label
+            return echt(painter, rt, x, y, size, color, intensity, label, **kw)
+
+        c = lv._canvas
+        img = QImage(c.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        with mock.patch.object(LVM.FixtureRenderer, "draw", staticmethod(spion)):
+            c.render(img)
+        return gesehen
+
+    def test_ausgewaehlte_namen_laufen_nicht_ineinander(self):
+        # Spider liegt (fast) auf dem PAR — Rahmen ueber beide waehlt beide aus.
+        self._rig(["ZQ01424 1", "SPIDER14 1", "Einzelner Wash"])
+        lv = self._view(1200, 800)
+        c = lv._canvas
+        c._positions = {1: (400.0, 400.0), 2: (404.0, 400.0), 3: (800.0, 400.0)}
+        c._compute_label_gaps()
+        c.zoom = 1.0
+        c._selected_fids = [1, 2, 3]
+        lab = self._gezeichnete_labels(lv)
+        self.assertEqual(lab[(400, 400)], "1")
+        self.assertEqual(lab[(404, 400)], "2")
+        self.assertEqual(lab[(800, 400)], "Einzelner Wash",
+                         "ein freistehendes ausgewaehltes Geraet zeigt seinen Namen")
+        # Nur EINES ausgewaehlt -> es zeigt seinen Namen wie bisher
+        c._selected_fids = [2]
+        lab = self._gezeichnete_labels(lv)
+        self.assertEqual(lab[(404, 400)], "SPIDER14 1")
+
+
+class StatuszeileBeimStartTest(unittest.TestCase):
+
+    def test_meldung_vor_dem_zeigen_verdeckt_nichts(self):
+        from PySide6.QtWidgets import QLabel, QMainWindow
+        from src.ui.main_window import StatusLeiste
+        _app()
+        w = QMainWindow()
+        self.addCleanup(w.deleteLater)
+        sb = StatusLeiste()
+        w.setStatusBar(sb)
+        lbl = QLabel("Enttec: nicht gefunden")
+        sb.addWidget(lbl)
+        sb.addPermanentWidget(QLabel("Ausgabe"))
+        sb.showMessage("Show 'Rig' geladen", 60000)   # noch vor show()
+        w.show()
+        _app().processEvents()
+        self.assertFalse(lbl.isVisible(), "Meldung und Feld lagen uebereinander")
+        sb.clearMessage()
+        _app().processEvents()
+        self.assertTrue(lbl.isVisible(), "nach der Meldung kommt das Feld zurueck")

@@ -1072,6 +1072,29 @@ def buehnen_label_waehlen(sb: dict, lod: int, screen_gap: float) -> tuple[str, b
     return sb["label"], sb["ist_name"]
 
 
+def abstaende_unter(positionen: dict, fids) -> dict:
+    """VIZ-116 (6): Welt-Abstand jedes Geraets in ``fids`` zum naechsten
+    ANDEREN Geraet aus ``fids`` -> {fid: abstand}; ohne Partner 1e9.
+
+    Ausgewaehlte/hervorgehobene Geraete zeigen immer ihr volles Label. Liegen
+    zwei davon dicht beieinander (Rahmen ueber eine Reihe, Spider auf einem
+    PAR), liefen ihre Namen ineinander („SPIDER14 1" ueber „ZQ01424 1"). Der
+    Abstand zu den uebrigen Nachbarn zaehlt hier bewusst nicht: die zeigen
+    nur die kurze Nummer oder gar nichts."""
+    pts = [(f, positionen[f]) for f in fids if f in positionen]
+    out: dict = {}
+    for fid, (x, y) in pts:
+        best = 1e9
+        for ofid, (ox, oy) in pts:
+            if ofid == fid:
+                continue
+            d = ((x - ox) ** 2 + (y - oy) ** 2) ** 0.5
+            if d < best:
+                best = d
+        out[fid] = best
+    return out
+
+
 def _lod_for_screen_gap(screen_gap: float) -> int:
     """UI-26/QOL: Bildschirm-Abstand zum naechsten Nachbarn -> Label-Detailgrad.
     0 = volles Label + Intensity% + FX-Badge, 1 = nur Kurz-Label, 2 = kein Text.
@@ -2844,6 +2867,19 @@ class StageCanvas(QWidget):
         vorab = self._effekt_vorab(running)  # VIZ-70: Effekt-Zuordnung je Bild
         animiert = False
         info_box_data = None  # (fixture, color, intensity, pan, tilt, effects, x, y)
+        # VIZ-116 (6): Abstand der immer voll beschrifteten Geraete untereinander.
+        _vorn = set(self._selected_fids) | set(self._teil_fids) | set(self._highlight_fids)
+        # Zwischengespeichert: bei Strg+A ueber ein grosses Rig waere das je
+        # Bild O(n^2); neu gerechnet nur, wenn Auswahl oder deren Lage wechselt.
+        _vorn_gap: dict = {}
+        if len(_vorn) > 1:
+            _schl = tuple(sorted((f, self._positions.get(f)) for f in _vorn))
+            _cache = getattr(self, "_vorn_gap_cache", None)
+            if _cache is not None and _cache[0] == _schl:
+                _vorn_gap = _cache[1]
+            else:
+                _vorn_gap = abstaende_unter(self._positions, _vorn)
+                self._vorn_gap_cache = (_schl, _vorn_gap)
 
         lese = self._wert_leser()
         fp_map, self._tick_fp = self._tick_fp, None
@@ -2892,7 +2928,10 @@ class StageCanvas(QWidget):
             if (fixture.fid in self._selected_fids or _teil
                     or fixture.fid in self._highlight_fids):
                 _lod = 0
-                _gap = 1e9      # der Nutzer will genau dieses Geraet lesen
+                # Der Nutzer will genau dieses Geraet lesen — den Namen aber nur,
+                # wenn er nicht in den eines ebenfalls ausgewaehlten Nachbarn
+                # laeuft (VIZ-116); sonst Nummer wie bei den uebrigen.
+                _gap = _vorn_gap.get(fixture.fid, 1e9) * self.zoom
             # DEMO-9: LOD 1 -> Nummer; LOD 0 -> Name nur, wenn er neben den
             # Nachbarn passt, sonst Kuerzel + Nummer.
             label, _ist_name = buehnen_label_waehlen(sb, _lod, _gap)
