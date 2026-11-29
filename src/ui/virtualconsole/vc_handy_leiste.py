@@ -30,9 +30,12 @@ from PySide6.QtWidgets import (QColorDialog, QDialog, QDialogButtonBox, QGridLay
 
 from src.core import handy_seiten as hs
 from src.ui.abbau import abbau_still, abbau_still_filter
+from src.ui.widgets.flow_layout import FlowLayout
 
 #: Kleinste Trefferflaeche fuer Finger (Knoepfe, Reiter, Kacheln).
 TREFFER = 36
+#: WEB-18: Werkzeugknoepfe im Touch-Modus (Fingerregel 44 px).
+TREFFER_TOUCH = 44
 
 # ``min-height`` steht hier ausdruecklich: das App-Theme setzt fuer jeden Knopf
 # ``min-height: 22px`` und hebt damit ein ``setFixedHeight`` wieder auf.
@@ -469,7 +472,8 @@ class HandyRaster(QWidget):
         self.setMinimumSize(
             4 * TREFFER + 3 * self.ABSTAND + 2 * self.RAND,
             hs.ZEILEN * TREFFER + (hs.ZEILEN - 1) * self.ABSTAND
-            + 2 * self.RAND + self.KOPF + self.FUSS + 2 * self.ABSTAND)
+            + 2 * self.RAND + self.KOPF + self.FUSS + 2 * self.ABSTAND
+            + 1)  # WEB-18: der Handy-Rahmen ist 1 px kleiner (_handy)
 
     # ── Geometrie ────────────────────────────────────────────────────────────
 
@@ -1230,8 +1234,16 @@ class HandyKonsolenLeiste(QWidget):
         lay.addWidget(self.raster, 1)
 
         # ── Knoepfe ──────────────────────────────────────────────────────────
-        zeile = QHBoxLayout()
-        zeile.setSpacing(6)
+        # WEB-18: die Werkzeugknoepfe sitzen fest unter der Rollflaeche und
+        # brechen um. In der Rollflaeche lagen sie unter dem Raster und waren
+        # bei 900 px Fensterhoehe nur noch als Rand zu sehen.
+        self._werkzeug = QWidget()
+        self._werkzeug.setObjectName("handy_werkzeug")
+        self._werkzeug.setStyleSheet("background:#0d1117; border:none;")
+        werk_lay = QVBoxLayout(self._werkzeug)
+        werk_lay.setContentsMargins(8, 4, 8, 4)
+        werk_lay.setSpacing(4)
+        zeile = FlowLayout(h_spacing=6, v_spacing=6)
         self._btn_fuellen = QPushButton("Automatisch füllen")
         self._btn_fuellen.setObjectName("handy_fuellen")
         self._btn_fuellen.setFixedHeight(TREFFER)
@@ -1242,7 +1254,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_fuellen.setStyleSheet(
             _KNOPF_CSS + "QPushButton { color:#7ee787; }")
         self._btn_fuellen.clicked.connect(self.automatisch_fuellen)
-        zeile.addWidget(self._btn_fuellen, 1)
+        zeile.addWidget(self._btn_fuellen)
         self._btn_leeren = QPushButton("Alles leeren")
         self._btn_leeren.setObjectName("handy_leeren")
         self._btn_leeren.setFixedHeight(TREFFER)
@@ -1251,7 +1263,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_leeren.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f85149; }")
         self._btn_leeren.clicked.connect(self.alles_leeren)
         zeile.addWidget(self._btn_leeren)
-        lay.addLayout(zeile)
+        werk_lay.addLayout(zeile)
         # UI-114/B-13: Entfernen der gewaehlten Kachel ohne Entf-Taste und
         # ohne Kontextmenue — am Finger sichtbar erreichbar.
         self._btn_entfernen = QPushButton("Entfernen")
@@ -1263,7 +1275,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_entfernen.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f85149; }")
         self._btn_entfernen.setEnabled(False)
         self._btn_entfernen.clicked.connect(self._entfernen_geklickt)
-        zeile.insertWidget(1, self._btn_entfernen)
+        zeile.addWidget(self._btn_entfernen)
         # WEB-13: Aussehen der gewaehlten Kachel nur fuers Handy
         self._btn_aussehen = QPushButton("Aussehen am Handy…")
         self._btn_aussehen.setObjectName("handy_aussehen_knopf")
@@ -1274,10 +1286,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_aussehen.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f2cc60; }")
         self._btn_aussehen.setEnabled(False)
         self._btn_aussehen.clicked.connect(self._aussehen_geklickt)
-        # eigene Zeile: neben den drei Knoepfen waere die Leiste zu breit
-        zeile2 = QHBoxLayout()
-        zeile2.setSpacing(6)
-        zeile2.addWidget(self._btn_aussehen, 1)
+        zeile.addWidget(self._btn_aussehen)
         # WEB-14: eigene Handy-Gruppe (nur eine Taste davon an)
         self._btn_gruppe = QPushButton("Neue Handy-Gruppe…")
         self._btn_gruppe.setObjectName("handy_gruppe_knopf")
@@ -1288,15 +1297,16 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_gruppe.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f2cc60; }")
         self._btn_gruppe.setEnabled(False)
         self._btn_gruppe.clicked.connect(lambda: self.gruppe_bearbeiten(None))
-        zeile2.addWidget(self._btn_gruppe, 1)
-        lay.addLayout(zeile2)
+        zeile.addWidget(self._btn_gruppe)
 
         self._lbl_hinweis = QLabel()
         self._lbl_hinweis.setObjectName("handy_hinweis")
         self._lbl_hinweis.setWordWrap(True)
         self._lbl_hinweis.setMinimumHeight(26)
         self._lbl_hinweis.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        lay.addWidget(self._lbl_hinweis)
+        werk_lay.addWidget(self._lbl_hinweis)
+        aussen.addWidget(self._werkzeug)
+        self._touch_groesse()
 
         self._takt = QTimer(self)
         self._takt.setInterval(500)
@@ -1471,8 +1481,29 @@ class HandyKonsolenLeiste(QWidget):
             self.raster.zeige_fremd(None)
         self.aktualisiere()
 
+    def _touch_groesse(self):
+        """WEB-18: im Touch-Modus sind die Werkzeugknoepfe 44 px hoch."""
+        try:
+            from src.ui.touch_keyboard import is_touch_mode
+            touch = is_touch_mode()
+        except Exception:
+            touch = False
+        h = TREFFER_TOUCH if touch else TREFFER
+        for b in (self._btn_fuellen, self._btn_entfernen, self._btn_leeren,
+                  self._btn_aussehen, self._btn_gruppe):
+            if b.height() == h and b.property("_web18_h") == h:
+                continue
+            b.setProperty("_web18_h", h)
+            css = b.styleSheet().split("/*web18*/")[0]
+            if touch:
+                css += ("/*web18*/QPushButton { min-height:%dpx; max-height:%dpx; }"
+                        % (h - 2, h - 2))
+            b.setStyleSheet(css)
+            b.setFixedHeight(h)
+
     def showEvent(self, event):
         super().showEvent(event)
+        self._touch_groesse()
         self._takt.start()
         self.aktualisiere()
         self._verbindung_zeigen()

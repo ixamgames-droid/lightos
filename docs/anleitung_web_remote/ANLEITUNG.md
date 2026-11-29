@@ -128,6 +128,10 @@ sich nicht belegen).
    **Laser-Inhalt** lässt es weg, solange **„Laser vom Handy erlauben"** aus
    ist. Gibt es schon Seiten, werden sie nach einer Rückfrage **ersetzt**.
    **„Alles leeren"** entfernt alle Handy-Seiten (ebenfalls mit Rückfrage).
+   Diese Knöpfe (mit „Entfernen", „Aussehen am Handy…" und „Neue
+   Handy-Gruppe…") stehen fest unten in der Leiste und bleiben sichtbar, auch
+   wenn das Raster gerollt werden muss. Bei schmaler Leiste brechen sie in die
+   nächste Zeile um; im Touch-Modus sind sie fingergroß (44 px).
 8. **Aussehen am Handy:** Kachel anklicken und **„Aussehen am Handy…"** drücken (oder
    Rechtsklick bzw. langes Drücken → **„Aussehen am Handy…"**). Dort gibst du
    der Kachel eine **eigene Beschriftung** und — bei Tasten — eine **eigene

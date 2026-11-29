@@ -1318,7 +1318,11 @@ class FixtureGroupView(QWidget):
         lg = getattr(self, "_legend", None)
         if lg is None:
             return
-        order = self._group_fids()
+        # FM-84: DIESELBE Reihenfolge wie der Renderer (paintEvent) — Raster-
+        # Reihenfolge, nicht Einfuegereihenfolge in `positions`. Sonst verrutscht
+        # die Farbzuordnung (z. B. nach dem Loeschen einer Untergruppe).
+        order = referenzierte_fids_in_grid_order(
+            {f"{c},{r}": v for (c, r), v in self._grid_widget.positions.items()})
         if len(order) < 2:
             lg.hide()
             lg.setText("")
