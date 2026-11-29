@@ -79,9 +79,24 @@ class Punkt5Meldungen(unittest.TestCase):
         self.assertFalse(res.ok)
         self.assertIn("blabla", res.message)
 
+    def test_zahl_nach_kopf_oder_abzug_meldet(self):
+        """Pruefer-Nachbesserung: nach einem Kopf ('1:2 3') oder einem Abzug
+        ('1 thru 10 - 5 60') wurde die naechste Zahl still mitgewaehlt."""
+        for text in ("1:2 3", "1 2:1", "1:1 1:2", "1 thru 10 - 5 60",
+                     "1 thru 10 minus 5 6", "1 thru 5 -"):
+            with self.subTest(text=text):
+                st = _State(range(1, 61))
+                res = execute(text, st)
+                self.assertFalse(res.ok, text)
+                self.assertEqual(st.sel, [], text)
+                self.assertIsNone(st.cells, text)
+                self.assertEqual(st.writes, [], text)
+
     def test_bestand_bleibt(self):
         for text in ("1 thru 5", "1 + 3", "1 thru 5 - 3", "1 thru 5 @ 80",
-                     "1 thru 5 r 200", "all", "1 plus 2"):
+                     "1 thru 5 r 200", "all", "1 plus 2", "1 - 2 - 3",
+                     "1 thru 5 - 2 + 4", "1:1 + 1:2", "1:1 + 2",
+                     "1 thru 5 - 3 @ 50"):
             with self.subTest(text=text):
                 self.assertNotIsInstance(parse(text), ErrorCommand, text)
                 self.assertTrue(execute(text, _State(range(1, 6))).ok, text)

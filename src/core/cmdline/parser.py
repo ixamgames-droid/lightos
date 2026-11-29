@@ -936,15 +936,28 @@ def parse(text: str) -> Command:
         letzte_zahl: str | None = None
         while True:
             tt = peek()
-            if tt.type == TokenType.NUMBER and letzte_zahl is not None:
+            # Nachbesserung: auch nach einem Kopf ('1:2 3') oder einem Abzug
+            # ('1 thru 10 - 5 60') nahm die Schleife die naechste Zahl still auf.
+            if (tt.type in (TokenType.NUMBER, TokenType.CELL)
+                    and letzte_zahl is not None):
+                if tt.type == TokenType.CELL:
+                    return ErrorCommand(
+                        f"Zwischen '{letzte_zahl}' und '{tt.value}' fehlt '+' "
+                        f"— Beispiel: '{letzte_zahl} + {tt.value}'")
+                if letzte_zahl[:1] in ("-", "m"):
+                    return ErrorCommand(
+                        f"Nach '{letzte_zahl}' fehlt vor '{tt.value}' ein '@' "
+                        f"oder '+' — Beispiel: '1 thru 10 {letzte_zahl} @ "
+                        f"{tt.value}'")
                 return ErrorCommand(
                     f"Zwischen '{letzte_zahl}' und '{tt.value}' fehlt '@' oder "
                     f"'+' — Beispiel: '{letzte_zahl} @ {tt.value}' (Wert) oder "
                     f"'{letzte_zahl} + {tt.value}' (weiteres Gerät)")
-            if tt.type != TokenType.NUMBER:
+            if tt.type not in (TokenType.NUMBER, TokenType.CELL):
                 letzte_zahl = None
             if tt.type == TokenType.CELL:
                 advance()
+                letzte_zahl = tt.value
                 fid_s, _sep, head_s = tt.value.partition(":")
                 fid, kopf = int(fid_s), int(head_s)
                 if kopf < 1:
@@ -987,8 +1000,11 @@ def parse(text: str) -> Command:
                         f"('-{peek().value}') — nenne die gewünschten Köpfe "
                         f"direkt: '1:1 + 1:3'")
                 nn = consume_number()
-                if nn is not None:
-                    sel.excludes.append(int(nn))
+                if nn is None:
+                    return ErrorCommand(
+                        f"'{tt.value}' ohne Gerät — Beispiel: '1 thru 10 - 5'")
+                sel.excludes.append(int(nn))
+                letzte_zahl = f"{tt.value} {int(nn)}"
             elif tt.type == TokenType.KEYWORD and tt.value == "plus":
                 advance()
                 continue
@@ -1000,8 +1016,11 @@ def parse(text: str) -> Command:
                         f"('minus {peek().value}') — nenne die gewünschten "
                         f"Köpfe direkt: '1:1 + 1:3'")
                 nn = consume_number()
-                if nn is not None:
-                    sel.excludes.append(int(nn))
+                if nn is None:
+                    return ErrorCommand(
+                        f"'{tt.value}' ohne Gerät — Beispiel: '1 thru 10 - 5'")
+                sel.excludes.append(int(nn))
+                letzte_zahl = f"{tt.value} {int(nn)}"
             else:
                 break
 
