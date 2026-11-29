@@ -318,6 +318,19 @@ class AdresseTest(_Show):
         sp.stepBy(3)
         self.assertEqual(sp.value(), 506)
 
+    def test_ziffernblock_zeigt_echte_grenze(self):
+        """Touch: der Ziffernblock nennt „Bereich 1 … 506“ und „Max“ setzt
+        506 — nicht die Tipp-Grenze 999 (Pruefung FM-83)."""
+        from src.ui.bildschirm_tastatur import Ziffernblock
+        d = self._dialog()
+        sp = d._spin_address
+        zb = Ziffernblock(sp)
+        self.addCleanup(zb.deleteLater)
+        self.assertIn("… 506", zb.bereich.text())
+        zb.setze(sp.maximum())
+        zb.uebernehmen()
+        self.assertEqual(sp.value(), 506)
+
     def test_speichern_klemmt(self):
         d = self._dialog()
         sp = d._spin_address

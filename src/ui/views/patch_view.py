@@ -194,6 +194,12 @@ class _AdressSpin(QSpinBox):
     def obergrenze(self) -> int:
         return self._ober
 
+    def maximum(self) -> int:
+        """Fuer Python-Aufrufer (Ziffernblock im Touch-Modus: „Bereich 1 …
+        N“, Taste „Max“) die ECHTE Grenze — nicht die Tipp-Grenze 999. Der
+        Qt-Validator liest das C++-Maximum und laesst weiter bis 999 zu."""
+        return self._ober
+
     def zu_gross(self) -> bool:
         return self.value() > self._ober
 
