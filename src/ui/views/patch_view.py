@@ -1167,17 +1167,9 @@ class PatchView(QWidget):
 
     def _open_matrix_assistent(self):
         """FM-80: LED-Matrix-Assistent mit „gleich patchen“."""
-        from src.ui.widgets.led_matrix_assistent import LedMatrixAssistent
-        dlg = LedMatrixAssistent(self, state=self._state)
-        with dialog_hilfe.offen(dlg):
-            if dlg.exec() and dlg.saved_id is not None:
-                self._refresh_table()
-                if dlg.gespeichert_meldung:
-                    try:
-                        self.window().statusBar().showMessage(
-                            dlg.gespeichert_meldung, 6000)
-                    except Exception:
-                        pass
+        from src.ui.widgets.led_matrix_assistent import assistent_oeffnen
+        assistent_oeffnen(self, state=self._state,
+                          nach_speichern=lambda _pid: self._refresh_table())
 
     def _fid_at_row(self, row: int) -> int | None:
         """FID der angezeigten Zeile (aus den Item-Daten, nicht positionsbasiert)."""

@@ -43,6 +43,15 @@ _UNIV_CONFIG_PATH = user_data_file("universes.json")
 # apply_output_config Art-Net werfen bzw. sACN still auf ein falsches Universum wrappen.
 _UNIVERSE_MIN, _UNIVERSE_MAX = 1, 32
 
+#: OUT-85: Statustext, wenn „Übernehmen“ wegen ungespeicherter Universen-
+#: Aenderungen abgebrochen wurde („Zurück“ in der Rueckfrage).
+_UNIV_ABGEBROCHEN = ("Nicht übernommen — erst die Änderungen im Reiter "
+                     "„Universen“ speichern oder verwerfen")
+
+#: OUT-85: Ausgabetypen, deren Spalte „Patch“ eine Ziel-IP ist (leer erlaubt:
+#: Art-Net = Broadcast, sACN = Multicast, DDP = kein Ausgang).
+_IP_TYPEN = ("ArtNet", "sACN", "DDP")
+
 # NET-13: gueltiger Bereich der EXTERNEN Universe-Nummer (`out_universe`) — je
 # AUSGABETYP verschieden, deshalb eine Tabelle und keine einzelne Konstante.
 #
@@ -1287,6 +1296,11 @@ class OutputConfigDialog(QDialog):
         self._btn_matrix_verteilen.clicked.connect(self._matrix_verteilen)
         self._lbl_wled_status = QLabel("")
         self._lbl_wled_status.setWordWrap(True)
+        # OUT-85 (5b): Platz fuer zwei Zeilen von Anfang an — sonst wuchs die
+        # Reihe mit einer zweizeiligen Meldung und die Knoepfe sprangen 2 px.
+        _fm = self._lbl_wled_status.fontMetrics()
+        self._lbl_wled_status.setMinimumHeight(
+            _fm.lineSpacing() * 2 + _fm.leading() + 2)
         from src.ui.widgets import wled_auswahl
         wled_auswahl.touch_groesse(self._btn_wled_suchen,
                                    self._btn_matrix_verteilen)
@@ -1543,6 +1557,9 @@ class OutputConfigDialog(QDialog):
         if not self._ersetzen_bestaetigt(om, univ, "Enttec", port):
             self._lbl_enttec_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
+            return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_enttec_status.setText(_UNIV_ABGEBROCHEN)
             return
 
         # Sicherstellen dass das Universe existiert
@@ -1853,6 +1870,9 @@ class OutputConfigDialog(QDialog):
             self._lbl_udmx_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
             return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_udmx_status.setText(_UNIV_ABGEBROCHEN)
+            return
 
         if univ not in state.universes:
             state.universes[univ] = om.add_universe(univ)
@@ -2036,6 +2056,9 @@ class OutputConfigDialog(QDialog):
         if not self._ersetzen_bestaetigt(state.output_manager, univ, "Art-Net", ip):
             self._lbl_artnet_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
+            return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_artnet_status.setText(_UNIV_ABGEBROCHEN)
             return
         # OUT-04: NUR das gewählte Universum belegen. Die frühere Schleife über ALLE
         # Universen überschrieb jede andere Adapter-Zuweisung — live UND in
@@ -2535,6 +2558,20 @@ class OutputConfigDialog(QDialog):
                 f"geht verloren. Bitte eine Nummer in der Spalte „#“ ändern "
                 f"und erneut speichern. Es wurde nichts geändert.")
             return False
+        # OUT-85: eine ungueltige Ziel-IP („abc“) in einer Art-Net-/sACN-/
+        # DDP-Zeile wurde gespeichert, obwohl der Reiter Art-Net sie ablehnt.
+        from src.ui.widgets.wled_auswahl import ipv4_gueltig
+        falsche_ip = [(z + 1, e["patch"].strip()) for z, e in enumerate(rows)
+                      if e["output"] in _IP_TYPEN and e["patch"].strip()
+                      and not ipv4_gueltig(e["patch"])]
+        if falsche_ip:
+            _lst = "; ".join(f"Zeile {z}: „{ip}“" for z, ip in falsche_ip)
+            QMessageBox.warning(
+                self, "Ungültige IP-Adresse — nicht gespeichert",
+                f"In der Spalte „Patch“ steht keine gültige IP-Adresse ({_lst}).\n\n"
+                f"Bitte z. B. 192.0.2.10 eintragen oder das Feld leeren "
+                f"und erneut speichern. Es wurde nichts geändert.")
+            return False
         if adjusted:
             _lst = ", ".join(f"Zeile {r}: → {n}" for r, n in adjusted)
             QMessageBox.warning(
@@ -2670,16 +2707,23 @@ class OutputConfigDialog(QDialog):
         stand = getattr(self, "_univ_gespeicherter_stand", None)
         return stand is not None and self._univ_stand() != stand
 
-    def _univ_rueckfrage(self) -> str:
+    def _univ_rueckfrage(self, anlass: str = "schliessen") -> str:
         """``"speichern"``, ``"verwerfen"`` oder ``"zurueck"``. Voreinstellung
-        und Esc = „Zurück“ — ein versehentliches Enter verwirft nichts."""
+        und Esc = „Zurück“ — ein versehentliches Enter verwirft nichts.
+        ``anlass="uebernehmen"``: vor einem „Übernehmen“/„Verbinden“, das die
+        Universen-Tabelle neu aus der Datei laedt."""
         from src.ui.dialog_hilfe import offen
         from src.ui.widgets.wled_auswahl import touch_groesse
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle("Universen-Änderungen speichern?")
         box.setText("Im Reiter „Universen“ gibt es ungespeicherte Änderungen.")
-        box.setInformativeText("Speichern, verwerfen oder zurück zum Dialog?")
+        if anlass == "uebernehmen":
+            box.setInformativeText(
+                "„Übernehmen“ lädt die Tabelle danach neu aus der Datei. "
+                "Erst speichern, verwerfen oder zurück (nichts übernehmen)?")
+        else:
+            box.setInformativeText("Speichern, verwerfen oder zurück zum Dialog?")
         b_sp = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
         b_vw = box.addButton("Verwerfen", QMessageBox.ButtonRole.DestructiveRole)
         b_zu = box.addButton("Zurück", QMessageBox.ButtonRole.RejectRole)
@@ -2694,6 +2738,21 @@ class OutputConfigDialog(QDialog):
         if geklickt is b_vw:
             return "verwerfen"
         return "zurueck"
+
+    def _univ_vor_nachladen(self) -> bool:
+        """OUT-85: ``True`` = das „Übernehmen“/„Verbinden“ darf weiter.
+
+        Danach laedt ``_univ_tabelle_nachladen`` die Tabelle aus der Datei —
+        ungespeicherte Zeilen (z. B. eine neue DDP-Zeile) waren dann ohne ein
+        Wort weg. Jetzt dieselbe Rueckfrage wie beim Schliessen."""
+        if not self.univ_ungespeichert():
+            return True
+        wahl = self._univ_rueckfrage(anlass="uebernehmen")
+        if wahl == "zurueck":
+            return False
+        if wahl == "speichern":
+            return bool(self._univ_save())
+        return True
 
     def done(self, r):  # noqa: N802 — Qt-Name
         # OUT-85 (2): „Schließen“, Esc und das Fenster-X liefen hier durch und
@@ -2721,11 +2780,22 @@ class OutputConfigDialog(QDialog):
             return
         ip_text = self._edit_sacn_ip.text().strip()
         target_ip = None if (self._check_sacn_multicast.isChecked() or not ip_text) else ip_text
+        # OUT-85: eine ungueltige Unicast-IP wurde wie frueher beim Art-Net
+        # angenommen und gespeichert. Jetzt abgelehnt, bevor etwas ersetzt wird.
+        from src.ui.widgets.wled_auswahl import ipv4_gueltig
+        if target_ip is not None and not ipv4_gueltig(target_ip):
+            self._lbl_sacn_status.setText(
+                f"Nicht übernommen: „{target_ip}“ ist keine gültige IP-Adresse. "
+                f"Bitte z. B. 192.0.2.10 eingeben (leer = Multicast).")
+            return
         # OUT-75 (d): eine andere laufende Ausgabe dieses Universums wird ersetzt.
         if not self._ersetzen_bestaetigt(state.output_manager, univ, "sACN",
                                          target_ip or ""):
             self._lbl_sacn_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
+            return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_sacn_status.setText(_UNIV_ABGEBROCHEN)
             return
         try:
             # OUT-04: NUR das gewählte Universum belegen (nicht mehr alle über eine

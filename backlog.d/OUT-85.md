@@ -1,7 +1,6 @@
 ID: OUT-85
 Prioritaet: P2
-Status: teils
-Status-Notiz: Punkte 1, 2, 3, 4, 5a, 5c, 5d geliefert (review); 5b und 5e offen
+Status: review
 Titel: Klicktest-Befunde Ausgabe-Dialog (5 Punkte, davon 2 mittel)
 
 **Herkunft:** Live-Klicktest 23.11.2026 (echte App im abgeschotteten Fenster-Server, Probelauf), Bereich Ausgabe-Dialog. Fotos/Protokoll lokal unter berichte/klicktest_2026_11_23/.
@@ -16,4 +15,4 @@ Titel: Klicktest-Befunde Ausgabe-Dialog (5 Punkte, davon 2 mittel)
 
 **Geliefert (teils, mit OUT-84):** 1) Art-Net 'Übernehmen' lehnt eine ungültige Ziel-IP ab ('Nicht übernommen: … keine gültige IP-Adresse', nichts gespeichert, laufende Ausgabe bleibt); 'Matrix verteilen' lässt 'Eintragen' nur mit gültiger IPv4 zu und sagt warum. 2) Schließen, Esc und Fenster-X fragen bei ungespeicherten Universen-Änderungen 'Speichern / Verwerfen / Zurück' (Voreinstellung und Esc = Zurück; Speichern scheitert, z. B. doppelte Nummer: Dialog bleibt offen; über dialog_hilfe, Knöpfe im Touch-Modus 44 px). 3) Löschen eines Universums mit gepatchten Geräten fragt mit Anzahl nach (Voreinstellung Nein). 4) Probelauf-Text lautet jetzt 'Probelauf: echte Ausgabe gesperrt (STAB-39)' statt Verweis auf main.py. 5a) neue Zeilen haben die #-Spalte zentriert. 5c) 'Gespeichert' nennt die Zahl der Universen und dann den Pfad. 5d) der Hinweis '… Speichern übernimmt' wird nach dem Speichern geleert. Test: tests/test_out84_universen_dialog.py.
 
-**Offen:** 5b) zweizeiliger WLED-Status verschiebt die Knopfreihe um 2 px; 5e) LED-Matrix-Assistent 'In Bibliothek speichern' ohne Rückmeldung und ohne Patch-Angebot (anderer Dialog, kein Handgriff).
+**Geliefert (Rest):** 5b) Der WLED-Status hat von Anfang an Platz für zwei Zeilen; eine zweizeilige Meldung verschiebt die Knopfreihe nicht mehr. 5e) Datenbank > LED-Matrix-Assistent kommt jetzt mit der Show (Haken 'Gleich patchen ab Universum' sichtbar, dort zunächst aus); nach 'In Bibliothek speichern' steht in der Statusleiste, was passiert ist ('… gespeichert. Noch nicht gepatcht — im Patch-Reiter hinzufügen.' bzw. 'n Gerät(e) gepatcht'); Patch-Reiter nutzt dieselbe Hilfsfunktion (assistent_oeffnen). Nachzügler: sACN 'Übernehmen' lehnt eine ungültige Unicast-IP ab wie Art-Net; 'Speichern' im Universen-Reiter lehnt eine ungültige IP in einer Art-Net-/sACN-/DDP-Zeile ab (leer bleibt erlaubt, nichts gespeichert); 'Übernehmen'/'Verbinden' in Enttec, uDMX, Art-Net und sACN fragt bei ungespeicherten Universen-Änderungen 'Speichern / Verwerfen / Zurück' (Voreinstellung Zurück = nichts übernehmen), statt sie beim Neuladen der Tabelle still zu verwerfen. Test: tests/test_out84_universen_dialog.py (11 neue Tests ohne Fix rot).

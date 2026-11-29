@@ -3645,8 +3645,10 @@ class MainWindow(QMainWindow):
 
     def _open_matrix_assistent(self):
         try:
-            from src.ui.widgets.led_matrix_assistent import LedMatrixAssistent
-            dialog_hilfe.ausfuehren(LedMatrixAssistent(self))
+            # OUT-85 (5e): mit AppState (Patch-Angebot, Haken aus — der
+            # Menuepunkt legt zuerst nur ein Profil an) und Rueckmeldung.
+            from src.ui.widgets.led_matrix_assistent import assistent_oeffnen
+            assistent_oeffnen(self, state=self._state, patchen_vorgabe=False)
         except Exception as e:
             QMessageBox.warning(self, "LED-Matrix-Assistent", str(e))
 
