@@ -844,6 +844,95 @@ def _resolve_fixture_profile_id(profile_id: int, manufacturer_name: str,
     return profile_id
 
 
+# ── VIZ-116: eigene Profile reisen mit der Show ─────────────────────────────
+#: Top-Level-Block der show.json mit den EIGENEN Profilen (``source='user'``,
+#: z. B. aus dem LED-Matrix-Assistenten), die der Patch benutzt. Nur
+#: geschrieben, wenn es welche gibt: eine Show ohne eigene Profile bleibt Byte
+#: fuer Byte wie bisher. Aeltere Programmstaende ignorieren den Block.
+EIGENE_PROFILE_BLOCK = "eigene_profile"
+
+
+def _eigene_profile_sammeln(state) -> list[dict]:
+    """VIZ-116: die eigenen Profile des Patches als LightOS-Profile
+    (``bibliothek_format.exportiere``) — dieselbe Form wie ein Profil-Export.
+
+    ★ Bis hierher stand im Patch nur die Profil-ID samt Hersteller/Modell. Auf
+    einem Rechner ohne das selbst gebaute Profil (oder im Probelauf mit frischer
+    Bibliothek) blieb das Geraet nach dem Laden DUNKEL (FM-43-Meldung). Builtins
+    und mitgelieferte Dateien gibt es auf jedem Rechner, QLC+-Importe bleiben
+    bewusst draussen (Lizenzweg ueber die Bibliothek, nicht ueber Shows)."""
+    try:
+        pids = sorted({int(getattr(f, "fixture_profile_id", 0) or 0)
+                       for f in state.get_patched_fixtures()} - {0})
+    except Exception:
+        return []
+    if not pids:
+        return []
+    try:
+        from sqlalchemy import select
+        from sqlalchemy.orm import Session
+        from src.core.database import bibliothek_format as BF
+        from src.core.database.fixture_db import engine
+        from src.core.database.models import FixtureProfile
+        eng = engine()
+        with Session(eng) as s:
+            eigene = [int(i) for (i,) in s.execute(
+                select(FixtureProfile.id).where(FixtureProfile.id.in_(pids),
+                                                FixtureProfile.source == "user"))]
+        out = []
+        for pid in sorted(eigene):
+            try:
+                out.append({"profil_id": pid,
+                            "profil": BF.exportiere(pid, engine=eng)})
+            except Exception as e:
+                _speicherprobleme.append(
+                    f"Eigenes Profil {pid} nicht in die Show eingebettet: {e}")
+        return out
+    except Exception as e:
+        print(f"[show_file] eigene Profile nicht gesammelt: {e}")
+        return []
+
+
+def _eigene_profile_bereitstellen(data: dict) -> None:
+    """VIZ-116: fehlt ein in der Show eingebettetes eigenes Profil in DIESER
+    Bibliothek, wird es als eigenes Profil (``source='user'``) angelegt —
+    vor dem Patch, damit die Namens-Aufloesung (FM-43) es findet und die
+    Profil-ID der Show sauber umhaengt.
+
+    Nie still: jedes angelegte Profil steht als Ladehinweis da. Steht ein
+    Profil mit gleichem Hersteller/Modell schon in der Bibliothek, bleibt die
+    Bibliothek unberuehrt (der normale Abgleich samt Modus-Pruefung greift).
+    Shows ohne den Block: nichts passiert."""
+    block = data.get(EIGENE_PROFILE_BLOCK)
+    if not block:
+        return
+    if not isinstance(block, list):
+        _lenient("Eigene Profile übersprungen",
+                 TypeError(f"'{EIGENE_PROFILE_BLOCK}' ist "
+                           f"{type(block).__name__}, erwartet Liste"))
+        return
+    from src.core.database import bibliothek_format as BF
+    for eintrag in block:
+        daten = eintrag.get("profil") if isinstance(eintrag, dict) else None
+        if not isinstance(daten, dict):
+            continue
+        name = f"{daten.get('hersteller', '')} / {daten.get('modell', '')}".strip(" /")
+        try:
+            neu = BF.importiere(daten)
+        except ValueError as e:
+            if isinstance(e, BF.ProfilFehler):
+                _ladeprobleme.append(
+                    f"Eigenes Profil „{name}“ aus der Show ist nicht lesbar und "
+                    f"wurde nicht übernommen: {e}")
+            continue            # steht schon da -> Bibliothek unberuehrt
+        except Exception as e:
+            print(f"[show_file] eigenes Profil {name} nicht übernommen: {e}")
+            continue
+        _ladehinweis(
+            f"„{name}“ fehlte in der Geräte-Bibliothek und wurde aus der Show "
+            f"als eigenes Profil übernommen (Profil {neu}).")
+
+
 @contextlib.contextmanager
 def _deferred_addr_release(state):
     """CDX-22: Klammert den MEHRSTUFIGEN Patch-Tausch des Show-Loads (reset-first
@@ -1761,6 +1850,10 @@ def save_show(path: str | os.PathLike, layout: dict | None = None):
         # dieselbe Aufraeumfunktion nach dem Graph-Aufbau laeuft.
         _prune_ghost_placeholder_nodes(scene)
     show = _mit_herkunft(_show_daten(state, _speicherprobleme))
+    # VIZ-116: eigene Profile des Patches mitnehmen (nur wenn es welche gibt).
+    eigene = _eigene_profile_sammeln(state)
+    if eigene:
+        show[EIGENE_PROFILE_BLOCK] = eigene
     # Reihenfolge der Bloecke wie bisher: Fensterlayout VOR dem Szenegraphen.
     scene_graph_data = show.pop("scene_graph", None)
     if layout:
@@ -2756,6 +2849,10 @@ def _load_show_impl(path: str | os.PathLike):
         # die Formpruefung sitzt in ``_replace_patch_from_data`` und meldet.
         # Fehlt der Block ganz, bleibt es beim ``[]`` ohne Warnung.
         patch_entries = data.get("patch", [])
+        try:
+            _eigene_profile_bereitstellen(data)       # VIZ-116, vor dem Patch
+        except Exception as e:
+            _lenient("load eigene_profile error", e)
         try:
             _replace_patch_from_data(state, patch_entries)
         except Exception as e:

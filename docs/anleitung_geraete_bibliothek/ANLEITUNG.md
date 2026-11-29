@@ -205,6 +205,11 @@ betroffenen Geräte und fragt vorher nach.
 So nimmst du ein Profil auf einen anderen Rechner mit oder gibst es weiter. Ein
 exportiertes Profil trägt als Herkunft „eigenes Profil“ und `geprueft: false`.
 
+**Eigene Profile in der Show:** Benutzt der Patch eigene Profile (z. B. aus dem
+LED-Matrix-Assistenten), speichert die Show sie mit. Fehlt so ein Profil beim Laden in
+der Bibliothek, legt LightOS es als eigenes Profil an und nennt es im Ladehinweis. Steht
+Hersteller + Modell schon in der Bibliothek, bleibt sie unverändert.
+
 ### Eine LED-Matrix mit dem Assistenten anlegen
 
 Für eine eigene LED-Matrix (Panel, Vorhang, Pixel-Leiste …) musst du keine hundert
@@ -216,7 +221,8 @@ Kanäle von Hand eintragen. Öffne **Patchen → Patch → LED-Matrix…** (oder
   3D-Ansicht baut daraus das Modell in echter Größe (siehe
   [3D-Bühne → LED-Matrizen in ihrer Bauform](../anleitung_3d_visualizer_2026/ANLEITUNG_3D_BUEHNE.md#led-matrizen-in-ihrer-bauform)).
   Beim **Ring** ist die Breite der Außendurchmesser und die Höhe die Breite des
-  Pixel-Bands, bei der **Säule** die Breite der Durchmesser.
+  Pixel-Bands (die Felder heißen dann **Durchmesser** und **Bandbreite**, die Vorschau
+  zeigt einen Kranz), bei der **Säule** die Breite der Durchmesser.
 - **Breite** und **Höhe** in Pixeln (z. B. 20 × 40) und die **Fläche** in cm
   (z. B. 30 × 50). Daraus zeigt der Assistent den **Pixelabstand** (hier 15 × 12,5 mm).
 - **Kanalformat je Pixel** — RGB, GRB, BGR, RGBW oder GRBW, so wie dein

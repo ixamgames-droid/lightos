@@ -13,6 +13,8 @@ Datenbank -> „LED-Matrix-Assistent…“, „Fixture-Profil bearbeiten…“ -
 """
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -103,6 +105,9 @@ class MatrixVorschau(QWidget):
                            "Keine gültige Matrix")
                 return
             b, h = int(a.breite_px), int(a.hoehe_px)
+            if a.bauform == "ring" and self._zellen:
+                self._male_ring(p, b, h)
+                return
             # Seitenverhaeltnis aus der Flaeche, sonst quadratische Pixel.
             pb, ph = a.pixelabstand_mm()
             vb = (pb / ph) if pb > 0 and ph > 0 else 1.0
@@ -135,6 +140,41 @@ class MatrixVorschau(QWidget):
             p.drawRect(QRectF(x0, y0, zb * b, zh * h))
         finally:
             p.end()
+
+
+    def ring_platz(self, zeile: int, spalte: int, b: int, h: int):
+        """VIZ-116: Mitte und Radius einer Zelle in der Ring-Vorschau —
+        Spalte = Winkel (oben beginnend, im Uhrzeigersinn), Zeile = Kranz
+        (Zeile 0 aussen). ``(x, y, r)``."""
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        aussen = min(self.width(), self.height()) / 2.0 - 6
+        band = aussen * 0.45
+        schritt = band / max(1, h)
+        rad = aussen - schritt * (zeile + 0.5)
+        w = -math.pi / 2 + 2 * math.pi * (spalte + 0.5) / max(1, b)
+        r = max(2.0, min(schritt * 0.45, math.pi * rad / max(1, b) * 0.9))
+        return cx + math.cos(w) * rad, cy + math.sin(w) * rad, r
+
+    def _male_ring(self, p: QPainter, b: int, h: int) -> None:
+        """VIZ-116: Ring-Bauform als Kranz statt b bildhoher Streifen."""
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        schrift = QFont(self.font())
+        _x, _y, r0 = self.ring_platz(0, 0, b, h)
+        schrift.setPixelSize(max(6, int(r0 * 0.9)))
+        p.setFont(schrift)
+        mit_zahl = r0 >= 7
+        for (zeile, spalte), (nr, teil) in self._zellen.items():
+            x, y, r = self.ring_platz(zeile, spalte, b, h)
+            farbe = QColor(TEIL_FARBEN[teil % len(TEIL_FARBEN)])
+            if nr == 0:
+                farbe = QColor("#d29922")
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(farbe)
+            p.drawEllipse(QRectF(x - r, y - r, 2 * r, 2 * r))
+            if mit_zahl:
+                p.setPen(QColor("#ffffff"))
+                p.drawText(QRectF(x - r, y - r, 2 * r, 2 * r),
+                           Qt.AlignmentFlag.AlignCenter, str(nr + 1))
 
 
 class LedMatrixAssistent(QDialog):
@@ -231,6 +271,7 @@ class LedMatrixAssistent(QDialog):
         f.addRow("Fläche hoch:", self.sp_hoehe_cm)
         self.lbl_abstand = QLabel("")
         f.addRow("Pixelabstand:", self.lbl_abstand)
+        self._f_groesse = f                     # VIZ-116: Ring-Beschriftung
         links.addWidget(g_gr)
 
         g_k = QGroupBox("Kanäle und Verdrahtung")
@@ -341,6 +382,22 @@ class LedMatrixAssistent(QDialog):
         a = self.angaben()
         pb, ph = a.pixelabstand_mm()
         self.lbl_abstand.setText(f"{pb:g} × {ph:g} mm" if pb and ph else "—")
+        # VIZ-116: beim Ring ist „Breite“ der Aussendurchmesser (wie im 3D,
+        # matrix_formen.js) und „Höhe“ die Breite des Pixel-Bands — so heissen
+        # die Felder dann auch, und der Abstand gilt entlang des Rings.
+        ring = a.bauform == "ring"
+        for feld, normal, beim_ring in (
+                (self.sp_breite_cm, "Fläche breit:", "Durchmesser:"),
+                (self.sp_hoehe_cm, "Fläche hoch:", "Bandbreite:")):
+            fl = getattr(self, "_f_groesse", None)
+            lbl = fl.labelForField(feld) if fl is not None else None
+            if lbl is not None:
+                lbl.setText(beim_ring if ring else normal)
+        if ring and a.breite_px > 0 and a.breite_cm > 0:
+            entlang = math.pi * float(a.breite_cm) * 10.0 / int(a.breite_px)
+            self.lbl_abstand.setText(
+                f"{entlang:.1f} mm entlang des Rings "
+                f"(Umfang {math.pi * float(a.breite_cm):.0f} cm)")
         fehler = a.fehler()
         if (not fehler and self._state is not None
                 and self.chk_patchen.isChecked()):
