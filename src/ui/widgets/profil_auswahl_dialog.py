@@ -100,10 +100,14 @@ def abgeloest_in_auswahl(eng=None) -> dict[int, tuple[int, str, str]]:
 def profil_oeffnen(parent, fixture_id: int, wie: str) -> int | None:
     """Oeffnet den Fixture-Editor fuer ``fixture_id``. ``wie``: BEARBEITEN /
     ANSEHEN / KOPIEREN. Gibt die gespeicherte Profil-ID zurueck (oder None)."""
+    from src.ui.dialog_hilfe import sanduhr
     from src.ui.widgets.fixture_editor import FixtureEditorDialog
-    dlg = FixtureEditorDialog(parent, fixture_id=fixture_id,
-                              nur_ansehen=(wie == ANSEHEN),
-                              als_kopie=(wie == KOPIEREN))
+    # FM-83: der Aufbau dauert bei grossen Profilen (Matrix mit 2400
+    # Kanaelen) spuerbar — Sanduhr bis der Editor steht.
+    with sanduhr():
+        dlg = FixtureEditorDialog(parent, fixture_id=fixture_id,
+                                  nur_ansehen=(wie == ANSEHEN),
+                                  als_kopie=(wie == KOPIEREN))
     dlg.exec()
     return dlg.saved_id
 

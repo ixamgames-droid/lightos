@@ -15,7 +15,7 @@ from src.ui.widgets.dialog_groesse import (InhaltsRollbereich,
                                            beim_ersten_zeigen_anpassen,
                                            mindestzeilen_setzen)
 from PySide6.QtGui import QBrush, QColor
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, delete
 from src.core.database.fixture_db import (als_bearbeitet_markieren, engine,
                                           segment_wert)
@@ -446,6 +446,13 @@ class _ModeTab(QWidget):
         self._sync_from_table()
         self._rebuild_rows()
 
+    def _attr_modell(self):
+        m = getattr(self, "_attr_liste", None)
+        if m is None:
+            from PySide6.QtCore import QStringListModel
+            m = self._attr_liste = QStringListModel(list(CHANNEL_ATTRS), self)
+        return m
+
     def _rebuild_rows(self):
         self._tbl.blockSignals(True)
         self._tbl.setRowCount(len(self.channels))
@@ -458,8 +465,11 @@ class _ModeTab(QWidget):
             self._tbl.setItem(i, 1, QTableWidgetItem(ch["name"]))
             # Attribute (ComboBox)
             cb = QComboBox()
-            for a in CHANNEL_ATTRS:
-                cb.addItem(a)
+            # FM-83: alle Attribut-Kombis eines Tabs teilen EINE Liste. Je
+            # Zeile 50 Eintraege einzeln anzulegen kostete bei 2400 Kanaelen
+            # 120 000 addItem-Aufrufe. Die Kombis sind nicht editierbar,
+            # niemand schreibt also in die gemeinsame Liste.
+            cb.setModel(self._attr_modell())
             cb.setCurrentText(ch.get("attribute", "raw"))
             cb.currentTextChanged.connect(
                 lambda txt, row=i: self._set_attr(row, txt))
@@ -1109,10 +1119,13 @@ class FixtureEditorDialog(QDialog):
             while self._tabs.count():
                 self._tabs.removeTab(0)
             for m in modes:
+                # FM-83: Bereiche in EINER Abfrage mitladen, nicht je Kanal
+                # einzeln (2400 Abfragen bei einer 20x40-Matrix).
                 chans = s.execute(
                     select(FixtureChannel)
                     .where(FixtureChannel.mode_id == m.id)
                     .order_by(FixtureChannel.channel_number)
+                    .options(selectinload(FixtureChannel.ranges))
                 ).scalars().all()
                 ch_data = [{
                     "name": c.name, "attribute": c.attribute,
@@ -1361,16 +1374,14 @@ class FixtureEditorDialog(QDialog):
                      profile.beam_angle_max) = self._abstrahlwinkel.werte()
                     # VIZ-111
                     profile.zoom_inverted = self._abstrahlwinkel.zoom_umgekehrt()
-                    # Alte Modes ueber die ORM-Session loeschen -> cascade=
-                    # "all, delete-orphan" (FixtureMode.channels / FixtureChannel.ranges)
-                    # raeumt Channels + Ranges mit ab. Ein Core-Bulk-delete(FixtureMode)
-                    # umgeht die ORM-Cascade (der FK channels.mode_id hat kein
-                    # ON DELETE CASCADE) und liess Channels/Ranges als Waisen zurueck.
-                    old_modes = s.execute(select(FixtureMode).where(
-                        FixtureMode.fixture_id == profile.id)).scalars().all()
-                    for _m in old_modes:
-                        s.delete(_m)
-                    s.flush()
+                    # Alte Modes samt Channels + Ranges loeschen. ★ Ein
+                    # Core-Bulk-delete NUR auf FixtureMode umginge die
+                    # ORM-Cascade (der FK channels.mode_id hat kein ON DELETE
+                    # CASCADE) und liesse Waisen zurueck — `modi_loeschen`
+                    # loescht deshalb Ranges, Channels und Modes ausdruecklich
+                    # (FM-83: drei Abfragen statt einer je Kanal).
+                    from src.core.database.fixture_db import modi_loeschen
+                    modi_loeschen(s, profile)
                 else:
                     profile = self._neues_profil(s, mfr, name)
             else:

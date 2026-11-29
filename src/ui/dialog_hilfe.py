@@ -66,6 +66,20 @@ def offen(dialog):
         freigeben(dialog)
 
 
+@contextmanager
+def sanduhr():
+    """FM-83: Sanduhr-Zeiger fuer die Dauer einer laengeren Arbeit im
+    Haupt-Thread (Profil einer grossen Matrix laden/speichern) — die App
+    zeigt so, dass sie arbeitet, statt wortlos zu haengen."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+    try:
+        yield
+    finally:
+        QApplication.restoreOverrideCursor()
+
+
 # ── UI-145: Meldungen mittig ueber dem Hauptfenster ─────────────────────────
 
 def mittig_ueber(dialog, eltern) -> bool:
