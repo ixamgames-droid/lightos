@@ -91,7 +91,8 @@ Alle Anleitungen: [Übersicht](../ANLEITUNGEN.md).
    ![Ergebnis](img/a3_02_thru_ergebnis.png)
 3. Tipp **all @ full** und drück die Eingabetaste.
    ![all @ full tippen](img/a3_03_all_tippen.png)
-4. Alle Geräte stehen auf voller Helligkeit. Rechts steht **14x intensity=255**.
+4. Alle Geräte stehen auf voller Helligkeit und sind links gewählt. Rechts steht
+   **14x intensity=255**.
    ![Ergebnis all @ full](img/a3_04_all_ergebnis.png)
 5. Tippst du etwas, das LightOS nicht kennt, erscheint rechts eine rote Meldung mit Beispielen.
    ![Unbekannter Befehl](img/a3_05_unsinn.png)
@@ -107,4 +108,7 @@ Alle Anleitungen: [Übersicht](../ANLEITUNGEN.md).
 **Gut zu wissen**
 - Mit den Pfeiltasten hoch/runter holst du frühere Befehle zurück.
 - Weitere Beispiele: **12 pan 220** (Kopf 12 nach rechts drehen), **12 tilt 200**.
-- Schreib den Wert immer mit **@** (z. B. `1 thru 5 @ 80`).
+- Schreib den Wert immer mit **@** (z. B. `1 thru 5 @ 80`). Fehlt das **@**
+  (`1 thru 5 80`) oder das Ende einer Spanne (`1 thru`), meldet die Befehlszeile das rot,
+  statt still nur die Geräte zu wählen. Lange Meldungen enden mit „…“; die ganze Meldung
+  steht im Tooltip.

@@ -2,7 +2,7 @@
 from __future__ import annotations
 from PySide6.QtWidgets import (QWidget, QHBoxLayout, QLineEdit, QLabel)
 from PySide6.QtCore import Qt, Signal, QEvent
-from PySide6.QtGui import QFont, QKeyEvent
+from PySide6.QtGui import QFont, QKeyEvent, QPainter
 
 from src.core.cmdline.parser import execute as cmd_execute
 from src.core.cmdline.lexer import KEYWORDS as _CMD_KEYWORDS
@@ -113,6 +113,46 @@ class _CmdEdit(QLineEdit):
         self.setCursorPosition(len(new_left))
 
 
+class _StatusLabel(QLabel):
+    """UI-146 (8): Meldung der Befehlszeile mit fester Breite.
+
+    Eine lange Fehlermeldung hat frueher ueber ihre ``sizeHint`` das
+    Eingabefeld auf die halbe Breite gedrueckt und wurde rechts abgeschnitten.
+    Jetzt bleibt die Breite fest, der Text endet mit „…" und steht voll im
+    Tooltip; ``text()`` liefert weiter die ganze Meldung."""
+
+    BREITE = 420
+
+    def setText(self, text: str):  # noqa: N802 (Qt-Name)
+        super().setText(text)
+        self.setToolTip(text if self.fontMetrics().horizontalAdvance(text)
+                        > self.width() - 16 else "")
+
+    def sizeHint(self):  # noqa: N802
+        h = super().sizeHint()
+        h.setWidth(self.BREITE)
+        return h
+
+    def minimumSizeHint(self):  # noqa: N802
+        h = super().minimumSizeHint()
+        h.setWidth(min(self.BREITE, 320))
+        return h
+
+    def paintEvent(self, _ev):  # noqa: N802
+        p = QPainter(self)
+        p.setPen(self.palette().color(self.foregroundRole()))
+        r = self.contentsRect()
+        p.drawText(r, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                   self.fontMetrics().elidedText(
+                       self.text(), Qt.TextElideMode.ElideRight, r.width()))
+        p.end()
+
+    def elidierter_text(self) -> str:
+        r = self.contentsRect()
+        return self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideRight, r.width())
+
+
 class CommandLine(QWidget):
     """Command-Line am unteren Rand der App."""
 
@@ -143,9 +183,10 @@ class CommandLine(QWidget):
         self._edit.submitted.connect(self._execute)
         layout.addWidget(self._edit, 1)
 
-        self._status = QLabel("")
+        self._status = _StatusLabel("")
         self._status.setStyleSheet("color:#999;padding:0 8px;font-family:Consolas;")
         self._status.setMinimumWidth(320)
+        self._status.setMaximumWidth(_StatusLabel.BREITE)
         layout.addWidget(self._status)
 
     def _execute(self, text: str):

@@ -185,8 +185,12 @@ Der offene Reiter bleibt beim Wechsel der Auswahl stehen, solange es ihn noch gi
 3. Die Palette erscheint als Kachel **(3)**. Ein Klick darauf überträgt ihre Werte
    auf die aktuelle Auswahl. Ist nichts gewählt, passiert nichts außer dem Hinweis
    „Keine Geräte ausgewählt“. Rechtsklick auf die Kachel öffnet ein Menü mit
-   **Anwenden**, **Überschreiben (Programmer)**, **In Ordner verschieben…** und
-   **Löschen**.
+   **Anwenden**, **Überschreiben (Programmer)**, **Umbenennen…**,
+   **In Ordner verschieben…** und **Löschen**.
+
+Gibt es den Namen in diesem Reiter schon, hängt LightOS eine Zahl an („Rot (2)“) und
+sagt das oben neben dem Knopf. Lange Namen enden auf der Kachel mit „…“, der volle Name
+steht im Tooltip.
 
 Beim Aufzeichnen ohne Auswahl nimmt LightOS den ganzen Programmer-Inhalt.
 
