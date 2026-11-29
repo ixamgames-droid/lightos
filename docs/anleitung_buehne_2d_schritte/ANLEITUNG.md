@@ -33,6 +33,7 @@ Alle Anleitungen: [Übersicht](../ANLEITUNGEN.md).
 6. Mehrere Geräte auf einmal: Zieh auf freier Fläche einen Rahmen. Alles darin ist ausgewählt.
    ![Rahmen aufziehen](img/a1_06_rahmen.png)
 7. Du findest nichts mehr? Tippe auf **Einpassen** (zwei Pfeile). Dann siehst du alle Geräte.
+   Liegt der Rahmen „BÜHNE“ halb im Bild, passt LightOS ihn ganz mit ein.
    ![Einpassen](img/a1_07_einpassen.png)
 
 ---
@@ -54,7 +55,9 @@ Alle Anleitungen: [Übersicht](../ANLEITUNGEN.md).
    ![In Bibliothek speichern](img/a2_05_speichern.png)
 5. Die Matrix steht jetzt als neue Zeile im Patch.
    ![Matrix im Patch](img/a2_06_gepatcht.png)
-6. Wechsle zu **Bühne** und tippe auf **Einpassen**, damit du die neue Matrix siehst.
+6. Wechsle zu **Bühne**. Die neue Matrix steht unter deinen anderen Geräten. Ihr Symbol zeigt
+   die Bauform: ein Raster für Vorhang und Panel, einen Kranz für den Ring. Siehst du sie nicht,
+   tippe auf **Einpassen**.
    ![Neue Matrix auf der Bühne](img/a2_07_buehne.png)
 7. Zieh sie an ihren Platz, zum Beispiel an die Bühnenkante.
    ![Matrix platziert](img/a2_08_platziert.png)
@@ -64,7 +67,13 @@ Für einen **Ring** machst du das Gleiche. Wähle „Ring“ und z. B. 24 × 1 P
 ![Ring im Assistenten](img/a2_09_ring.png)
 ![Ring auf der Bühne](img/a2_10_ring_buehne.png)
 
+Beim Ring heißen die Felder **Durchmesser** und **Bandbreite**. Die Vorschau zeigt die Pixel im Kreis,
+der Pixelabstand gilt entlang des Rings.
+
 **Gut zu wissen:** Der Assistent speichert die Matrix als Profil in deiner Gerätebibliothek.
+Beim Speichern der Show kommt dieses Profil mit in die Show-Datei. Öffnest du die Show auf einem
+Rechner, der das Profil nicht hat, legt LightOS es dort als eigenes Profil an und sagt dir das
+beim Laden. Die Matrix bleibt also nicht dunkel.
 
 ---
 
@@ -84,4 +93,5 @@ Für einen **Ring** machst du das Gleiche. Wähle „Ring“ und z. B. 24 × 1 P
    ![Show speichern](img/a3_05_speichern.png)
 
 **Tipp:** Ist das Fenster klein, blende **Karte** und **Liste** aus. Dann bleibt mehr Platz für
-die Bühne.
+die Bühne. Ist die Bühnenfläche sehr klein, blendet sich die Karte von selbst aus und die
+Zoom-Leiste wird schmaler. Wird das Fenster wieder größer, ist die Karte wieder da.
