@@ -1023,7 +1023,8 @@ class FixtureGroupView(QWidget):
             # Gruppe anderswo erstellt/geaendert (Live View, …) -> Liste auffrischen.
             sync.subscribe(SyncEvent.GROUP_CHANGED, lambda *_: self._reload_group_list())
             # FM-84: andere Show -> der Entwurf gehoert nicht mehr dazu.
-            sync.subscribe(SyncEvent.SHOW_LOADED, lambda *_: self._show_geladen())
+            sync.subscribe_widget(SyncEvent.SHOW_LOADED, self,
+                                  lambda *_: self._show_geladen())
         except Exception as e:
             print(f"[fixture_group_view] sync subscribe error: {e}")
 
@@ -1358,7 +1359,9 @@ class FixtureGroupView(QWidget):
                 self._schritt_ablegen(alt)
             elif self._undo_staende[-1] == neu:
                 self._undo_staende.pop()        # wieder am Anfang des Laufs
-            lauf = (feld, jetzt)
+                feld = None                     # sonst haengt sich der naechste
+                #                                 an den Schritt DAVOR an
+            lauf = (feld, jetzt) if feld else None
         else:
             self._schritt_ablegen(alt)
         self._groesse_lauf = lauf

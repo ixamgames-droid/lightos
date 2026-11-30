@@ -307,6 +307,19 @@ def test_groesse_buendelt_und_grenze(ed):
     assert len(v._undo_staende) == v.MAX_SCHRITTE
 
 
+def test_groesse_hin_und_zurueck_verschluckt_keinen_schritt(ed):
+    """4→5→4→5 nach einer Zellaenderung: zwei Schritte, nicht einer."""
+    v = ed.v
+    v.GROESSE_BUENDELN_S = 1e9
+    _ziehe(ed, (0, 0), (1, 0))
+    for n in (5, 4, 5):
+        v._spin_cols.setValue(n)
+    v._rueckgaengig()
+    assert v._grid_widget.cols == 4 and (1, 0) in v._grid_widget.positions
+    v._rueckgaengig()
+    assert (0, 0) in v._grid_widget.positions
+
+
 def test_verlauf_bleibt_nach_speichern_und_endet_beim_gruppenwechsel(ed):
     v = ed.v
     _ziehe(ed, (0, 0), (1, 0))
