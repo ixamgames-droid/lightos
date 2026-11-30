@@ -264,31 +264,32 @@ class ClearProgrammerFlushGateTest(unittest.TestCase):
 
 # ── Ende-zu-Ende ueber load_show (echter Repro-Pfad) ──────────────────────────
 
-_ADDR = 21          # dimmer -> 21, fan -> 22
+_ADDR = 21          # pan -> 21, tilt -> 22 (Profil-Default je 128)
 
 
-def _euron10_profile():
-    """(profile_id, 2-Kanal-Mode-Name, channel_count) des Builtin-EURON10."""
+def _mh8_profile():
+    """(profile_id, Mode-Name, channel_count) des Builtin-Moving-Heads MH8. Seit
+    UI-148 laedt der Programmer nicht mit: der Wert, der beim Nachladen stehen
+    bleiben muss, ist der Profil-Default von Pan/Tilt."""
     fdb.ensure_builtins()
     with Session(fdb.engine()) as s:
         prof = s.execute(
             select(FixtureProfile)
             .options(selectinload(FixtureProfile.modes).selectinload(FixtureMode.channels))
-            .where(FixtureProfile.short_name == "EURON10")
+            .where(FixtureProfile.short_name == "MH8")
         ).scalars().first()
-        m2 = next(m for m in prof.modes if m.name.startswith("2-Kanal"))
+        m2 = next(m for m in prof.modes if m.name.startswith("8-Kanal"))
         return prof.id, m2.name, len(m2.channels)
 
 
 def _show(pid, mode, cc, *, with_patch: bool = True) -> dict:
     patch = [{
-        "fid": 1, "label": "Fog", "fixture_profile_id": pid, "mode_name": mode,
+        "fid": 1, "label": "Spot", "fixture_profile_id": pid, "mode_name": mode,
         "universe": 1, "address": _ADDR, "channel_count": cc,
-        "fixture_name": "N-10 Nebelmaschine", "manufacturer_name": "Eurolite",
-        "fixture_type": "hazer",
+        "fixture_name": "Moving Head Spot 8ch", "manufacturer_name": "Generic",
+        "fixture_type": "moving_head",
     }] if with_patch else []
-    return {"version": "1.2", "patch": patch,
-            "programmer": {"1": {"dimmer": 200}} if with_patch else {}}
+    return {"version": "1.2", "patch": patch}
 
 
 def _write(show: dict) -> str:
@@ -303,14 +304,14 @@ class LoadShowNoPulseTest(unittest.TestCase):
 
     def setUp(self):
         os.environ.pop("LIGHTOS_STRICT", None)
-        self.pid, self.mode, self.cc = _euron10_profile()
+        self.pid, self.mode, self.cc = _mh8_profile()
         ok, msg = load_show(_write(_show(self.pid, self.mode, self.cc)))
         self.assertTrue(ok, msg)
         st = get_state()
         self.uni = st.universes.get(1)
         self.assertIsNotNone(self.uni, "Universe 1 nach dem Patch-Load nicht da")
-        self.assertEqual(self.uni.get_channel(_ADDR), 200,
-                         "Baseline: Dimmer-Adresse steht nicht auf 200")
+        self.assertEqual(self.uni.get_channel(_ADDR), 128,
+                         "Baseline: Pan-Adresse steht nicht auf 128")
         # _pending_release konsumiert nur _render_frame; ohne laufenden Render-
         # Thread traegt der Test-Prozess Reste voriger Tests/Loads weiter. Baseline
         # bewusst leeren, damit die Assertions unten nur DIESEN Load bewerten.
@@ -318,8 +319,8 @@ class LoadShowNoPulseTest(unittest.TestCase):
 
     def _record_zero_writes(self):
         """Zeichnet JEDEN Schreibvorgang mit Wert 0 auf dem Live-Universe auf.
-        Der Puls ist nur so nachweisbar: der Programmer-Flush am Ende des Loads
-        setzt die Adresse ohnehin wieder auf 200, der physische 0-Frame ging da
+        Der Puls ist nur so nachweisbar: der Flush am Ende des Loads
+        setzt die Adresse ohnehin wieder auf 128, der physische 0-Frame ging da
         aber schon raus."""
         zeros: list[int] = []
         orig = self.uni.set_channel
@@ -339,13 +340,13 @@ class LoadShowNoPulseTest(unittest.TestCase):
         ok, msg = load_show(_write(_show(self.pid, self.mode, self.cc)))
         self.assertTrue(ok, msg)
         self.assertNotIn(_ADDR, zeros,
-                         "Dimmer-Adresse wurde beim Live-Load auf 0 geschrieben "
+                         "Pan-Adresse wurde beim Live-Load auf 0 geschrieben "
                          "-> Blackout-Puls (CDX-22)")
         self.assertNotIn(_ADDR + 1, zeros,
-                         "Fan-Adresse wurde beim Live-Load auf 0 geschrieben "
+                         "Tilt-Adresse wurde beim Live-Load auf 0 geschrieben "
                          "-> Blackout-Puls (CDX-22)")
         st = get_state()
-        self.assertEqual(self.uni.get_channel(_ADDR), 200)
+        self.assertEqual(self.uni.get_channel(_ADDR), 128)
         self.assertFalse(st._pending_release.get(1),
                          "weiter gepatchte Adressen zur Render-Freigabe vorgemerkt")
 

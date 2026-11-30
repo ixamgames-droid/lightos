@@ -31,7 +31,7 @@ den State **und nullt die DMX-Puffer** (keine Artefakte nach „Neue Show").
 | `version` | Formatversion, aktuell `"1.2"` | `SHOW_VERSION` |
 | `name` | Show-Name | `state.show_name` |
 | `patch` | Liste gepatchter Fixtures (fid, Profil, Mode, Universum, Adresse, Pan/Tilt-Invert/Swap, …) | `_fixture_to_dict` |
-| `programmer` | aktueller Programmer-Inhalt `{fid: {attr: val}}` | `state.programmer` |
+| `programmer` | Programmer-Inhalt beim Speichern `{fid: {attr: val}}`. **Wird beim Laden nicht übernommen** (UI-148): der Programmer startet leer. Der Block bleibt für ältere Programmstände in der Datei | `state.programmer` |
 | `base_levels` | Grundhelligkeiten `{fid: {attr: val}}` (in den Default-Frame gebacken) | `state.base_levels` |
 | `implicit_brightness` | Bool: Farbe ohne Dimmer bringt implizit Helligkeit | `state.implicit_brightness` |
 | `cue_stacks` | Cuelisten (Cues, Fades, Follow) | `CueStack.to_dict` |

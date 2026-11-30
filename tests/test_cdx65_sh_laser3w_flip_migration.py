@@ -140,8 +140,10 @@ class ShLaser3wFlipMigration(unittest.TestCase):
     def test_alte_show_trifft_dieselben_physischen_kanaele(self):
         _laden(self._alte_show())
         st = get_state()
-        self.assertEqual(st.programmer[1], NEU)
-        # Programmer liegt VOR dem Flush um: dieselben DMX-Kanaele wie vorher.
+        self.assertEqual(st.programmer, {})      # UI-148: startet leer
+        # Die umgesetzten Cue-Werte treffen dieselben DMX-Kanaele wie vorher.
+        st.programmer = {1: dict(st.cue_stacks[0].cues[0].values[1])}
+        st._flush_all_to_dmx()
         u = st.universes[1]
         self.assertEqual(u.get_channel(KANAL["Pattern A Horizontal Flip"]), 10)
         self.assertEqual(u.get_channel(KANAL["Pattern A Vertical Flip"]), 20)
@@ -162,14 +164,14 @@ class ShLaser3wFlipMigration(unittest.TestCase):
     def test_show_mit_marker_bleibt_unberuehrt(self):
         _laden(self._alte_show(attribut_migrationen=["LAS-28"]))
         st = get_state()
-        self.assertEqual(st.programmer[1], ALT)
+        self.assertEqual(st.base_levels[1], ALT)
         self.assertEqual(st.cue_stacks[0].cues[0].values[1], ALT)
 
     def test_speichern_schreibt_den_marker(self):
         _laden(self._alte_show())
         daten = _show_daten(get_state(), [])
         self.assertIn("LAS-28", daten.get("attribut_migrationen", []))
-        self.assertEqual(daten["programmer"][1], NEU)
+        self.assertEqual(daten["base_levels"][1], NEU)
 
     def test_neu_geschriebenes_dict_bleibt(self):
         d = {"laser_twist#1": 5, "laser_twist_y": 7}
@@ -252,11 +254,13 @@ class ShLaser3wFlipMigration(unittest.TestCase):
         cs.cues.append(Cue.from_dict(
             {"number": 1, "values": {"1": {"laser_twist#1": 30}}}))
         _laden({"version": "1.2", "patch": self._patch(),
-                "programmer": {"1": {"laser_twist#1": 30}},
+                "base_levels": {"1": {"laser_twist#1": 30}},
                 "cue_stacks": [cs.to_dict()]})
         st = get_state()
-        self.assertEqual(st.programmer[1], {"laser_twist#1": 30})
+        self.assertEqual(st.base_levels[1], {"laser_twist#1": 30})
         self.assertEqual(st.cue_stacks[0].cues[0].values[1], {"laser_twist#1": 30})
+        st.programmer = {1: dict(st.cue_stacks[0].cues[0].values[1])}
+        st._flush_all_to_dmx()
         self.assertEqual(st.universes[1].get_channel(
             KANAL["Pattern B Horizontal Flip"]), 30)
 
@@ -266,21 +270,22 @@ class ShLaser3wFlipMigration(unittest.TestCase):
         Dicts (#2/#3) werden trotzdem umgesetzt."""
         cs = CueStack("CS")
         cs.cues.append(Cue.from_dict({"number": 1, "values": {"1": dict(ALT)}}))
+        cs.cues.append(Cue.from_dict(
+            {"number": 2, "values": {"1": {"laser_twist#1": 30}}}))
         _laden({"version": "1.2", "patch": self._patch(),
-                "programmer": {"1": {"laser_twist#1": 30}},
                 "base_levels": {"1": {"laser_twist_y": 5}},
                 "cue_stacks": [cs.to_dict()]})
         st = get_state()
-        self.assertEqual(st.programmer[1], {"laser_twist#1": 30})
+        self.assertEqual(st.cue_stacks[0].cues[1].values[1], {"laser_twist#1": 30})
         self.assertEqual(st.cue_stacks[0].cues[0].values[1], NEU)
 
     def test_nur_kopf_1_mit_altstands_merkmal_wird_umgesetzt(self):
         cs = CueStack("CS")
         cs.cues.append(Cue.from_dict({"number": 1, "values": {"1": dict(ALT)}}))
         _laden({"version": "1.2", "patch": self._patch(),
-                "programmer": {"1": {"laser_twist#1": 20}},
+                "base_levels": {"1": {"laser_twist#1": 20}},
                 "cue_stacks": [cs.to_dict()]})
-        self.assertEqual(get_state().programmer[1], {"laser_twist_y": 20})
+        self.assertEqual(get_state().base_levels[1], {"laser_twist_y": 20})
 
     # ── ZIP-Zeitstempel als Speicherstand-Hinweis ────────────────────────
 
@@ -289,7 +294,7 @@ class ShLaser3wFlipMigration(unittest.TestCase):
         cs.cues.append(Cue.from_dict(
             {"number": 1, "values": {"1": {"laser_twist#1": 20}}}))
         return {"version": "1.2", "patch": self._patch(),
-                "programmer": {"1": {"laser_twist#1": 20}},
+                "base_levels": {"1": {"laser_twist#1": 20}},
                 "cue_stacks": [cs.to_dict()]}
 
     def test_nur_kopf_1_vor_dem_stichtag_gespeichert_wird_umgesetzt(self):
@@ -298,26 +303,28 @@ class ShLaser3wFlipMigration(unittest.TestCase):
         show.json ist vor LAS-28 gestempelt: eindeutig Altstand."""
         _laden(self._nur_kopf_1_show(), zeit=(2026, 10, 20, 18, 30, 0))
         st = get_state()
-        self.assertEqual(st.programmer[1], {"laser_twist_y": 20})
+        self.assertEqual(st.base_levels[1], {"laser_twist_y": 20})
         self.assertEqual(st.cue_stacks[0].cues[0].values[1], {"laser_twist_y": 20})
+        st._render_frame(0.02)
         self.assertEqual(st.universes[1].get_channel(
             KANAL["Pattern A Vertical Flip"]), 20)
 
     def test_nur_kopf_1_nach_dem_stichtag_bleibt(self):
         _laden(self._nur_kopf_1_show(), zeit=(2026, 11, 1, 14, 0, 0))
-        self.assertEqual(get_state().programmer[1], {"laser_twist#1": 20})
+        self.assertEqual(get_state().base_levels[1], {"laser_twist#1": 20})
 
     def test_unplausibler_zeitstempel_zaehlt_nicht(self):
         """ZIP-Vorgabe 1980 (Uhr ohne Zeit) ist kein Beleg fuer „vorher"."""
         _laden(self._nur_kopf_1_show(), zeit=(1980, 1, 1, 0, 0, 0))
-        self.assertEqual(get_state().programmer[1], {"laser_twist#1": 20})
+        self.assertEqual(get_state().base_levels[1], {"laser_twist#1": 20})
 
     def test_vor_dem_stichtag_aber_mit_neuem_stand_bleibt(self):
         """``laser_twist_y`` im Inhalt widerlegt den Zeitstempel (falsche Uhr)."""
         show = self._nur_kopf_1_show()
         show["base_levels"] = {"1": {"laser_twist_y": 5}}
         _laden(show, zeit=(2026, 10, 20, 18, 30, 0))
-        self.assertEqual(get_state().programmer[1], {"laser_twist#1": 20})
+        self.assertEqual(get_state().cue_stacks[0].cues[0].values[1],
+                         {"laser_twist#1": 20})
 
 
 if __name__ == "__main__":

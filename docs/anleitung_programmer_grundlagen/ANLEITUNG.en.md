@@ -124,6 +124,10 @@ As soon as a value is in the Programmer, the header at the very top shows
 „● Programmer *n*“: that is how many values (fixture × channel) the Programmer currently
 holds — in the picture 8 dimmer values.
 
+After loading a show and after a restart the Programmer is always empty, also for a
+restored backup, so no lamp comes on by accident. Save whatever should stay as a scene,
+snap or cue.
+
 ## 4. Colour: the Color tab
 
 ![Color tab with eight PARs](img/04_color.png)

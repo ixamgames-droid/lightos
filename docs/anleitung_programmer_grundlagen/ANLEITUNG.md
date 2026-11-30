@@ -115,6 +115,10 @@ Sobald ein Wert im Programmer steht, zeigt die Kopfleiste ganz oben
 „● Programmer *n*“: So viele Werte (Gerät × Kanal) hält der Programmer gerade, im
 Bild 8 Dimmerwerte.
 
+Nach dem Laden einer Show und nach einem Neustart ist der Programmer immer leer, auch
+bei einer wiederhergestellten Sicherung. So geht keine Lampe ungewollt an. Was bleiben
+soll, speicherst du als Szene, Snap oder Cue.
+
 ## 4. Farbe: Reiter Color
 
 ![Reiter Color mit acht PARs](img/04_color.png)

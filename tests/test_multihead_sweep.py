@@ -75,9 +75,10 @@ class MultiHeadSweepTest(unittest.TestCase):
 
     # 3. `#N`-Keys überleben save→load
     def test_hash_keys_survive_save_load(self):
-        self.state.set_programmer_value(1, "color_r", 210, head=0)
-        self.state.set_programmer_value(1, "color_r", 40, head=1)
-        self.state.set_programmer_value(1, "color_b", 90, head=1)
+        # UI-148: der Programmer startet nach dem Laden leer — die „#N"-Schluessel
+        # pruefen deshalb die Basiswerte.
+        werte = {"color_r": 210, "color_r#1": 40, "color_b#1": 90}
+        self.state.base_levels = {1: dict(werte)}
         tmp = os.path.join(tempfile.gettempdir(), "eng11_multihead.lshow")
         try:
             save_show(tmp)
@@ -85,9 +86,8 @@ class MultiHeadSweepTest(unittest.TestCase):
             ok, _msg = load_show(tmp)
             self.assertTrue(ok)
             st = get_state()
-            self.assertEqual(st.get_programmer_value(1, "color_r", head=0), 210)
-            self.assertEqual(st.get_programmer_value(1, "color_r", head=1), 40)
-            self.assertEqual(st.get_programmer_value(1, "color_b", head=1), 90)
+            self.assertEqual(st.base_levels.get(1), werte)
+            self.assertEqual(st.programmer, {})
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)

@@ -40,7 +40,7 @@ class DoppelteFidTest(unittest.TestCase):
             self.st.add_fixture(PatchedFixture(
                 fid=fid, label=label, fixture_profile_id=pid, mode_name="8-Kanal RGBW",
                 universe=1, address=adr, channel_count=8), undoable=False)
-        self.st.set_programmer_value(2, "intensity", 222)
+        self.st.base_levels = {2: {"intensity": 222}}
         d = tempfile.mkdtemp()
         self.pfad = os.path.join(d, "doppelt.lshow")
         save_show(self.pfad)
@@ -69,9 +69,9 @@ class DoppelteFidTest(unittest.TestCase):
         self.assertEqual(nach_label["A"], 1)
         self.assertEqual(nach_label["B"], 2, "das echte Geraet 2 bleibt 2")
         self.assertNotIn(nach_label["C"], (1, 2))
-        self.assertEqual(st.programmer.get(2, {}).get("intensity"), 222,
+        self.assertEqual(st.base_levels.get(2, {}).get("intensity"), 222,
                          "Werte von 2 bleiben bei B")
-        self.assertNotIn(nach_label["C"], st.programmer)
+        self.assertNotIn(nach_label["C"], st.base_levels)
 
     def test_wird_gemeldet(self):
         reset_show()

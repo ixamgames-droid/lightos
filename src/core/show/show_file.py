@@ -1742,6 +1742,9 @@ def _show_daten(state, probleme: list) -> dict:
     except Exception:
         tempo_buses_data = []
         tempo_grandmaster_data = {}
+    # UI-148: ``programmer`` bleibt in der Datei (Format unveraendert: aeltere
+    # Programmstaende lesen es weiter, die Werte sind im Notfall nachsehbar, und
+    # der LAS-28-Befund nutzt es), wird beim Laden aber nicht mehr uebernommen.
     # STAB-16: programmer/base_levels werden von UI-/MIDI-Threads live mutiert.
     # Wuerde json.dumps direkt ueber die Live-Dicts iterieren, koennte es mitten
     # im Schreiben "dict changed size during iteration" werfen. Darum EINEN
@@ -1962,7 +1965,8 @@ def save_show(path: str | os.PathLike, layout: dict | None = None):
 #: einrichtet (Patch, Gruppen, Cues, Funktionen, Paletten, VC-Layout, Szene),
 #: ist es.
 _LIVE_BLOECKE = frozenset({
-    "programmer",          # Programmer-Werte: Arbeitsspeicher jedes Klicks
+    "programmer",          # Programmer-Werte: Arbeitsspeicher jedes Klicks,
+                           # beim Laden verworfen (UI-148)
 })
 _LIVE_FELDER_FUNKTION = ("intensity", "speed")   # VC-Fader/Speed-Dial setzen sie live
 #: Tempo-Bus: BPM (Tap/Beat-Erkennung, BPM-Regler) und Quelle — ``source``
@@ -2904,6 +2908,10 @@ def _load_show_impl(path: str | os.PathLike):
         try:
             from . import las28_ziele as _l28z
             _alt, _neu, _mehrdeutig = _las28_befund(data, _laser3w_fids)
+            # UI-148: Programmer-Werte werden nicht geladen — „nicht umgesetzt"
+            # nur fuer das melden, was es danach noch gibt.
+            _mehrdeutig -= _las28_befund(
+                {"programmer": data.get("programmer")}, _laser3w_fids)[2]
             # LAS-47: Effekt-/Regel-Ziele und VC-Bindungen sind ebenfalls
             # Merkmale (``laser_twist#2/#3`` alt, ``laser_twist_y`` neu).
             # Pruefung: ``#2`` ist am L2600 auch neu gueltig, deshalb erst die
@@ -2926,42 +2934,19 @@ def _load_show_impl(path: str | os.PathLike):
             state._las28_ungesichert = True     # QA-121
             print(f"[show_file] SH-LASER3W flip classification failed: {e}")
 
+    # UI-148: der Programmer startet nach jedem Laden (Show oeffnen, Neustart,
+    # Auto-Save-Wiederherstellung, aeltere Version) LEER — sonst gingen Lampen an,
+    # die niemand angefasst hat. Der Block ``programmer`` der Datei wird bewusst
+    # nicht uebernommen; er darf nie auch nur kurz in ``state.programmer`` stehen,
+    # weil der Render-Thread ihn sofort ausgaebe. Als LAS-28-Merkmal zaehlt der
+    # rohe Block oben weiterhin mit.
+    # Der Flush bleibt: er nimmt stehengebliebene Werte der Vorshow von den
+    # Kanaelen des neuen Patches (das reset-first nullt die Universes nicht).
+    state.programmer = {}
     try:
-        programmer = data.get("programmer", {}) or {}
-        cleaned = {}
-        for fid_raw, attrs in programmer.items():
-            try:
-                fid = int(fid_raw)
-            except Exception as _e:
-                _melde_still("show.programmer", _e, text=f"Geraet {fid_raw!r}")   # STAB-31
-                continue
-            if not isinstance(attrs, dict):
-                _melde_still("show.programmer", text=f"Geraet {fid_raw}: kein Objekt")   # STAB-31
-                continue
-            # STAB-18: int(v) PRO Wert kapseln — ein einzelner kaputter Wert
-            # (None/Liste/nicht-numerisch) darf nur diesen Eintrag ueberspringen,
-            # nicht den GESAMTEN Programmer aller Fixtures loeschen (Verlust-
-            # Amplifikation). Analog zur schon vorhandenen fid-/attrs-Isolation.
-            # A3D-19: OverflowError mitfangen — json.loads('1e999') ergibt
-            # float('inf'), und int(inf) wirft OverflowError (NICHT ValueError);
-            # ohne den Fang riss der eine Wert bisher den ganzen Programmer mit.
-            vals = {}
-            for a, v in attrs.items():
-                try:
-                    vals[str(a)] = int(v)
-                except (TypeError, ValueError, OverflowError) as _e:
-                    _melde_still("show.programmer", _e, text=f"Geraet {fid} {a}")   # STAB-31
-                    continue
-            # CDX-18: fan<-dimmer VOR dem gleich folgenden _flush_all_to_dmx(),
-            # sonst zeigte der Luefter unmittelbar nach dem Laden weiter 0.
-            _fill_fan_from_dimmer(vals, fid, _euron10_fids)
-            _las28_twist_nachziehen(vals, fid, _laser3w_fids, _las28_kopf1)
-            cleaned[fid] = vals
-        state.programmer = cleaned
         state._flush_all_to_dmx()
     except Exception as e:
-        _lenient("load programmer error", e)
-        state.programmer = {}
+        _lenient("flush after load error", e)
 
     # Basis-Level (PAR-Grundhelligkeit o. ä.) NACH dem Patch laden und den
     # Render-Plan neu bauen, damit die Basis im Default-Frame landet.
