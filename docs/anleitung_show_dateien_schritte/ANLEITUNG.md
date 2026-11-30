@@ -48,7 +48,7 @@ du nur für eine Kopie oder einen neuen Namen.
    zuletzt gespeicherte Show, fragt LightOS: „Eine Auto-Save Datei existiert …
    Wiederherstellen?“ Klick auf **„Ja“**. Mit „Nein“ startest du mit der normal geladenen Show.
    ![Wiederherstellen? Ja](img/a2_s3_wiederherstellen_ja.png)
-4. **Prüf den Stand.** Deine letzte Änderung ist wieder da. Oben steht „wiederhergestellt
+4. **Prüf den Stand.** Deine letzte Änderung ist wieder da, nur der Programmer startet leer. Oben steht „wiederhergestellt
    (nicht gespeichert)“, unten steht „Auto-Save wiederhergestellt — bitte speichern“.
    ![Wiederhergestellt](img/a2_s4_wiederhergestellt.png)
 5. **Speichere sofort.** Drück **Strg+S**. Weil die gerettete Show noch keinen Dateinamen hat,

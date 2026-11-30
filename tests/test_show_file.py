@@ -504,9 +504,9 @@ class ShowFileTests(unittest.TestCase):
             zf.writestr("show.json", json.dumps(payload))
         return self.show_file.load_show(path)
 
-    def test_programmer_bad_value_drops_only_that_value(self):
-        """STAB-18: ein kaputter Programmer-Wert (None) verwirft NUR diesen Wert,
-        nicht den GESAMTEN Programmer aller Fixtures."""
+    def test_programmer_block_is_not_restored(self):
+        """UI-148: der Programmer startet nach dem Laden leer — auch bei kaputten
+        Werten laedt die Show (frueher STAB-18: nur der Wert fiel weg)."""
         self.state._flush_all_to_dmx = lambda: None
         with tempfile.TemporaryDirectory() as td:
             ok, msg = self._load_payload(td, {
@@ -515,10 +515,7 @@ class ShowFileTests(unittest.TestCase):
                 "programmer": {"5": {"dimmer": 200, "color_r": None},
                                "6": {"dimmer": 128}}})
             self.assertTrue(ok, msg)
-            # Fixture 5 behaelt den guten Wert (color_r=None faellt raus),
-            # Fixture 6 bleibt komplett — nichts wird pauschal geloescht.
-            self.assertEqual(self.state.programmer.get(5), {"dimmer": 200})
-            self.assertEqual(self.state.programmer.get(6), {"dimmer": 128})
+            self.assertEqual(self.state.programmer, {})
 
     def test_base_levels_bad_value_drops_only_that_value(self):
         """STAB-18: ein kaputter base_levels-Wert verwirft nur diesen, nicht alle."""

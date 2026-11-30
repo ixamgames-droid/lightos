@@ -212,17 +212,13 @@ def _lshow(tmp_path, text):
 def test_show_laden_meldet_verworfene_eintraege(tmp_path, capsys):
     from src.core.show import show_file
     text = ('{"version": "%s",'
-            ' "programmer": {"x": {"dimmer": 1}, "4": [1], "5": {"dimmer": "hell"}},'
             ' "base_levels": {"y": {"dimmer": 1}, "6": 3, "7": {"dimmer": null}},'
             ' "visualizer": {"docks": {"z": "el1"}},'
             ' "live_view": {"positions": {"8": [1]}}}' % show_file.SHOW_VERSION)
     ok, msg = show_file.load_show(_lshow(tmp_path, text))
     assert ok, msg
     out = capsys.readouterr().out
-    for erwartet in ("[still:show.programmer] Geraet 'x'",
-                     "[still:show.programmer] Geraet 4: kein Objekt",
-                     "[still:show.programmer] Geraet 5 dimmer",
-                     "[still:show.base_levels] Geraet 'y'",
+    for erwartet in ("[still:show.base_levels] Geraet 'y'",
                      "[still:show.base_levels] Geraet 6: kein Objekt",
                      "[still:show.base_levels] Geraet 7 dimmer",
                      "[still:show.viz_dock] Geraet z",

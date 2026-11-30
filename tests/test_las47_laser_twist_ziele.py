@@ -296,16 +296,16 @@ class Las47Ziele(unittest.TestCase):
         SH-LASER3W-Wert ``laser_twist#1`` (B horizontal) nicht umsetzen."""
         _laden(self._show(vc_widgets=[_fader("laser_twist#2")],
                           mit_l2600=True,
-                          programmer={"1": {"laser_twist#1": 50}}), zeit=NACH)
-        p = get_state().programmer[1]
+                          base_levels={"1": {"laser_twist#1": 50}}), zeit=NACH)
+        p = get_state().base_levels[1]
         self.assertEqual(p.get("laser_twist#1"), 50)
         self.assertNotIn("laser_twist_y", p)
 
     def test_l2600_kopplung_kopf_2_macht_die_show_nicht_alt(self):
         _laden(self._show(funktionen=[_mapping(ziel="laser_twist#2", fids=(2,))],
                           mit_l2600=True,
-                          programmer={"1": {"laser_twist#1": 50}}), zeit=NACH)
-        p = get_state().programmer[1]
+                          base_levels={"1": {"laser_twist#1": 50}}), zeit=NACH)
+        p = get_state().base_levels[1]
         self.assertEqual(p.get("laser_twist#1"), 50)
         self.assertNotIn("laser_twist_y", p)
 

@@ -98,7 +98,7 @@ class TestEuron10FanMigration(unittest.TestCase):
                  "universe": 1, "address": 20, "channel_count": 2},
             ],
             "programmer": {"1": {"dimmer": 180}, "2": {"dimmer": 180}},
-            "base_levels": {"1": {"dimmer": 30}},
+            "base_levels": {"1": {"dimmer": 30}, "2": {"dimmer": 30}},
             "cue_stacks": _cue_stacks_block({"1": {"dimmer": 90}}),
             "functions": _functions_block({"1": {"dimmer": 60}}),
             "palettes": _palettes_block({"dimmer": 100}, {1: {"dimmer": 150}}),
@@ -109,16 +109,13 @@ class TestEuron10FanMigration(unittest.TestCase):
         _write_and_load(show)
         st = get_state()
 
-        # (1) Programmer migriert + KRITISCHES TIMING: der Fan-DMX-Kanal (Adresse 2)
-        # ist bereits direkt nach load_show gesetzt (Migration lief VOR _flush_all_to_dmx).
-        self.assertEqual(st.programmer[1].get("fan"), 180)
-        self.assertEqual(st.universes[1].get_channel(2), 180,
-                         "Fan-DMX war nach load_show nicht 180 -> Migration lief zu spaet")
-        # Kontrolle: Nicht-EURON10 (fid 2) bleibt unberuehrt (kein fan-Key injiziert).
-        self.assertNotIn("fan", st.programmer.get(2, {}))
+        # (1) UI-148: der Programmer der Datei wird nicht uebernommen.
+        self.assertEqual(st.programmer, {})
+        self.assertEqual(st.universes[1].get_channel(1), 0)
 
-        # (2) base_levels migriert.
+        # (2) base_levels migriert; Kontrolle: Nicht-EURON10 (fid 2) unberuehrt.
         self.assertEqual(st.base_levels[1].get("fan"), 30)
+        self.assertNotIn("fan", st.base_levels.get(2, {}))
 
         # (3) Cue-Werte migriert.
         self.assertEqual(st.cue_stacks[0].cues[0].values[1].get("fan"), 90)
@@ -162,10 +159,10 @@ class TestEuron10FanMigration(unittest.TestCase):
         _write_and_load({
             "version": "1.2",
             "patch": [_euron10_patch_entry(pid, mode, cc)],
-            "programmer": {"1": {"dimmer": 180, "fan": 0}},
+            "base_levels": {"1": {"dimmer": 180, "fan": 0}},
         })
         st = get_state()
-        self.assertEqual(st.programmer[1].get("fan"), 0,
+        self.assertEqual(st.base_levels[1].get("fan"), 0,
                          "bewusst gesetztes fan=0 wurde faelschlich ueberschrieben")
 
     def test_idempotent(self):
@@ -173,13 +170,13 @@ class TestEuron10FanMigration(unittest.TestCase):
         show = {
             "version": "1.2",
             "patch": [_euron10_patch_entry(pid, mode, cc)],
-            "programmer": {"1": {"dimmer": 170}},
+            "base_levels": {"1": {"dimmer": 170}},
         }
         _write_and_load(show)
-        self.assertEqual(get_state().programmer[1].get("fan"), 170)
+        self.assertEqual(get_state().base_levels[1].get("fan"), 170)
         # Zweiter Lauf derselben (unmigrierten) Show aendert nichts Zusaetzliches.
         _write_and_load(show)
-        self.assertEqual(get_state().programmer[1].get("fan"), 170)
+        self.assertEqual(get_state().base_levels[1].get("fan"), 170)
 
     def test_detection_and_fill_helpers(self):
         # _fill_fan_from_dimmer: nur bei passender fid, nur wenn fan fehlt.
@@ -245,12 +242,12 @@ class TestEuron10FanMigration(unittest.TestCase):
             "version": "1.2",
             "patch": [{"fid": 5, "label": "UserFog", "fixture_profile_id": pid,
                        "mode_name": "2ch", "universe": 1, "address": 1, "channel_count": 2}],
-            "programmer": {"5": {"dimmer": 175}},
+            "base_levels": {"5": {"dimmer": 175}},
         })
         st = get_state()
         self.assertNotIn(5, _euron10_2ch_fids(st),
                          "user-Profil mit EURON10-Namen faelschlich erkannt (source-Gate defekt)")
-        self.assertNotIn("fan", st.programmer.get(5, {}),
+        self.assertNotIn("fan", st.base_levels.get(5, {}),
                          "Nicht-Builtin-Fixture wurde faelschlich fan-migriert")
 
     def test_overflow_value_does_not_abort_container(self):

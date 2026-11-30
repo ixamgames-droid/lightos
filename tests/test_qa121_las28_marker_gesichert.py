@@ -44,7 +44,7 @@ class Las28MarkerGesichert(cdx65.ShLaser3wFlipMigration):
         echt = self._erkennung_wirft()
         cdx65._laden(self._alte_show())
         st = get_state()
-        self.assertEqual(st.programmer[1], ALT, "Testannahme: nichts umgesetzt")
+        self.assertEqual(st.base_levels[1], ALT, "Testannahme: nichts umgesetzt")
         daten = _show_daten(st, [])
         self.assertNotIn("LAS-28", daten.get("attribut_migrationen") or [])
 
@@ -52,7 +52,7 @@ class Las28MarkerGesichert(cdx65.ShLaser3wFlipMigration):
         FDB.engine = echt
         daten = json.loads(json.dumps(daten))
         cdx65._laden(daten)
-        self.assertEqual(get_state().programmer[1], NEU)
+        self.assertEqual(get_state().base_levels[1], NEU)
         self.assertIn("LAS-28", _show_daten(get_state(), [])["attribut_migrationen"])
 
     def test_neue_show_nach_fehlschlag_bekommt_marker(self):
