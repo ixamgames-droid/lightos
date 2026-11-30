@@ -1888,7 +1888,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(bpm_tabs)
 
         # Verbindung Buttons <-> Stack
-        self._btn_group.idClicked.connect(self._stack.setCurrentIndex)
+        self._btn_group.idClicked.connect(self._sektion_gewaehlt)
 
         # Startseite: Live View
         self._section_btns[0].setChecked(True)
@@ -1919,7 +1919,42 @@ class MainWindow(QMainWindow):
 
     def _switch_section(self, idx: int):
         self._section_btns[idx].setChecked(True)
+        self._sektion_gewaehlt(idx)
+
+    def _sektion_gewaehlt(self, idx: int):
+        """Sektion zeigen — FM-84: vorher den offenen Gruppen-Editor klaeren."""
+        jetzt = self._stack.currentIndex()
+        if (idx != jetzt and self._gruppen_editor_offen()
+                and not self._gruppen_editor_klaeren()):
+            self._section_btns[jetzt].setChecked(True)
+            return
         self._stack.setCurrentIndex(idx)
+
+    def _gruppen_editor_offen(self) -> bool:
+        tabs = getattr(self, "_fixtures_tabs", None)
+        return (tabs is not None and self._stack.currentWidget() is tabs
+                and tabs.currentWidget() is self._fixture_group_view)
+
+    def _gruppen_editor_klaeren(self) -> bool:
+        """FM-84: Rueckfrage des Gruppen-Editors (nur bei ungespeicherten
+        Aenderungen). False = „Zurück“, also nicht weitermachen."""
+        frage = getattr(getattr(self, "_fixture_group_view", None),
+                        "darf_verlassen", None)
+        return True if frage is None else bool(frage())
+
+    def _fixtures_reiter_gewechselt(self, idx: int):
+        """FM-84: weg vom Gruppen-Editor nur nach Rueckfrage. Der Wechsel ist
+        schon passiert; waehrend der Frage steht wieder der Editor da."""
+        tabs, gv = self._fixtures_tabs, self._fixture_group_view
+        if tabs.widget(idx) is gv or not getattr(gv, "hat_aenderungen", bool)():
+            return
+        tabs.blockSignals(True)
+        try:
+            tabs.setCurrentWidget(gv)
+            if self._gruppen_editor_klaeren():
+                tabs.setCurrentIndex(idx)
+        finally:
+            tabs.blockSignals(False)
 
     # ── Sektions-Seiten ───────────────────────────────────────────────────────
 
@@ -1938,6 +1973,8 @@ class MainWindow(QMainWindow):
             self._fixture_group_view = QWidget()
         tabs.addTab(self._patch_view,             "Patch")
         tabs.addTab(self._fixture_group_view,     "Fixture-Gruppen")
+        self._fixtures_tabs = tabs
+        tabs.currentChanged.connect(self._fixtures_reiter_gewechselt)
         return tabs
 
     def _build_section_programmer(self) -> QWidget:
@@ -3037,6 +3074,8 @@ class MainWindow(QMainWindow):
         # UI-69: mit ungespeicherten Aenderungen ersetzt die Speichern-Frage
         # die Verwerfen-Bestaetigung (zwei Dialoge hintereinander waeren einer
         # zu viel) — „Verwerfen" ist dort die ausdrueckliche Zustimmung.
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         if self._has_unsaved_changes() and not _exit_prompt_suppressed():
             if not self._rueckfrage_ungespeichert(
                     "Neue Show", "Vor dem Leeren speichern?"):
@@ -3077,6 +3116,8 @@ class MainWindow(QMainWindow):
         ungespeicherte Aenderungen vorher anbieten zu sichern. Die Auto-Save-
         Wiederherstellung beim Start ruft ``_open_show_path`` direkt (dort gibt
         es noch nichts zu verlieren)."""
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         if self._has_unsaved_changes() and not _exit_prompt_suppressed():
             if not self._rueckfrage_ungespeichert(
                     "Show öffnen", "Vor dem Öffnen der anderen Show speichern?"):
@@ -3114,6 +3155,8 @@ class MainWindow(QMainWindow):
         """DEMO-8: Demo-Show als NEUE, ungespeicherte Show oeffnen. Das Original
         liegt bei den Programmdateien (im Setup schreibgeschuetzt) und wird nur
         gelesen."""
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         if self._has_unsaved_changes() and not _exit_prompt_suppressed():
             if not self._rueckfrage_ungespeichert(
                     "Demo-Show öffnen", "Vor dem Öffnen der Demo-Show speichern?"):
@@ -4612,6 +4655,8 @@ class MainWindow(QMainWindow):
                 "Diese Sicherung gibt es nicht mehr — sie wurde inzwischen "
                 "aufgeräumt. Die offene Show bleibt unverändert.")
             return
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         with sicherungen.aufraeumen_angehalten():
             if self._has_unsaved_changes() and not _exit_prompt_suppressed():
                 if not self._rueckfrage_ungespeichert(
@@ -4667,6 +4712,11 @@ class MainWindow(QMainWindow):
                     return
             except Exception:
                 pass
+        # FM-84: erst der Entwurf im Gruppen-Editor — „Speichern" dort macht die
+        # Show geaendert, die Frage darunter kommt dann auch.
+        if not self._gruppen_editor_klaeren():
+            event.ignore()
+            return
         # Warnung wenn Show ungespeicherte Aenderungen hat
         # Headless-/CI-Sitzungen duerfen niemals in einem modalen Dialog haengen;
         # dort entspricht der sichere Testpfad "verwerfen" (Testdaten liegen
