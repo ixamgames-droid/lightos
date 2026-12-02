@@ -55,11 +55,12 @@ PFLICHT_MODULE: tuple[str, ...] = (
 )
 
 #: Optional: fehlen sie, laeuft LightOS mit Rueckfall weiter (WinMM-MIDI,
-#: kein Audio-Eingang) — gemeldet, aber kein Fehler.
+#: kein Audio-Eingang, kein Video auf der Matrix) — gemeldet, aber kein Fehler.
 OPTIONALE_MODULE: tuple[str, ...] = (
     "rtmidi",
     "soundcard",
     "usb.core",      # OUT-68: pyusb, nur fuer uDMX-Adapter (rohes USB)
+    "av",            # FM-81: PyAV, nur fuer Video auf der Matrix (nicht im Setup)
 )
 
 #: Mitgelieferte Dateien/Ordner relativ zu ``programm_dir()``. Ordner muessen

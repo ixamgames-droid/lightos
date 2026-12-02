@@ -2345,6 +2345,14 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
         _zeichen_ebenen.leeren()
     except Exception as e:
         print(f"[show_file] reset zeichen-ebene error: {e}")
+    # FM-81: Video-Leser der alten Show anhalten (je ein Thread + Bildpuffer).
+    # Bilder/GIFs bleiben im Cache; ein Video der neuen Show bekommt beim
+    # ersten Abruf einen frischen Leser.
+    try:
+        from src.core.engine import matrix_media as _matrix_media
+        _matrix_media.videos_stoppen()
+    except Exception as e:
+        print(f"[show_file] reset matrix-video error: {e}")
     # VCB-43: ebenso gehaltene globale Blackouts — die Taste, die sie hielt,
     # gibt es nach dem Wechsel nicht mehr. Der Schalter bleibt, wie er ist.
     try:

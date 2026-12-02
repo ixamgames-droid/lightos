@@ -40,9 +40,9 @@ Die Liste zeigt neben den Matrizen der Gruppe auch solche **ohne Gruppenbindung*
 „· ohne Gruppe" markiert, die Kopfzeile nennt dann beide Anzahlen) — sie gehen so nie verloren.
 Wer mit ungespeicherten Änderungen einen **anderen Effekt** in der Liste anklickt, wird gefragt:
 **Speichern**, **Verwerfen** oder **Zurück** (bleibt beim bisherigen Effekt, Entwurf bleibt).
-Bei der Art **Bild/Video** prüft der Editor die gewählte Datei vorher: Videos und unlesbare
-Bilder werden abgelehnt („Nicht übernommen: …"), nicht in den Medien-Ordner kopiert, und das
-bisherige Medium bleibt.
+Bei der Art **Bild/Video** prüft der Editor die gewählte Datei vorher: unlesbare Bilder oder
+Videos (und Videos, wenn das Zusatzpaket PyAV fehlt) werden abgelehnt („Nicht übernommen: …"),
+nicht in den Medien-Ordner kopiert, und das bisherige Medium bleibt.
 
 ![Farb-Matrix im Editor (Stil RGB, Chase)](img/01_matrix_rgb.png)
 
