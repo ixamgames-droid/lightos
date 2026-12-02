@@ -99,9 +99,27 @@ vor der Menü-Umbenennung „Command" → „Befehl", wurde aber nicht einzeln a
 
 ## 4. Nicht verlinkte Bilder
 
-177 Handaufnahmen verlinkt keine `.md` (zum Beispiel Arbeitsstände, Rohaufnahmen und
-Bilder, die nur ein HTML einbindet). Sie wurden nicht gelöscht, weil manche aus HTML-Seiten
-oder Skripten heraus benutzt werden könnten. Ein Aufräumen wäre ein eigener Schritt.
+Stand 23.11.: 177 Handaufnahmen verlinkt keine `.md` (zum Beispiel Arbeitsstände,
+Rohaufnahmen und Bilder, die nur ein HTML einbindet). Sie blieben zunächst liegen, weil
+manche aus HTML-Seiten oder Skripten heraus benutzt werden könnten.
+
+**Aufräumen 02.12.2026** (Freigabe des Projektinhabers vom 29.11.): Liste neu ermittelt.
+Bestand jetzt 872 Bilder unter `docs/` (die Schritt-Anleitungen aus DOC-80 kamen dazu),
+davon 188 Renderer-Ausgaben (Szenenliste von `tools/anleitungsbilder.py --liste` plus alle
+`bilder.json`, nie angefasst). Als **verlinkt** zählte ein Bild, wenn sein Dateiname in
+irgendeiner getrackten Textdatei des Repos vorkommt (`.md`, `.html`, `.py`, `.json`,
+`.ps1`, Tests, `src/`, `tools/`, Backlog, Changelog), auch URL-kodiert. Zusätzlich wurden
+Ordnernamen in Skripten (Glob über einen Bildordner) und Dateinamen ohne Endung gesucht.
+
+| Ergebnis | Anzahl | Beispiele |
+|---|---:|---|
+| gelöscht: Dateiname kommt nirgends im Repo vor | 152 | 126 Einzelbilder unter `tutorial_matrix/seq/` (Rohmaterial der GIF-Serien, kein Skript liest den Ordner), 12 aus `_walkthrough/event_demo/`, 6 ungeschnittene Originale in `anleitung_vc_smartbuild/` (verlinkt sind die `_crop`-Fassungen), 5 Farbproben in `anleitung_3d_geraete_ohne_rgb/img/`, 3 weitere aus `tutorial_matrix/` |
+| gelöscht: nur Namensgleichheit | 20 | 19 ältere Kopien in `tutorial_matrix/img/`; jede Erwähnung des Namens zeigt auf die gleichnamige Datei in `tutorial_matrix/web/`. Dazu `bank2_dimmer.png` aus `_walkthrough/event_demo/`, gemeint ist überall die Datei in `anleitung_hochzeit_komplett/img/` |
+| behalten, obwohl keine Anleitung sie zeigt | 5 | `anleitung_vc_widgets/_capture/full.png` und `full_running.png` (Eingabe von `tools/capture_vc_widgets.py`/`crop_vc_widgets.py`, `calibration.json`, `tests/test_doc15_bildbestaende.py`); `_verify/live_matrix_moving_heads.png` und `live_matrix_strahler.png` (Ausgabe von `tools/_archiv/_shot_matrix_group_scope_live.py`); `anleitung_vc_widgets/img/editor_bpm_manager.png` (mit Pfad in `BACKLOG.md` und `BILDER_AUDIT_2026-07-20.md` genannt) |
+
+Eingespart: 172 Dateien, 53,1 MB. Danach zeigt kein Bild-Verweis ins Leere
+(`tools/check_doc_images.py`, `tools/check_doc_links.py` und ein eigener Abgleich über alle
+`.md`/`.html`/`.css`/`.js` im Repo). Die gelöschten Bilder bleiben in der Git-Historie.
 
 ## Ergebnis
 
