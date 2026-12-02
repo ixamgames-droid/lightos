@@ -127,6 +127,30 @@ ins Repo kommen.
 - **Urheber:** Copyright © 2021–2023 Chris Reed; Copyright © 2022 Mitchell Kline.
 - **Lizenz:** Apache License 2.0 — [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt).
 
+## PyAV und FFmpeg — Video auf der Matrix (NICHT im Windows-Installationspaket)
+
+- **Herkunft:** PyAV (<https://github.com/PyAV-Org/PyAV>), Fassung 18.1.1 laut
+  `requirements.txt`, mit dem darin gebauten FFmpeg 8.1 (<https://ffmpeg.org>). Liegt **nicht
+  im Repo** und **nicht im Windows-Setup**: wer LightOS aus dem Quelltext installiert, holt
+  das Paket selbst von PyPI (<https://pypi.org/project/av/>). LightOS ändert es nicht und
+  lädt es nur, wenn eine Matrix der Art „Bild/Video“ ein Video abspielt (FM-81).
+- **Urheber:** PyAV: Copyright © Mike Boers und die PyAV-Beitragenden (Datei `AUTHORS.rst`
+  im Paket). FFmpeg: Copyright © 2000–2026 the FFmpeg developers. Die Wheels enthalten
+  außerdem x264 (Copyright © x264 project), x265 (Copyright © MulticoreWare, Inc.), dav1d,
+  libvpx, Opus, SVT-AV1, libwebp, libvmaf und weitere Bibliotheken mit eigenen Urhebern.
+- **Lizenz:** PyAV selbst BSD-3-Clause (Text im Paket, `LICENSE.txt`). Das mitgebaute FFmpeg
+  nennt „LGPL version 3 or later“ (Bau-Angabe `--enable-version3`) —
+  [`licenses/LGPL-3.0.txt`](licenses/LGPL-3.0.txt). **Aber:** die Wheels auf PyPI (Linux
+  x86_64 wie Windows x64/ARM64, nachgelesen an 18.1.1) bringen `libx264` und `libx265`
+  als eigene Bibliotheken mit, gegen die `avcodec` gelinkt ist; beide stehen unter der
+  GNU General Public License, Version 2 oder später.
+- **Warum nicht im Setup:** LightOS ist nicht Open Source; eine GPL-Bibliothek im Setup
+  verträgt sich damit nicht (gleiche Linie wie bei den Nur-GPL-Modulen von Qt).
+  `packaging/windows/fremdkomponenten.py` führt PyAV deshalb unter `NICHT_IM_BUNDLE`,
+  `packaging/windows/bundle_inhalt.py` schließt es aus (`EXCLUDES`). Im Setup meldet eine
+  Video-Matrix „Video braucht das Zusatzpaket PyAV“, Bilder und GIFs laufen unverändert.
+  Ins Setup kann Video erst mit einer FFmpeg-Fassung ohne GPL-Teile (Entscheidung offen).
+
 ## Windows-Installationspaket — was außer LightOS darin steckt (LIZ-2)
 
 Das Setup (`LightOS-Setup.exe`) enthält außer LightOS die Laufzeitumgebung Python, die

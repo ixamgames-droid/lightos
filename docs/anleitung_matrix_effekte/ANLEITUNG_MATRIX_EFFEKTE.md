@@ -53,10 +53,11 @@ unabhängig immer auf alle PAR + Spider.
 
 ---
 
-## 4. Bild oder GIF auf die Matrix (Art „Bild/Video")
+## 4. Bild, GIF oder Video auf die Matrix (Art „Bild/Video")
 
-Statt eines berechneten Musters kann ein Matrix-Effekt ein **Bild** (PNG/JPG) oder ein
-**animiertes GIF** auf das Raster der Gruppe legen — z. B. ein Logo auf eine LED-Wand.
+Statt eines berechneten Musters kann ein Matrix-Effekt ein **Bild** (PNG/JPG), ein
+**animiertes GIF** oder ein **Video** (MP4, MOV, WebM, MKV, AVI, MPG, TS, WMV und weitere)
+auf das Raster der Gruppe legen — z. B. ein Logo oder einen Clip auf eine LED-Wand.
 
 1. Im **Matrix-Editor** den Effekt wählen und als Art **„Bild/Video"** einstellen.
 2. Unter den Parametern **„Medium wählen …"** antippen und die Datei aussuchen. LightOS
@@ -67,10 +68,12 @@ Statt eines berechneten Musters kann ein Matrix-Effekt ein **Bild** (PNG/JPG) od
    - **Einpassung:** *Einpassen* zeigt das ganze Bild (Rest schwarz), *Füllen* macht das
      Raster voll und schneidet den Rand ab, *Strecken* verzerrt auf das Raster.
    - **Drehung:** 0°/90°/180°/270° im Uhrzeigersinn — für hochkant montierte Panels.
+     Hochkant gefilmte Handy-Videos richtet LightOS vorher selbst auf (wie bei Fotos).
    - **Bild-Helligkeit:** dunkelt nur die Farbe ab. Der Dimmer läuft wie bei jedem
      Farb-Effekt **nicht** automatisch mit.
-   - **Bild-Tempo:** 1 = Originaltempo des GIFs, 2 = doppelt so schnell. Der
-     Schritte-Regler ändert das Abspieltempo nicht. **Rückwärts** spielt das GIF rückwärts.
+   - **Bild-Tempo:** 1 = Originaltempo des GIFs bzw. Videos, 2 = doppelt so schnell. Der
+     Schritte-Regler ändert das Abspieltempo nicht. **Rückwärts** spielt GIF und Video
+     rückwärts.
    - **Schleife:** aus = das letzte Bild bleibt stehen.
 
 Das Bild wird beim Zuweisen **im Hintergrund** auf die Rastergröße umgerechnet; die
@@ -79,7 +82,19 @@ Matrix kurz dunkel. Fehlt die Datei, zeigt der Editor **„Medium fehlt: …"** 
 bleibt dunkel — nichts stürzt ab. Mischen mit anderen Ebenen geht wie bei jedem
 Matrix-Effekt (Priorität, Modify, Dimmer-Matrix darüber).
 
-**Noch nicht:** Videodateien (MP4 & Co.) — sie werden mit einer Meldung abgelehnt.
+**Video:** wird im Hintergrund gelesen und gleich auf die Rastergröße verkleinert; die
+Ausgabe holt sich nur fertige Pixel (gemessen auf einem 20 x 40-Panel: rund 0,3 ms je
+Ausgabe-Bild). Kurze Clips liegen nach dem ersten Durchlauf ganz im Speicher, lange Videos
+werden gestreamt — gehalten werden nur der Anfang und ein Fenster um die Abspielstelle
+(höchstens 32 MB je Video). Bildraten über 50 B/s werden ausgedünnt (die Ausgabe läuft mit
+44 Hz), Quellen über 8K abgelehnt. Video braucht das Zusatzpaket **PyAV** (FFmpeg). Bei
+einer Installation aus dem Quelltext kommt es mit `requirements.txt`; im **Windows-Setup
+fehlt es derzeit** (Lizenzfrage, s. `THIRD_PARTY_NOTICES.md`) — dann meldet der Editor
+**„Video braucht das Zusatzpaket PyAV …"**, die Matrix bleibt dunkel, Bilder und GIFs
+laufen weiter.
+
+**Noch nicht:** Bildausschnitt wählen und Farbkorrektur; ein langes (gestreamtes) Video,
+das gleichzeitig in der Editor-Vorschau und live an einer anderen Stelle läuft, springt.
 
 ---
 

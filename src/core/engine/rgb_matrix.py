@@ -1519,27 +1519,28 @@ class RgbMatrixInstance(Function):
         return pixels
 
     def _render_media(self, p: float, cols: int, rows: int) -> list[Color]:
-        """FM-81: ein Bild der vorberechneten Bildfolge (Bild/GIF) zur Phase.
+        """FM-81: ein Bild des Mediums (Bild/GIF/Video) zur Phase.
 
         Der Render-Takt dekodiert NIE: ``matrix_media.bilder`` liefert die
-        fertige Folge oder stoesst das Dekodieren im Hintergrund an (solange
-        bleibt die Matrix dunkel). Medienzeit in Sekunden = Phase / Schritte-pro-s
-        x Tempo-Faktor — im freien Lauf also Echtzeit, unabhaengig vom
-        Schritte-Regler; „Rueckwaerts" spielt (mit Schleife) rueckwaerts.
-        Die Ausgabe sind nur Pixelfarben: ob der Dimmer mitlaeuft, entscheidet
-        wie bei jedem Farb-Effekt allein ``drive_intensity`` (Default aus)."""
+        fertige Folge (Bild/GIF), den streamenden Video-Leser oder stoesst das
+        Dekodieren im Hintergrund an (solange bleibt die Matrix dunkel);
+        ``Ergebnis.bild_bei`` blockiert nie. Medienzeit in Sekunden = Phase /
+        Schritte-pro-s x Tempo-Faktor — im freien Lauf also Echtzeit,
+        unabhaengig vom Schritte-Regler; „Rueckwaerts" spielt (mit Schleife)
+        rueckwaerts. Die Ausgabe sind nur Pixelfarben: ob der Dimmer mitlaeuft,
+        entscheidet wie bei jedem Farb-Effekt allein ``drive_intensity``
+        (Default aus)."""
         from . import matrix_media
         pr = self.params
         erg = matrix_media.bilder(str(pr.get("media_path", "") or ""), cols, rows,
                                   str(pr.get("media_fit", "fit")),
                                   pr.get("media_rotation", "0"))
         self.medien_meldung = erg.meldung
-        folge = erg.folge
-        if folge is None or not folge.bilder:
-            return [(0, 0, 0)] * (cols * rows)
         speed = float(self.matrix_speed) or 1.0
         t = p / speed * max(0.0, float(pr.get("media_tempo", 1.0)))
-        bild = folge.bilder[folge.index_bei(t, bool(pr.get("media_loop", True)))]
+        bild = erg.bild_bei(t, bool(pr.get("media_loop", True)))
+        if not bild or len(bild) != cols * rows:
+            return [(0, 0, 0)] * (cols * rows)
         hell = max(0.0, min(1.0, float(pr.get("media_brightness", 1.0))))
         if hell >= 1.0:
             return list(bild)
