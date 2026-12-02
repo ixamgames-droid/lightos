@@ -650,8 +650,84 @@ class VCCanvas(QWidget):
         zeige(fenster, haupt if haupt is not None else self)
         self._apply_bank_visibility()
         self.update()
-        self.geloeste_baenke_geaendert.emit()
+        self._geloeste_melden()
         return fenster
+
+    def _geloeste_melden(self) -> None:
+        """Geloeste Baenke haben sich geaendert: die Blaettern-Knoepfe aller
+        Fenster neu bewerten (sie ueberspringen Baenke anderer Fenster) und
+        die Leiste oben benachrichtigen."""
+        for f in list(self._geloeste_baenke.values()):
+            try:
+                f.anzeige_auffrischen()
+            except RuntimeError:
+                pass
+        self.geloeste_baenke_geaendert.emit()
+
+    # ── VCB-45 Schritt 5: im geloesten Fenster frei blaettern ────────────────
+
+    def naechste_freie_bank(self, bank: int, schritt: int):
+        """Naechste Bank von ``bank`` aus in Richtung ``schritt`` (+1/-1), die
+        kein ANDERES Fenster zeigt — eine Bank hat genau einen Platz. ``None``
+        am Rand (Bank 1 bzw. 10, kein Umlauf wie oben)."""
+        richtung = 1 if int(schritt) > 0 else -1
+        b = int(bank) + richtung
+        while 0 <= b <= 9:
+            if b not in self._geloeste_baenke:
+                return b
+            b += richtung
+        return None
+
+    def bank_fenster_blaettern(self, bank: int, schritt: int):
+        """Das Fenster, das Bank ``bank`` zeigt, eine Bank weiter (+1) bzw.
+        zurueck (-1) blaettern. Gibt die neue Bank zurueck oder ``None``."""
+        ziel = self.naechste_freie_bank(bank, schritt)
+        if ziel is None or not self.bank_im_fenster_wechseln(bank, ziel):
+            return None
+        return ziel
+
+    def bank_im_fenster_wechseln(self, von: int, nach: int) -> bool:
+        """VCB-45 Schritt 5: das Fenster der geloesten Bank ``von`` zeigt ab
+        jetzt Bank ``nach`` — unabhaengig von der Executor-Seite oben.
+
+        * Bank ``von`` kommt dabei an ihren Platz auf der Flaeche zurueck
+          (Koordinaten + Stapel-Reihenfolge wie beim Andocken); ``nach``
+          wandert ins Fenster. Ein Widget hat genau einen Platz: zeigt das
+          Fenster die Bank, die oben gerade aktiv ist, liegen ihre Widgets im
+          Fenster, und oben steht der Hinweis „gelöst" (wie seit Schritt 3).
+        * Eine Bank, die schon ein anderes Fenster zeigt, ist kein Ziel.
+        * Wie der Bankwechsel oben (UI-57): gehaltene Moment-Taster der
+          verlassenen Bank werden losgelassen, laufende Toggles bleiben.
+        * MIDI/Tastenkuerzel/LEDs aendert das nicht — sie folgen weiter nur
+          der Seite oben (:meth:`on_active_bank`).
+        * Die Lage des Fensters gilt ab jetzt (auch) fuer Bank ``nach``.
+        """
+        von, nach = int(von), int(nach)
+        fenster = self._geloeste_baenke.get(von)
+        if (fenster is None or self._edit_mode or von == nach
+                or not 0 <= nach <= 9 or nach in self._geloeste_baenke):
+            return False
+        try:
+            gehalten = list(fenster.flaeche.findChildren(VCWidget))
+        except RuntimeError:
+            gehalten = []
+        for w in gehalten:
+            fn = getattr(w, "release_if_held", None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception as e:
+                    print(f"[VCCanvas] Release beim Blaettern fehlgeschlagen: {e}")
+        del self._geloeste_baenke[von]
+        self._aus_bank_fenster_zurueck(fenster)
+        fenster.bank_wechseln(nach)
+        self._geloeste_baenke[nach] = fenster
+        self._in_bank_fenster_verschieben(nach)
+        self._update_content_extent()
+        self._apply_bank_visibility()
+        self.update()                    # Hinweis „gelöst" oben neu zeichnen
+        self._geloeste_melden()
+        return True
 
     def _in_bank_fenster_verschieben(self, bank: int) -> None:
         """Oberste Widgets der Bank von der Flaeche ins Fenster umhaengen
@@ -680,6 +756,10 @@ class VCCanvas(QWidget):
             if hasattr(w, "_apply_bank_visibility"):
                 w._apply_bank_visibility()
         fenster.flaeche.groesse_anpassen()
+        try:
+            fenster.anzeige_auffrischen()      # Schritt 5: „leer" im Etikett
+        except RuntimeError:
+            pass
 
     def _geloeste_neu_befuellen(self) -> None:
         """Nach Laden/Undo/Vorlage: Widgets geloester Baenke, die (neu) auf
@@ -693,6 +773,33 @@ class VCCanvas(QWidget):
         fenster = self._geloeste_baenke.pop(int(bank), None)
         if fenster is None:
             return False
+        widgets = self._aus_bank_fenster_zurueck(fenster)
+        fenster._andocken_laeuft = True
+        if merken:
+            try:
+                if fenster._lage_merker is not None:
+                    fenster._lage_merker.sichern()
+            except Exception as e:
+                print(f"[VC] Lage von Bank {int(bank) + 1} nicht gemerkt: {e}")
+        try:
+            fenster.hide()
+            fenster.deleteLater()
+        except RuntimeError:
+            pass
+        self._update_content_extent()
+        self._apply_bank_visibility()
+        if self._edit_mode:
+            for w in widgets:
+                w.set_edit_mode(True)
+        self.update()
+        self._geloeste_melden()
+        return True
+
+    def _aus_bank_fenster_zurueck(self, fenster) -> list:
+        """Die Widgets eines Bank-Fensters zurueck auf die Flaeche legen —
+        gleiche Koordinaten, Stapel-Reihenfolge von vor dem Loesen. Das
+        Fenster selbst bleibt (Andocken schliesst es danach, Blaettern
+        befuellt es neu). Gibt die zurueckgelegten Widgets zurueck."""
         try:
             widgets = fenster.widgets()
         except RuntimeError:
@@ -718,26 +825,7 @@ class VCCanvas(QWidget):
             w.setVisible(self.soll_sichtbar(w))
             if hasattr(w, "_apply_bank_visibility"):
                 w._apply_bank_visibility()
-        fenster._andocken_laeuft = True
-        if merken:
-            try:
-                if fenster._lage_merker is not None:
-                    fenster._lage_merker.sichern()
-            except Exception as e:
-                print(f"[VC] Lage von Bank {int(bank) + 1} nicht gemerkt: {e}")
-        try:
-            fenster.hide()
-            fenster.deleteLater()
-        except RuntimeError:
-            pass
-        self._update_content_extent()
-        self._apply_bank_visibility()
-        if self._edit_mode:
-            for w in widgets:
-                w.set_edit_mode(True)
-        self.update()
-        self.geloeste_baenke_geaendert.emit()
-        return True
+        return widgets
 
     def alle_baenke_andocken(self) -> list[int]:
         baenke = self.geloeste_baenke()
