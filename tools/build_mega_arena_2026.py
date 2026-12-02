@@ -43,6 +43,18 @@ import math
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# UI-149: ``offscreen`` kennt unter Windows ohne QT_QPA_FONTDIR KEINE Schrift
+# (QFontInfo-Familie leer, Kaestchen ~13 px je Zeichen, s. QA-88). Die
+# Beschriftungen unten werden aber mit der Schrift gemessen, die die App zeigt
+# (Segoe UI) — also den Windows-Schriftordner nehmen. Eine Vorgabe gewinnt; das
+# Layout ist ohnehin aus den gemessenen Hoehen abgeleitet und haelt auch die
+# Kaestchen-Metrik aus.
+if (sys.platform == "win32" and os.environ.get("QT_QPA_PLATFORM") == "offscreen"
+        and not os.environ.get("QT_QPA_FONTDIR")):
+    _schriften = os.path.join(os.environ.get("WINDIR") or os.environ.get("SystemRoot")
+                              or r"C:\Windows", "Fonts")
+    if os.path.isdir(_schriften):
+        os.environ["QT_QPA_FONTDIR"] = _schriften
 # ISO: eigene Show-Cache-DB — NICHT die laufende current_show.db anfassen (sonst
 # Race/Desync mit der Live-App). Das erledigt ``_gen_env`` (ueber die Werkzeug-
 # Sandbox) VOR dem app_state-Import: ``<eigener Wegwerf-Ordner>/current_show.db``,
@@ -667,8 +679,12 @@ state.music_autoshow = {
 # ════════════════════════════════════════════════════════════════════════════
 #  9) VIRTUELLE KONSOLE — 6 Zweck-Baenke + universelle Kopfzeile (APC 8x8)
 # ════════════════════════════════════════════════════════════════════════════
-PAD, GAP, X0, Y0 = 56, 6, 16, 172
+PAD, GAP, X0 = 56, 6, 16
 STEP = PAD + GAP
+RX = 470                                       # rechte Spalte (Dials, Editoren, Kopf rechts)
+HZ1, HZ2 = 8, 40                               # Kopfzeile: zwei Tastenreihen
+KOPF_UNTEN = HZ2 + 64 + 4                      # unter „Aktuelles Lied" (HZ2, 64 hoch)
+SPALTE_LINKS = RX - X0 - 8                     # max. Breite einer Beschriftung links
 
 
 # UI-138 (Klick-Test Fund 3): Beschriftungen bekamen fest 18 px Hoehe und
@@ -676,19 +692,63 @@ STEP = PAD + GAP
 # 6 px). Zweizeilige Texte liefen ueber Tasten und Banner. Jetzt: Hoehe aus
 # Text und Breite (Schrift des VCLabel), und zwischen den Pad-Reihen liegt eine
 # eigene Beschriftungsspur. Die Selbstpruefung unten meldet jede Ueberlappung.
+def _schrift(font_size=10):
+    from PySide6.QtGui import QFont as _QF, QFontMetrics as _QFM
+    return _QFM(_QF("Segoe UI", font_size))
+
+
 def _label_hoehe(text, ww, font_size=10):
     from PySide6.QtCore import QRect as _QR, Qt as _Qt
-    from PySide6.QtGui import QFont as _QF, QFontMetrics as _QFM
-    fm = _QFM(_QF("Segoe UI", font_size))
-    br = fm.boundingRect(_QR(0, 0, max(1, ww - 4), 10000),
-                         int(_Qt.AlignmentFlag.AlignCenter | _Qt.TextFlag.TextWordWrap), text)
+    br = _schrift(font_size).boundingRect(_QR(0, 0, max(1, ww - 4), 10000),
+                                          int(_Qt.AlignmentFlag.AlignCenter | _Qt.TextFlag.TextWordWrap),
+                                          text)
     return max(18, br.height() + 4)
 
 
-LBL_SPUR = _label_hoehe("Hg", 200) + 2       # Spur fuer eine Zeile Reihen-Beschriftung
+# UI-149: Unter anderen Schriftmetriken (Windows-Runner: offscreen OHNE Schrift,
+# Kaestchen ~13 px je Zeichen) brach „MH-Farbe" in 90 px am Bindestrich um, das
+# Banner wurde dreizeilig — die festen Positionen (Banner-Ende, Y0 = 172, eine
+# Zeile Beschriftungsspur) passten nicht mehr. Jetzt wird alles darunter aus den
+# GEMESSENEN Hoehen abgeleitet, und eine Beschriftung wird so breit, dass sie
+# in eine Zeile passt (hoechstens bis zur rechten Spalte, nie schmaler als
+# angegeben).
+def _label_breite(text, ww, font_size=10):
+    return max(ww, min(SPALTE_LINKS, _schrift(font_size).horizontalAdvance(text) + 10))
+
+
+def _label_mass(text, ww, font_size=10):
+    breite = _label_breite(text, ww, font_size)
+    return breite, _label_hoehe(text, breite, font_size)
+
+
+BANNER_TEXT = ("MEGA ARENA 2026 — Farbe · Dimmer · Bewegung · Strobe · Laser+Nebel · Hardstyle. "
+               "Effekte folgen der MASTER-BPM (Musik/Tap) mit eigenem Multiplikator (¼…4×). "
+               "Kategorien layern. Licht An = sofort hell. 4 Trassen: Front/Back + Seiten ins Publikum.")
+BANNER_W = 940
+BANNER_UNTEN = KOPF_UNTEN + _label_mass(BANNER_TEXT, BANNER_W)[1]
+
+# Alle Beschriftungen, die UEBER einer Pad-Reihe stehen (``label(..., ueber=…)``)
+# — Text und Wunschbreite. Ihre hoechste gemessene Hoehe bestimmt die
+# Beschriftungsspur; ``label`` lehnt eine nicht eingetragene ab.
+REIHEN_BESCHRIFTUNGEN = (
+    ("PAR", 60), ("LED", 60), ("PAR-Farben", 120), ("MH-Farbe", 90), ("Spider", 60),
+    ("MH", 60), ("MH-Gobo", 90),
+    ("MH-Form (Buehne + Publikum)", 220), ("Publikums-Sweep (Seiten-MH)", 220),
+    ("Spider-Tilt (kein Pan!) + Posen", 240),
+    ("R0 Strobe HALTEN · R1 TOGGLE · R3 Blinder (halten)", 420),
+    ("LASER-MUSTER (Bank/Fächer/Wechsel/Aus)", 320),
+    ("NEBEL (Boden vor dem Publikum): Stoß / Haze / Aus", 360),
+    ("BEAT-BLINK (Farbe pro Beat) + Dimmer-Blink", 320),
+    ("AUTO-SHOW (Loop) · Licht An · Nebel", 320),
+)
+# Spur = hoechste Beschriftung + 2 px Luft zur Reihe darunter (``label`` setzt
+# sie 2 px ueber die Reihe) + 2 px zum Banner/zur Reihe darueber.
+LBL_SPUR = max(_label_mass(t, w)[1] for t, w in REIHEN_BESCHRIFTUNGEN) + 2
+Y0 = BANNER_UNTEN + LBL_SPUR + 2               # erste Pad-Reihe unter Banner + Spur
 ROW_STEP = STEP + LBL_SPUR
 UNTEN = Y0 + 5 * ROW_STEP + PAD + GAP          # unter der letzten (6.) Pad-Reihe
-RX = 470
+print(f"[ok] VC-Layout aus Schriftmass: Banner bis y={BANNER_UNTEN}, Spur {LBL_SPUR} px, "
+      f"erste Pad-Reihe y={Y0}")
 widgets = []
 BANK_ALL = -1
 B_COLOR, B_DIM, B_MOVE, B_STROBE, B_LASER, B_HARD = 0, 1, 2, 3, 4, 5
@@ -839,15 +899,20 @@ def song_info(x, y, bank, ww=200, hh=58, caption="Aktuelles Lied"):
 
 def label(text, x, y, ww, bank, hh=None, *, ueber=None):
     """Textlabel; Hoehe aus dem Text. ``ueber`` = Oberkante dessen, worueber
-    das Label steht (es endet dann 2 px darueber)."""
-    hh = _label_hoehe(text, ww) if hh is None else hh
+    das Label steht (es endet dann 2 px darueber). Die Breite waechst bis
+    eine Zeile reicht (``_label_breite``, UI-149)."""
     if ueber is not None:
+        assert (text, ww) in REIHEN_BESCHRIFTUNGEN, (
+            f"Reihen-Beschriftung {text!r} ({ww} px) fehlt in REIHEN_BESCHRIFTUNGEN")
+    ww, gemessen = _label_mass(text, ww)
+    hh = gemessen if hh is None else hh
+    if ueber is not None:
+        assert hh <= LBL_SPUR - 2, f"Beschriftung {text!r} hoeher als die Spur"
         y = ueber - hh - 2
     _add(VCLabel(text), x, y, ww, hh, bank)
 
 
-# ── Universelle Kopfzeile (alle Baenke, y<140) ───────────────────────────────
-HZ1, HZ2 = 8, 40
+# ── Universelle Kopfzeile (alle Baenke, bis KOPF_UNTEN) ──────────────────────
 # UI-138: „Programmer leeren" passt einzeilig erst ab ~120 px (26 px hoch = eine Zeile).
 action_btn("Programmer leeren", ButtonAction.CLEAR, X0, HZ1, BANK_ALL, "#4a3a10", ww=120, note=100)
 action_btn("Effekt-Stop", ButtonAction.STOP_EFFECTS, X0 + 126, HZ1, BANK_ALL, "#4a1010", ww=92, note=101)
@@ -864,10 +929,8 @@ action_btn("◆ SYNC", ButtonAction.SYNC_BUS, RX + 178, HZ1, BANK_ALL, "#1f6a5a"
 action_btn("Auto-Sync", ButtonAction.AUTO_SYNC, RX + 178, HZ1 + 32, BANK_ALL, "#3a5a1f", ww=92)
 action_btn("Freeze", ButtonAction.FREEZE, RX + 274, HZ1, BANK_ALL, "#103a4a", ww=92)
 song_info(RX + 274, HZ2, BANK_ALL, ww=210, hh=64)
-label("MEGA ARENA 2026 — Farbe · Dimmer · Bewegung · Strobe · Laser+Nebel · Hardstyle. "
-      "Effekte folgen der MASTER-BPM (Musik/Tap) mit eigenem Multiplikator (¼…4×). "
-      "Kategorien layern. Licht An = sofort hell. 4 Trassen: Front/Back + Seiten ins Publikum.",
-      X0, 108, 940, BANK_ALL)
+assert KOPF_UNTEN >= max(HZ2 + 64, HZ1 + 88), "Kopfzeile reicht unter das Banner"
+label(BANNER_TEXT, X0, KOPF_UNTEN, BANNER_W, BANK_ALL)
 
 CA, CB = RX, RX + 162
 
