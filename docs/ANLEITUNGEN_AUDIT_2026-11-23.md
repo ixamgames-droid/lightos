@@ -49,6 +49,23 @@ diese Bilder stehen (Regel des Werkzeugs: unter 0,05 % bleibt die alte Datei).
 Die Texte dieser Anleitungen beschreiben die neuen Knöpfe nicht. Das gehört zu den
 Items, die sie eingeführt haben (VCB-51, OUT-82), nicht zu diesem Bildabgleich.
 
+**Nachtrag 02.12.2026:** `--alle --pruefen` auf `main` nach FM-83/84/85, UI-146/148,
+VCB-52 und VIZ-116: 78 Bilder wie im Repo, 67 weichen ab, 42 3D-Szenen übersprungen.
+**Eine Szene war nicht mehr baubar:** `buehnen_effekte/03_matrix_bewegung` suchte in der
+Algorithmus-Liste den Eintrag „Wave", seit FM-85 heißt er „Welle". Dasselbe hätte
+`prioritaeten` mit „Plain" (jetzt „Einfarbig") getroffen. Beide Szenen wählen jetzt den
+deutschen Anzeigenamen. Die 67 abweichenden Bilder und das Bild der reparierten Szene
+wurden in einen Wegwerf-Ordner gerendert und verschiebungstolerant (±2 px) verglichen.
+**28 neu übernommen** (Anteil abweichender Pixel ab 0,3 %, Stichproben angesehen): Matrix-Liste mit
+„eigene + ohne Gruppenbindung" und deutschen Algorithmus-Namen (FM-85; Bühnen-Effekte 01,
+02, 03, 12, Programmer-Grundlagen 02, 06, Prioritäten 04, Geräte-Bibliothek 08), Knopf
+„Layer +" in der Bibliothek (Bühnen-Show 01, Showcase Club 01, Laser 04), 2D-Bühne mit
+Bühnen-Leiste oben (VIZ-116; Erste Schritte 12, 13, 14), Gruppen-Editor mit
+Rückgängig/Wiederholen (UI-148; Gruppen & Matrizen 01–05), Geräte-Dialog (FM-83; Erste
+Schritte 06, Geräte-Bibliothek 01), Auswahlringe auf der 2D-Bühne (Dimmermatrix 03, 04,
+05, 08, 09, 10, 12). Die übrigen 40 bleiben: unter 0,3 % sind es Kantenglättung der
+Schrift, Leuchten und eine etwas andere Breite der Befehlszeile, kein neuer Inhalt.
+
 ## 2. Handaufnahmen: ersetzt
 
 Alle Ersetzungen zeigen jetzt auf **Renderer-Bilder**. Diese Bilder rendert das Werkzeug
@@ -130,3 +147,9 @@ Eingespart: 172 Dateien, 53,1 MB. Danach zeigt kein Bild-Verweis ins Leere
 - Offen (Abschnitt 3): rund 230 Handaufnahmen. Schwerpunkt sind Ordner aus der Zeit vor
   dem 14.07., deren Shows nicht im Repo liegen. Sie lassen sich nur über nachgebaute
   Renderer-Shows oder eine Live-Runde mit Lizenz im Wegwerf-Ordner erneuern.
+- 02.12.2026: 172 unverlinkte Altbilder gelöscht (53,1 MB, Abschnitt 4). Renderer-Szene
+  `buehnen_effekte/03_matrix_bewegung` wieder baubar, 28 Renderer-Bilder mit echter
+  Änderung neu übernommen (Nachtrag in Abschnitt 1). Neu aufgefallen: Einige Texte nennen
+  noch die englischen Algorithmus-Namen von vor FM-85 (z. B. „Wave" in
+  `anleitung_buehnen_show/ANLEITUNG.md`, „Plain" in `EFFEKTE.md`). Die Bilder zeigen die
+  deutschen Namen.

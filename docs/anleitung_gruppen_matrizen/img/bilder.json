@@ -1,7 +1,7 @@
 {
   "anleitung": "gruppen_matrizen",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "2ce7a526",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py gruppen_matrizen'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "058d91d29f00c9c48a275869cc0d60ec"
+      "md5": "020cf5312c85b9ee889593bf435bc029"
     },
     {
       "datei": "02_rechtsklick_aufteilen.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "a80ca9e9d8967d460b878ff6c116347b"
+      "md5": "f9bd5143db4714d9bea5a2afc190b49c"
     },
     {
       "datei": "03_koepfe_als_zeile.png",
@@ -37,7 +37,7 @@
         900
       ],
       "marken": [],
-      "md5": "db61885195d23fa878a190e10e89b164"
+      "md5": "6f488c2b02ddf360cff1d0f5cdaeb6fb"
     },
     {
       "datei": "04_leiste_zwischen_par.png",
@@ -48,7 +48,7 @@
         900
       ],
       "marken": [],
-      "md5": "71d29c3b029cea3f06ff3829a36d4817"
+      "md5": "bc1d61a409b976c588bfe3ff04f17bf2"
     },
     {
       "datei": "05_matrizen_zusammenlegen.png",
@@ -59,7 +59,7 @@
         900
       ],
       "marken": [],
-      "md5": "62ef9f0de32c548ae862900dff1005d6"
+      "md5": "15a04795b9c30747bab791de21ea101a"
     }
   ]
 }

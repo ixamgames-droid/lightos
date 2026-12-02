@@ -1,7 +1,7 @@
 {
   "anleitung": "showcase",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py showcase'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "bb402b0958e919b71bf49c3945fafc41"
+      "md5": "e2b58bbd3683781b4d065f69bf5fbeeb"
     },
     {
       "datei": "club_02_playback.png",

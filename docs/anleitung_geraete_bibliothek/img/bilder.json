@@ -1,7 +1,7 @@
 {
   "anleitung": "geraete_bibliothek",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py geraete_bibliothek'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "09365ebe10cddee4ca32b7897fcfd36b"
+      "md5": "549f2231d1ceaebed880dbcddc7d6811"
     },
     {
       "datei": "02_menue_datenbank.png",
@@ -92,7 +92,7 @@
         900
       ],
       "marken": [],
-      "md5": "d811f723e9bcf779688ca55d565f4d6c"
+      "md5": "4c6dac5cd0c82e6876eff69712e369f8"
     },
     {
       "datei": "09_3d_modelle.png",

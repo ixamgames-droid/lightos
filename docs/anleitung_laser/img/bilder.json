@@ -1,7 +1,7 @@
 {
   "anleitung": "laser",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py laser'.",
@@ -54,7 +54,7 @@
         [],
         []
       ],
-      "md5": "edd455f83be74ceaf6ea9528e645da73",
+      "md5": "57e149ae3f49d95a61045e12766bd2ee",
       "frames": 5,
       "dauern_ms": [
         1600,
