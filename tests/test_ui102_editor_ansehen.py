@@ -87,11 +87,22 @@ class _TempDB(unittest.TestCase):
                 dlg._cb_type, dlg._spin_power]
         modus = [tab._edit_name, tab._spin_grid_rows, tab._spin_grid_cols,
                  tab._spin_white_rows, tab._spin_white_cols]
-        zellen = [tab._tbl.cellWidget(r, c)
-                  for r in range(tab._tbl.rowCount())
-                  for c in range(tab._tbl.columnCount())
-                  if tab._tbl.cellWidget(r, c) is not None]
-        return kopf + modus + zellen
+        return kopf + modus
+
+    @staticmethod
+    def _auswahlzellen(dlg):
+        """FM-83: Attribut und Weiß-Segment sind gezeichnete Auswahlzellen
+        (keine Zellen-Kombis mehr) — ``(tab, zeile, spalte)`` aller Zellen
+        mit Auswahl."""
+        tab = dlg._tabs.widget(0)
+        return [(tab, r, c) for r in range(tab._tbl.rowCount())
+                for c in range(tab._tbl.columnCount())
+                if tab.auswahl_eintraege(r, c) is not None]
+
+    @staticmethod
+    def _zelle_bearbeitbar(tab, r, c) -> bool:
+        """Klappt die Auswahlzelle beim Klick auf?"""
+        return tab._auswahl.bedienbar(tab._tbl.model().index(r, c))
 
     @staticmethod
     def _bearbeitbar(w) -> bool:
@@ -119,12 +130,22 @@ class AnsehenTest(_TempDB):
         dlg = self._dlg()          # Editor prueft die Quelle selbst (UI-74)
         self.assertFalse(dlg._lbl_nur_ansehen.isHidden())
         self.assertTrue(all(not self._bearbeitbar(w) for w in self._felder(dlg)))
+        self.assertTrue(all(not self._zelle_bearbeitbar(*z)
+                            for z in self._auswahlzellen(dlg)))
 
     def test_felder_sichtbar_schreibgeschuetzt(self):
         dlg = self._dlg(nur_ansehen=True)
         felder = self._felder(dlg)
-        # Kopf (5) + Modus (5) + Kombis: 6x Attribut, 2 Dimmer -> 2 Segment
-        self.assertEqual(len(felder), 5 + 5 + 6 + 2)
+        # Kopf (5) + Modus (5); dazu Auswahlzellen: 6x Attribut, 2 Dimmer ->
+        # 2 Segment (FM-83: gezeichnet, gesperrt = grau und klappt nicht auf)
+        self.assertEqual(len(felder), 5 + 5)
+        zellen = self._auswahlzellen(dlg)
+        self.assertEqual(len(zellen), 6 + 2)
+        for tab, r, c in zellen:
+            with self.subTest(zelle=(r, c)):
+                self.assertFalse(self._zelle_bearbeitbar(tab, r, c))
+        self.assertTrue(dlg._tabs.widget(0)._auswahl.vorlage.property(
+            editor_module.NUR_ANSEHEN_EIGENSCHAFT))
         for w in felder:
             with self.subTest(feld=type(w).__name__, name=w.objectName()):
                 self.assertFalse(self._bearbeitbar(w))
@@ -177,8 +198,13 @@ class AnsehenTest(_TempDB):
         dlg = self._dlg(nur_ansehen=True)
         tab = dlg._tabs.widget(0)
         tab._rebuild_rows()
-        for w in self._felder(dlg)[10:]:
-            self.assertFalse(w.isEnabled())
+        zellen = self._auswahlzellen(dlg)
+        self.assertEqual(len(zellen), 6 + 2)
+        for t, r, c in zellen:
+            self.assertFalse(self._zelle_bearbeitbar(t, r, c))
+        # ... und auch der Weg von aussen aendert nichts
+        tab.zelle_waehlen(1, editor_module.ATTR_COL, "shutter")
+        self.assertEqual(tab.channels[1]["attribute"], "color_r")
 
     def test_schliessen_statt_abbrechen_export_offen(self):
         dlg = self._dlg(nur_ansehen=True)
@@ -196,6 +222,12 @@ class KopierenUndEigenesTest(_TempDB):
             with self.subTest(feld=type(w).__name__):
                 self.assertTrue(self._bearbeitbar(w))
                 self.assertFalse(w.property(editor_module.NUR_ANSEHEN_EIGENSCHAFT))
+        zellen = self._auswahlzellen(dlg)
+        self.assertTrue(zellen)
+        for t, r, c in zellen:
+            self.assertTrue(self._zelle_bearbeitbar(t, r, c), (r, c))
+        self.assertFalse(dlg._tabs.widget(0)._auswahl.vorlage.property(
+            editor_module.NUR_ANSEHEN_EIGENSCHAFT))
         tbl = dlg._tabs.widget(0)._tbl
         self.assertNotEqual(tbl.editTriggers(),
                             QAbstractItemView.EditTrigger.NoEditTriggers)

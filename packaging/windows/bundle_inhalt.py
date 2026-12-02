@@ -182,7 +182,11 @@ OFFEN_MITLIEFERN: tuple[tuple[str, str], ...] = (
 
 #: Grosse, nur optionale Pakete, die nie ins Setup sollen (BPM-Generator-
 #: Engines librosa/Beat This!, s. requirements.txt) plus Test-/Tk-Ballast.
+#: FM-81: ``av`` (PyAV, Video auf der Matrix) — die PyPI-Wheels bringen
+#: libx264/libx265 (GPL) mit; Grund in ``fremdkomponenten.NICHT_IM_BUNDLE``.
+#: ``matrix_media`` importiert es erst im Video-Thread und meldet sein Fehlen.
 EXCLUDES: tuple[str, ...] = (
+    "av",
     "tkinter",
     "torch",
     "librosa",

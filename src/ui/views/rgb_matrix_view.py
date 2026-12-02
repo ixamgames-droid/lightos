@@ -1899,7 +1899,7 @@ class RgbMatrixView(QWidget):
         self._param_box.setVisible(True)
         self._apply_schweif_hinweis()
 
-    # ── FM-81: Medium (Bild/GIF) waehlen ────────────────────────────────────
+    # ── FM-81: Medium (Bild/GIF/Video) waehlen ──────────────────────────────
     def _medien_zeile_bauen(self):
         """Knopf „Medium wählen …" + Statuszeile fuer die Art „Bild/Video".
         Die Datei wird in den Medien-Ordner kopiert; die Show speichert nur
@@ -1909,8 +1909,9 @@ class RgbMatrixView(QWidget):
         lay = QVBoxLayout(traeger)
         lay.setContentsMargins(0, 0, 0, 0)
         knopf = QPushButton("Medium wählen …")
-        knopf.setToolTip("Bild (PNG/JPG) oder animiertes GIF auf die Matrix legen. "
-                         "Die Datei wird in den Medien-Ordner neben den Show-Daten kopiert.")
+        knopf.setToolTip("Bild (PNG/JPG), animiertes GIF oder Video (MP4, MOV, WebM, "
+                         "MKV, AVI …) auf die Matrix legen. Die Datei wird in den "
+                         "Medien-Ordner neben den Show-Daten kopiert.")
         try:
             from src.ui.touch_keyboard import is_touch_mode
             if is_touch_mode():
@@ -1937,7 +1938,9 @@ class RgbMatrixView(QWidget):
         erg = matrix_media.bilder(rel, m.cols, m.rows,
                                   str(m.params.get("media_fit", "fit")),
                                   m.params.get("media_rotation", "0"))
-        if erg.folge is not None:
+        if erg.video is not None and not erg.laedt:
+            text = f"{rel} — {erg.video.beschreibung()}"
+        elif erg.folge is not None:
             n = len(erg.folge.bilder)
             text = f"{rel} — {n} Bild{'er' if n != 1 else ''}"
         elif erg.laedt:
@@ -1964,8 +1967,9 @@ class RgbMatrixView(QWidget):
         from src.core.engine import matrix_media
         if self._current is None or not pfad:
             return ""
-        # FM-85 (3): erst pruefen, dann kopieren. Unbrauchbares (Video,
-        # kaputtes Bild) landet nicht im Medien-Ordner, das alte Medium bleibt.
+        # FM-85 (3): erst pruefen, dann kopieren. Unbrauchbares (kaputtes Bild
+        # oder Video, Video ohne PyAV) landet nicht im Medien-Ordner, das alte
+        # Medium bleibt.
         fehler = matrix_media.pruefen(pfad)
         if fehler:
             lbl = getattr(self, "_medien_status", None)
@@ -1989,7 +1993,7 @@ class RgbMatrixView(QWidget):
         from PySide6.QtWidgets import QFileDialog
         pfad, _ = QFileDialog.getOpenFileName(
             self, "Medium für die Matrix wählen", "",
-            "Bilder und GIFs (*.png *.jpg *.jpeg *.gif *.bmp *.webp);;Alle Dateien (*)")
+            _medien_filter())
         if pfad:
             self.medium_setzen(pfad)
 
@@ -3048,3 +3052,13 @@ class RgbMatrixView(QWidget):
             self._notify_change()
             self._grid_label.setText(
                 f"Chaser »{ch.name}« mit {len(szenen)} Schritten angelegt.")
+
+
+def _medien_filter() -> str:
+    """FM-81: Dateifilter fuer „Medium wählen …" — aus den Endungslisten von
+    ``matrix_media``, damit Dialog und Pruefung nie auseinanderlaufen."""
+    from src.core.engine import matrix_media
+    bild = " ".join(f"*{e}" for e in sorted(matrix_media.BILD_ENDUNGEN))
+    video = " ".join(f"*{e}" for e in sorted(matrix_media.VIDEO_ENDUNGEN))
+    return (f"Bilder, GIFs und Videos ({bild} {video});;Bilder und GIFs ({bild});;"
+            f"Videos ({video});;Alle Dateien (*)")

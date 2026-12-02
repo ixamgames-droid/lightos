@@ -106,9 +106,11 @@ Show landet.
 2. Speichere danach die ganze Show: **Datei → Speichern** (Strg+S). In der Show steht nur der
    Dateiname des Bildes. Das Bild selbst liegt im Medien-Ordner neben den Show-Daten.
    ![Show speichern](img/a3_02_show_speichern.png)
-3. **Video:** „Video wird noch nicht unterstützt — bitte Bild oder animiertes GIF verwenden.“
-   Wandle das Video vorher in ein GIF um.
-   ![Meldung Video](img/a3_03_video_meldung.png)
+3. **Video:** Videos (MP4, MOV, WebM, MKV, AVI …) wählst du wie ein Bild; der Status zeigt
+   dann zum Beispiel „clip.mp4 — Video 1280 x 720, 12,0 s, 30 B/s, ganz im Speicher“.
+   Fehlt das Zusatzpaket PyAV (derzeit im Windows-Setup), steht dort „Video braucht das
+   Zusatzpaket PyAV (FFmpeg) — hier nicht installiert.“ Dann nimm ein animiertes GIF.
+   Ein kaputtes Video meldet „Video nicht lesbar: …“.
 4. **Kaputte Datei:** „Medium nicht lesbar: …“. Die Datei ist kein lesbares Bild. Nimm eine
    andere.
    ![Meldung kaputte Datei](img/a3_04_kaputt.png)

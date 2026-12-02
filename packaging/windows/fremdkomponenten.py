@@ -135,6 +135,15 @@ PAKETE: dict[str, dict] = {
 NICHT_IM_BUNDLE: dict[str, str] = {
     "pyside6": "Sammelpaket ohne eigene Dateien im Bundle; seine Teile stehen "
                "einzeln in PAKETE (pyside6-essentials, pyside6-addons, shiboken6 …)",
+    # FM-81 (Video auf der Matrix): PyAV selbst ist BSD-3-Clause, sein FFmpeg
+    # LGPL — aber die PyPI-Wheels (18.1.1, win_amd64 wie manylinux) bringen
+    # libx264 und libx265 als eigene DLLs mit, und avcodec ist dagegen gelinkt.
+    # Beide stehen nur unter der GPL-2.0-or-later; ein proprietaeres Setup darf
+    # sie nicht mitliefern (gleiche Linie wie QT_NUR_GPL). bundle_inhalt.EXCLUDES
+    # haelt das Paket heraus; im Setup meldet Video dann „braucht PyAV".
+    "av": "PyAV-Wheels enthalten libx264/libx265 (GPL-2.0-or-later) — bis zu einer "
+          "LGPL-only-Fassung nicht im Setup (bundle_inhalt.EXCLUDES), Video nur bei "
+          "Installation aus dem Quelltext",
 }
 
 # ── Qt ───────────────────────────────────────────────────────────────────────

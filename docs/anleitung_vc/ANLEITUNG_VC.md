@@ -269,16 +269,27 @@ blätterst du danach ganz normal weiter – das gelöste Fenster bleibt stehen u
 seine Bank. Steht oben gerade die gelöste Bank, steht dort ein kurzer Hinweis statt der
 Elemente.
 
+**Im gelösten Fenster blättern:** Das Fenster hat oben links eigene Knöpfe **◀** und **▶**.
+Damit zeigt es eine andere Bank – unabhängig davon, welche Bank oben gewählt ist. Die bisher
+gezeigte Bank kommt dabei an ihren Platz im Hauptfenster zurück, die neue wandert ins Fenster.
+Jedes Element liegt immer nur an einer Stelle: Zeigt das Fenster gerade die Bank, die auch
+oben gewählt ist, liegen ihre Elemente im Fenster, und oben steht der Hinweis. Eine Bank, die
+schon ein anderes gelöstes Fenster zeigt, wird übersprungen; bei Bank 1 und Bank 10 ist
+Schluss. Eine Bank ohne Elemente zeigt im Fenster „· leer". Ein gehaltener Moment-Taster der
+Bank, von der du wegblätterst, wird losgelassen – wie beim Blättern oben.
+
 **Zurück:** **⇱ Andocken** im gelösten Fenster, das Fenster schließen oder – wenn oben die
 gelöste Bank gewählt ist – **⇱ Bank … andocken** im Bank-Menü. Die Elemente liegen
 danach wieder genau dort, wo sie vorher waren.
 
 - **Jede Bank merkt sich ihre eigene Lage** (Bildschirm, Platz, Größe, maximiert), genau wie
   das Popout, aber getrennt davon. Ohne Gemerktes öffnet sie bei zwei Bildschirmen maximiert
-  auf dem Bildschirm ohne Hauptfenster.
+  auf dem Bildschirm ohne Hauptfenster. Blätterst du im Fenster, gilt sein Platz ab dann auch
+  für die neu gezeigte Bank.
 - **Das APC mini** bedient weiter die Bank, die **oben** gewählt ist – auch wenn deren
   Elemente gerade im gelösten Fenster liegen. Am Finger bedienst du das gelöste Fenster
-  direkt.
+  direkt. Blättern im Fenster ändert daran nichts: MIDI, Tastenkürzel und die Pad-LEDs folgen
+  nur der Seite oben.
 - **Bearbeiten:** Beim Einschalten von **Bearbeiten** kommen gelöste Bänke vorläufig zurück
   ins Hauptfenster (bearbeitet wird dort); beim Ausschalten gehen sie wieder an ihren Platz.
 - Welche Bank gelöst ist und wo ihr Fenster liegt, ist eine Einstellung **dieses Rechners**,

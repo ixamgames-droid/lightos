@@ -38,6 +38,17 @@ numpy>=1.26.0            # DMX-Fade, Beat-Detection FFT
 # torch>=2.2.0           # "Beat This!"-Engine (SOTA, gross) — nur bei Bedarf
 # beat_this             # Beat This! Inferenz (ISMIR 2024); braucht torch
 
+# ── Video auf der Matrix (FM-81, Matrix-Art „Bild/Video") ──────────────────
+#    PyAV = FFmpeg als Python-Paket; dekodiert Videos im Hintergrund-Thread.
+#    Fest gepinnt: 18.1.1 ist die neueste Fassung, die noch Python 3.11 kann
+#    (19.x verlangt 3.12) — fertige Wheels (abi3) fuer Linux x86_64
+#    (manylinux_2_28), Windows x64 (win_amd64) und Windows ARM64 (win_arm64).
+#    Ohne PyAV laufen Bilder und GIFs weiter, nur Video meldet sich.
+#    ★ NICHT im Windows-Setup (packaging/windows/fremdkomponenten.py,
+#    NICHT_IM_BUNDLE): die PyPI-Wheels bringen neben FFmpeg (LGPL) auch
+#    libx264/libx265 mit, und die stehen unter der GPL — s. THIRD_PARTY_NOTICES.md.
+av==18.1.1
+
 # ── MIDI ────────────────────────────────────────────────────────────────────
 python-rtmidi>=1.5.0     # MIDI-Backend (C-Extension, baut auf ARM64 mit MSVC)
 

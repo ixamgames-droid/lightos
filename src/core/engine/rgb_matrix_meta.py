@@ -385,12 +385,12 @@ ALGO_META: dict[RgbAlgorithm, AlgoMeta] = {
     RgbAlgorithm.BREATHE:      AlgoMeta("Ganzes Feld pulsiert in C1.", False, (), colors=1),
     RgbAlgorithm.FIRE:         AlgoMeta("Flackernder Flammen-Look C1→C2.", False, (), colors=2),
     RgbAlgorithm.RAIN:         AlgoMeta("Fallende Tropfen je Spalte.", True, (_fade(),), colors=1),
-    # FM-81: Bild/GIF auf das Raster. Die Datei selbst (params["media_path"],
+    # FM-81: Bild/GIF/Video auf das Raster. Die Datei selbst (params["media_path"],
     # relativ zum Medien-Ordner) waehlt der Editor ueber einen eigenen Knopf —
     # sie ist kein VC-/MIDI-Parameter.
     RgbAlgorithm.MEDIA:        AlgoMeta(
-        "Bild oder animiertes GIF auf das Raster der Gruppe (einpassen/füllen/"
-        "strecken, Drehung, Helligkeit, Tempo, Schleife).",
+        "Bild, animiertes GIF oder Video auf das Raster der Gruppe (einpassen/"
+        "füllen/strecken, Drehung, Helligkeit, Tempo, Schleife).",
         True,
         (ParamSpec("media_fit", "Einpassung", "select", "fit",
                    options=("fit", "fill", "stretch"),
@@ -404,9 +404,11 @@ ALGO_META: dict[RgbAlgorithm, AlgoMeta] = {
                    "Helligkeit des Mediums 0..1 (nur die Farbe — der Dimmer "
                    "läuft nicht automatisch mit)"),
          ParamSpec("media_tempo", "Bild-Tempo", "float", 1.0, 0.1, 8.0, 0.1,
-                   "Abspieltempo des GIFs (1 = Originaltempo, 2 = doppelt so schnell)"),
+                   "Abspieltempo von GIF oder Video (1 = Originaltempo, 2 = doppelt "
+                   "so schnell)"),
          ParamSpec("media_loop", "Schleife", "bool", True,
-                   tooltip="GIF endlos wiederholen (aus = letztes Bild bleibt stehen)")),
+                   tooltip="GIF oder Video endlos wiederholen (aus = letztes Bild "
+                           "bleibt stehen)")),
         colors=0),
 }
 
