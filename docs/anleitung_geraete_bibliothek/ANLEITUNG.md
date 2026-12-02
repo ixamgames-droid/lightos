@@ -158,7 +158,8 @@ Tabelle „DMX-Kanäle“ oder „DMX chart“.
    **Default** ist der Grundwert, **Highlight** der Wert beim Hervorheben.
 4. **Attribut** — was der Kanal tut: `intensity` (Dimmer), `color_r/g/b/w`, `pan`,
    `tilt`, `shutter` (Strobe/Shutter) … Erst das Attribut macht aus dem Kanal einen
-   Regler im Programmer. Gibt es kein passendes, nimm `raw`.
+   Regler im Programmer. Gibt es kein passendes, nimm `raw`. Ein Klick auf die
+   Zelle klappt die Liste auf; mit der Tastatur geht das über Leertaste oder `F2`.
 5. **+ Kanal** — hängt einen Kanal an. **- Kanal** löscht die markierte Zeile,
    **Hoch**/**Runter** verschieben sie.
 6. **+ Modus** — legt einen weiteren Modus an (**- Modus** löscht den aktuellen).

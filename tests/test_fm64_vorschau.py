@@ -281,7 +281,7 @@ def test_editor_kanaltabelle_zieht_die_vorschau_nach():
             tab._add_channel()
         assert mit.letztes_geraet() is not None, "Kanal hinzufuegen ohne Vorschau"
         for row in range(2):
-            tab._tbl.cellWidget(row, 2).setCurrentText("color_r")
+            tab.zelle_waehlen(row, 2, "color_r")     # FM-83: gezeichnete Auswahl
         assert mit.letztes_geraet()["model"] == "par_bar"
         assert mit.letztes_geraet()["nHeads"] == 2
         tab._tbl.selectRow(1)

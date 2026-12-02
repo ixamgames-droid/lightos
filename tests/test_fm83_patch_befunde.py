@@ -160,15 +160,15 @@ class GrosseMatrixTest(_Show):
         tabs = [dlg._tabs.widget(i) for i in range(dlg._tabs.count())]
         self.assertEqual(sum(len(t.channels) for t in tabs), 2400)
         tab = tabs[0]
-        # Alle Attribut-Kombis eines Tabs teilen EINE Liste — und zeigen
-        # trotzdem jede ihr eigenes Attribut.
-        k0, k1 = tab._tbl.cellWidget(0, 2), tab._tbl.cellWidget(1, 2)
-        self.assertIs(k0.model(), k1.model())
-        self.assertEqual((k0.currentText(), k1.currentText()),
+        # Punkt 1 im Fenster-Server: keine Zellen-Kombis mehr (gezeichnete
+        # Auswahlzellen, tests/test_fm83_matrix_editor_tempo.py) — jede Zeile
+        # zeigt trotzdem ihr eigenes Attribut und laesst sich umstellen.
+        self.assertIsNone(tab._tbl.cellWidget(0, 2))
+        self.assertEqual((tab.zelle_text(0, 2), tab.zelle_text(1, 2)),
                          (tab.channels[0]["attribute"], tab.channels[1]["attribute"]))
-        k1.setCurrentText("intensity")
+        tab.zelle_waehlen(1, 2, "intensity")
         self.assertEqual(tab.channels[1]["attribute"], "intensity")
-        self.assertEqual(k0.currentText(), tab.channels[0]["attribute"])
+        self.assertEqual(tab.zelle_text(0, 2), tab.channels[0]["attribute"])
 
     def test_segment_merken_ist_linear(self):
         from src.core import dimmer_segmente as DS
