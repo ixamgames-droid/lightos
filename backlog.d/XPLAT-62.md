@@ -1,7 +1,7 @@
 ID: XPLAT-62
 Prioritaet: P2
-Status: blocked
-Status-Notiz: wartet auf UI-149 (Sitzung D: Windows-Setup-Bau scheitert an Mega-Arena-Beschriftungen unter Segoe UI); Teil 1 (.deb) gebaut und lokal geprueft; offen: Workflow-Lauf, frisches Mint, AppImage, Release
+Status: teils
+Status-Notiz: UI-149 gemergt (03.12.), Setup-Bau unter Windows wieder gruen; naechster Schritt: Zweig auf main bringen, Gate, einreihen; Teil 1 (.deb) gebaut und lokal geprueft; offen: Workflow-Lauf, frisches Mint, AppImage, Release
 Titel: Linux-Installation wie ein normales Programm: .deb-Paket fuer Mint/Ubuntu/Debian, AppImage fuer andere Distributionen
 
 **Herkunft:** Entscheidung des Projektinhabers vom 22.11.2026 (DOC-68: am Ende ein richtiger Installer). Heute gibt es unter Linux nur `install.py` aus dem Quellcode und die udev-Regel `packaging/linux/60-lightos-udmx.rules`.
