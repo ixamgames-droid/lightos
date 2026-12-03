@@ -1,7 +1,7 @@
 {
   "anleitung": "prioritaeten",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py prioritaeten'.",
@@ -58,7 +58,7 @@
         900
       ],
       "marken": [],
-      "md5": "895172919207affb755afc0eb2752c0f"
+      "md5": "21bc256d31e0ff968ee2bd5d66403974"
     },
     {
       "datei": "05_stufe_szene.png",

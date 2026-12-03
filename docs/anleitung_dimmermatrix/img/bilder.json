@@ -1,7 +1,7 @@
 {
   "anleitung": "dimmermatrix",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py dimmermatrix'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "2d23a734454771ed0bcfb32db6680e66"
+      "md5": "408bd94a01a2d0e2b89b91f81bd9078f"
     },
     {
       "datei": "04_modify_an.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "fbe41335517257599e2e6270048080c2"
+      "md5": "11c8565f908334fff685d4bdea625022"
     },
     {
       "datei": "05_lampen_addieren.png",
@@ -37,7 +37,7 @@
         369
       ],
       "marken": [],
-      "md5": "c3d85957d59e79297b9fffccd82792ce"
+      "md5": "5af98800bc068cdcc0406bc3c271645d"
     },
     {
       "datei": "06_lampen_abziehen_abdunkeln.png",
@@ -77,7 +77,7 @@
         [],
         []
       ],
-      "md5": "b1e8ac23a15bf464ef481cb8a0973619",
+      "md5": "bdfe18daa677a6ebf1b5414cd2809aa8",
       "frames": 6,
       "dauern_ms": [
         1000,
@@ -97,7 +97,7 @@
         900
       ],
       "marken": [],
-      "md5": "d56741b179ed92b219840ba4229f40de"
+      "md5": "080bb5245456715322e85ed3b4b834e3"
     },
     {
       "datei": "10_zweierbloecke.gif",
@@ -113,7 +113,7 @@
         [],
         []
       ],
-      "md5": "84beb9b19722389a3167cbfa094267db",
+      "md5": "deaa721a52309f6e99ae893d7a07b2d1",
       "frames": 4,
       "dauern_ms": [
         900,
@@ -142,7 +142,7 @@
         369
       ],
       "marken": [],
-      "md5": "c13ef9bd3d0ec5d32c69c278bbf3a7a2"
+      "md5": "8e30a550a154a0cd32df7b2878cb95e7"
     },
     {
       "datei": "13_wirkt_auf.png",

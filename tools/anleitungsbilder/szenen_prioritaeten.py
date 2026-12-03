@@ -64,7 +64,7 @@ def effekte_anlegen(ui):
         lauf_felder(ui, breite=1, anzahl=1, tempo=1.0)
         speichern(ui)
     if not _gibt(BLINDER):
-        matrix_neu(ui, BLINDER, algo="Plain", gruppe=G_LINKS)
+        matrix_neu(ui, BLINDER, algo="Einfarbig", gruppe=G_LINKS)
         speichern(ui)
     programmer_start(ui)
 

@@ -1,7 +1,7 @@
 {
   "anleitung": "programmer_grundlagen",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py programmer_grundlagen'.",
@@ -64,7 +64,7 @@
           "beschriftung": "Matrix"
         }
       ],
-      "md5": "51eb86febeb159a43cbdae92afe999ec"
+      "md5": "04ec4052cc23e3c9240267b1105e6e1b"
     },
     {
       "datei": "03_intensity.png",
@@ -160,7 +160,7 @@
           "beschriftung": "Palette"
         }
       ],
-      "md5": "489077abf8a3dacbe18e0480935fd950"
+      "md5": "1be78cda2675bd670b6a92c7c975ae28"
     },
     {
       "datei": "07_hervorheben.png",

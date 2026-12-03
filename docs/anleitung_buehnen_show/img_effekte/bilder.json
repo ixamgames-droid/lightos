@@ -1,7 +1,7 @@
 {
   "anleitung": "buehnen_effekte",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "2ce7a526",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py buehnen_effekte'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "d55a437168241b3a6b00b268fa4f75e8"
+      "md5": "f2f16a06b8926ddd8fce9147c01fa1b8"
     },
     {
       "datei": "02_matrix_grundeinstellungen.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "1c27d3fb3f62b9b708dc588d6647af70"
+      "md5": "3a626d047a15371ecea4de888b604c73"
     },
     {
       "datei": "03_matrix_bewegung.png",
@@ -37,7 +37,7 @@
         900
       ],
       "marken": [],
-      "md5": "dec715e31b6b586fb54cd858d619c35b"
+      "md5": "e934f55a8ca8304aca0ada3339a67a54"
     },
     {
       "datei": "04_lauflicht_3d.gif",
@@ -250,7 +250,7 @@
         900
       ],
       "marken": [],
-      "md5": "89d43625f4da1bc73b133ebbf7dba0cd"
+      "md5": "917d87f8fc5405c3991dca4a9bfe79f2"
     },
     {
       "datei": "13_strobe_3d.gif",
