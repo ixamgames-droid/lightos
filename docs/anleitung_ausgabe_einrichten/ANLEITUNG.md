@@ -619,6 +619,56 @@ nicht im letzten Bild beim Beenden.
 - Die Farbe eines Bereichs färbt das Bild nur ein. Hell wird ein Bereich nur
   über seinen Dimmer und den Master-Dimmer.
 
+### Bildschirm anlegen und Ausgabe einschalten
+
+Menü **Ausgabe → Bildschirme (VJ)…** zeigt je Bildschirm eine Zeile:
+
+- **Bildschirm hinzufügen** patcht einen neuen Bildschirm mit dem gewählten
+  Raster (1 × 1 bis 4 × 4 Bereiche) ins nächste freie Bildschirm-Universum.
+- **Monitor** wählt den Ausgang nach seinem Anschlussnamen, etwa `HDMI-1`.
+  Der Bedienschirm steht nicht in der Liste – dort läuft nie eine Ausgabe.
+- **Ausgabe an** öffnet das Ausgabefenster dieses Bildschirms randlos im
+  Vollbild auf seinem Monitor. Jeder Bildschirm hat sein eigenes Fenster;
+  mehrere können gleichzeitig laufen, jeder lässt sich einzeln ausschalten.
+  **Alle Ausgaben an/aus** schaltet alle auf einmal.
+- **Weiß-Grenze** legt fest, wie hell **Alles Weiß** diesen Bildschirm
+  höchstens macht (Standard 100 %). Ein Beamer, der ins Publikum strahlt,
+  kann so gedrosselt mitleuchten. Eine geänderte Grenze gilt beim nächsten
+  Drücken von **Alles Weiß**.
+- **Texte…** bearbeitet die 16 Textplätze, die der Kanal „Text“ eines
+  Bereichs auswählt.
+
+Im **Patch** hat ein Bildschirm im Kontextmenü (Rechtsklick, am Finger lange
+drücken) **Bildschirm-Ausgabe an/aus** und **Bildschirm einstellen…**.
+
+Wird der Monitor abgezogen oder ausgeschaltet, verschwindet seine Ausgabe und
+springt **nie** auf den Bedienschirm. Ist er wieder da, erscheint sie wieder.
+Fehlt der gewählte Monitor schon beim Einschalten, bleibt die Ausgabe
+versteckt, bis er angeschlossen wird. Wird der Monitor zum Hauptbildschirm
+(zum Beispiel, weil der Bedienschirm abgezogen wurde), verschwindet seine
+Ausgabe ebenfalls, damit sie die Bedienung nicht verdeckt.
+
+Das Bild jedes Bildschirms ist auch in der 3D-Ansicht zu sehen, verkleinert
+und auch bei ausgeschalteter Ausgabe (siehe
+[3D-Visualizer → Bildschirme und Beamer im 3D](../anleitung_3d_visualizer_2026/ANLEITUNG_3D_BUEHNE.md#bildschirme-und-beamer-im-3d)).
+
+> Ohne echte Ausgabe (Probelauf, z. B. aus einer Entwickler-Shell gestartet)
+> geht kein Fenster ins Vollbild. Es erscheint ein kleines Fenster mit
+> „PROBELAUF“ im Titel auf dem Bedienschirm.
+
+### Bildschirm schwarz
+
+- **BLACKOUT** macht auch alle Bildschirme schwarz.
+- **Strg+Umschalt+B** (Menü **Ausgabe → Bildschirme schwarz (alle)**) macht
+  alle Bildschirme schwarz, ein zweites Mal wieder an. Lampen bleiben dabei
+  unberührt.
+- In der Virtuellen Konsole gibt es dafür die Tasten-Aktion
+  **Bildschirm schwarz (VJ)**: für alle Bildschirme oder einen, einrastend
+  oder nur gehalten (siehe [Button](../anleitung_vc_widgets/01_button.md)).
+
+Bei **BLACKOUT** zeichnet jedes Ausgabefenster sofort Schwarz – unabhängig
+davon, was der Bildschirm gerade zeigen würde.
+
 ## Netzwerk-Falle bei Art-Net und sACN
 
 Der Rechner muss **im selben Netz** wie der Node liegen. Hat der Node `192.0.2.50`,

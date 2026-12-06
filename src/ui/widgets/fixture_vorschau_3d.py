@@ -188,6 +188,7 @@ def geraet_payload(d: VorschauDaten) -> dict:
         "rotX": 0, "rotY": 0, "rotZ": 0,
         "panRange": 540, "tiltRange": tilt, "panZero": 128, "tiltZero": 128,
         "dockedTo": "", "matrixForm": None,   # VIZ-114: Vorschau = Bestandsweg
+        "screen": None,                       # VJ-1g: nur gepatchte Bildschirme
         "r": 0, "g": 0, "b": 0, "intensity": 0, "pan": 128, "tilt": 128,
     }
 

@@ -551,6 +551,32 @@ Kegel, Bodenflecken und Linsen zeigen alle Geräte auf jeder Stufe.
   Körper, endet der Kegel wie bisher dort. Nur Darstellung — an der
   DMX-Ausgabe ändert sich nichts.
 
+## Bildschirme und Beamer im 3D
+
+Ein gepatchter Bildschirm (siehe
+[Ausgabe einrichten → Bildschirm anlegen](../anleitung_ausgabe_einrichten/ANLEITUNG.md#bildschirm-anlegen-und-ausgabe-einschalten))
+steht in der 3D-Ansicht als **senkrechte Bildfläche** in seiner Größe (Breite
+und Höhe aus „Bildschirm einstellen…“). Feine Linien zeigen seine Bereiche
+(z. B. 2 × 2). Die Fläche zeigt **dasselbe Bild wie das Ausgabefenster**,
+verkleinert:
+
+| Stufe | Bildgröße in der Vorschau | Bilder pro Sekunde |
+|---|---|---|
+| **Niedrig** | 64 × 36 | 6 |
+| **Hoch** | 128 × 72 | 10 |
+| **Maximal** | 160 × 90 | 15 |
+
+- Ist die 3D-Ansicht sichtbar, rechnet LightOS das Bild auch dann, wenn die
+  Ausgabe des Bildschirms aus ist — so lässt sich ein Inhalt vorher ansehen.
+  **Texte** erscheinen in der Vorschau erst, wenn die Ausgabe des Bildschirms
+  an ist.
+- **BLACKOUT** und **Bildschirm schwarz** machen auch die Vorschau schwarz.
+- Steht das Bild (Freeze), wird nichts neu übertragen.
+- Kommt (noch) kein Bild an, färbt die Ansicht die Bereiche in ihrer Farbe
+  und Helligkeit (Farbe × Bereichs-Dimmer × Master).
+- In der **Draufsicht (2D)** und in der **Live View** ist ein Bildschirm ein
+  Rechteck mit seinen Bereichen als Zellen.
+
 ## Strobe im 3D (Tab „Einstellungen" → „Render-Qualität")
 
 Steht der Shutter eines Geräts im Strobe-Bereich, **blitzt** es in der

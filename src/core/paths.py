@@ -108,6 +108,21 @@ def echte_ausgabe_erlaubt() -> bool:
     return ist_echte_app() or _an(ECHTE_AUSGABE_VAR)
 
 
+def unter_pytest() -> bool:
+    """Laeuft dieser Prozess unter pytest? (``conftest`` setzt
+    ``LIGHTOS_ECHTE_AUSGABE=1`` fuer die Attrappen — das ist KEINE Freigabe
+    fuer ein Vollbild auf dem Bildschirm des Entwicklers.)"""
+    return "PYTEST_CURRENT_TEST" in os.environ or "pytest" in sys.modules
+
+
+def vollbild_ausgabe_erlaubt() -> bool:
+    """VJ-1 (STAB-39): darf ein Bildschirm-Ausgabefenster ins Vollbild auf
+    einen Monitor gehen? Nur die echte App oder ``LIGHTOS_ECHTE_AUSGABE=1`` —
+    und nie unter pytest. Sonst zeigt das Fenster ein kleines Probelauf-
+    Fenster auf dem Bedienschirm."""
+    return echte_ausgabe_erlaubt() and not unter_pytest()
+
+
 def _warne_einmal(art: str, text: str) -> None:
     if art in _GEWARNT:
         return

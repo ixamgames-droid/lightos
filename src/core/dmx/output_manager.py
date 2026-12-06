@@ -2637,6 +2637,17 @@ class OutputManager:
                 # Display-Frame oben ist schon gesetzt — daraus liest der
                 # Bildschirm.
                 if bild_sperre and univ_num in bild_sperre:
+                    # VJ-1 (Pruefung b): haengt das Universum als TEIL an einem
+                    # DDP-Strom mit weiteren Universen, geht der Strom fuer die
+                    # anderen trotzdem hinaus — dieser Teil traegt dann Nullen
+                    # statt des alten Inhalts. Faellig wird der Strom dadurch
+                    # nicht (besteht er nur aus Bildschirm-Teilen, geht nichts).
+                    if ddp is not None and len(
+                            getattr(ddp.strom, "_teile", None) or ()) > 1:
+                        try:
+                            ddp.send_dmx(bytes(len(data)))
+                        except Exception as exc:
+                            self._buche_fehler("DDP", univ_num, exc)
                     enttec = udmx = artnet = sacn = ddp = None
                 # OUT-03: konfigurierte externe Universe-Nummer (falls gesetzt),
                 # sonst abwaertskompatibler Default (Art-Net num-1, sACN num).

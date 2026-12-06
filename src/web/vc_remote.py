@@ -116,7 +116,8 @@ def widget_liste() -> dict:
 #: WEB-15 (Nachpruefung): Tasten, die nur dunkel machen oder stoppen (Werte
 #: von ``ButtonAction``). Sie laufen am Socket ueber die sichere Spur der
 #: Grenze (``vc_grenze``) — ein NOT-AUS darf nie „zu_viele“ hoeren.
-SICHERE_TASTEN = frozenset({"Blackout", "StopAll", "StopEffects", "LaserEstop"})
+SICHERE_TASTEN = frozenset({"Blackout", "StopAll", "StopEffects", "LaserEstop",
+                            "BildschirmSchwarz"})   # VJ-1: Bildschirm schwarz
 _sichere: set = set()           # Kennungen sicherer Tasten (aus der Oberflaeche)
 
 

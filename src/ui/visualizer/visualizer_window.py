@@ -666,6 +666,30 @@ def create_dmx_push(besitzer):
     return kanal
 
 
+def bildschirm_masse(f) -> dict:
+    """VJ-1g: ``{breiteM, hoeheM, rows, cols}`` eines gepatchten Bildschirms
+    fuer die 3D-Szene (``fixtures/screen.js``). Kaputte Angaben -> Standard."""
+    from src.core.vj import bildschirm_profil as BP
+    from src.core.vj.kanaele import raster_aus_modus
+    a = BP.angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "")
+    z, s = raster_aus_modus(getattr(f, "mode_name", ""),
+                            getattr(f, "channel_count", None))
+    return {"breiteM": a.breite_m, "hoeheM": a.hoehe_m, "rows": z, "cols": s}
+
+
+def create_screen_preview(besitzer):
+    """VJ-1g: Bildschirm-Vorschau-Kanal fuer ``besitzer._view`` (oder None)."""
+    from src.ui.visualizer.bildschirm_vorschau import create_bildschirm_vorschau
+    return create_bildschirm_vorschau(besitzer, quality_tier_pref())
+
+
+def screen_preview_active(besitzer, an: bool) -> None:
+    """VJ-1g: Zeitgeber der Bildschirm-Vorschau mit der Sichtbarkeit."""
+    kanal = getattr(besitzer, "_bildschirm_vorschau", None)
+    if kanal is not None:
+        kanal.aktiv(an)
+
+
 def apply_push_tier(besitzer, tier) -> None:
     """VIZ-71: Push-Takt der Lichtdaten an die Qualitaetsstufe anpassen
     (Niedrig 15 Hz, Hoch 30 Hz, Maximal 44 Hz = DMX-Ausgabetakt). Setzt den
@@ -675,6 +699,10 @@ def apply_push_tier(besitzer, tier) -> None:
     kanal = getattr(besitzer, "_dmx_push", None)
     if kanal is not None:
         kanal.min_interval_s = push_interval_s(tier)
+    # VJ-1g: Groesse/Takt des Bildschirm-Bilds folgen derselben Stufe.
+    vorschau = getattr(besitzer, "_bildschirm_vorschau", None)
+    if vorschau is not None:
+        vorschau.stufe_setzen(tier)
     svc = getattr(besitzer, "_service", None)
     target = getattr(besitzer, "_target", None)
     if svc is not None and target is not None:
@@ -2587,6 +2615,12 @@ class VisualizerBridge(QObject):
             zoom_umgekehrt = False
         self.__dict__.setdefault("_gesendete_zoomrichtung", {})[f.fid] = \
             zoom_umgekehrt
+        # VJ-1g: Bildschirm — Masse aus den Bildschirm-Angaben, Raster aus dem
+        # Modus (dieselbe Quelle wie der Renderer, ``kanaele.plan_fuer``).
+        screen = None
+        if model == "screen":
+            screen = bildschirm_masse(f)
+            grid_rows, grid_cols = screen["rows"], screen["cols"]
         return {
             "fid": f.fid,
             "label": f.label,
@@ -2622,6 +2656,8 @@ class VisualizerBridge(QObject):
             "whiteCols": white_cols,
             # VIZ-114: Bauform/Pixelabstand/Lage des Teils (None = Bestand).
             "matrixForm": matrix_form,
+            # VJ-1g: {breiteM, hoeheM, rows, cols} beim Bildschirm, sonst None.
+            "screen": screen,
             # FM-64: Abstrahlwinkel eng/weit (Grad, voller Winkel; 0 = keine
             # Angabe). Gleich = fest; verschieden = Spanne fuer den Zoom-Kanal.
             "beamAngleMin": beam_min,
@@ -4411,6 +4447,8 @@ class VisualizerWindow(QMainWindow):
         # echter Seite — die Fake-Selbst-Objekte der Bestandstests haben keine
         # (``_view`` fehlt/None) und behalten den alten emit_batch-Weg.
         self._dmx_push = create_dmx_push(self)
+        # VJ-1g: Bild der Bildschirme (eigener Takt, am VIZ-70-Gate vorbei).
+        self._bildschirm_vorschau = create_screen_preview(self)
         self._target = VisualizerTarget(
             "window", self._bridge.dmxBatch.emit,
             on_reset_interaction=self._reset_own_interaction_state,
@@ -6487,6 +6525,7 @@ class VisualizerWindow(QMainWindow):
         target = getattr(self, "_target", None)
         if svc is not None and target is not None:
             svc.set_target_active(target, True)
+        screen_preview_active(self, True)         # VJ-1g
         # VIZ-LABELS: Checkbox mit der zentralen Quelle nachziehen, falls der
         # Schalter zwischenzeitlich in der eingebetteten Live-View-3D umgelegt
         # wurde (blockSignals -> kein Spurious-Push beim Angleichen), UND die
@@ -6550,6 +6589,7 @@ class VisualizerWindow(QMainWindow):
         target = getattr(self, "_target", None)
         if svc is not None and target is not None:
             svc.set_target_active(target, False)
+        screen_preview_active(self, False)        # VJ-1g
         super().hideEvent(event)
 
     def _confirm_close_with_unsaved_stage(self) -> bool:

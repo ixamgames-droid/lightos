@@ -52,9 +52,10 @@ class Renderer:
     def __init__(self, plan: Plan, quelle: Callable, *, takt,
                  text_masken: TextMasken | None = None,
                  uhr: Callable[[], float] | None = None, fps: float = FPS,
-                 generation: int = 0):
+                 generation: int = 0, audio: Callable | None = None):
         self._plan = plan
         self._quelle = quelle
+        self._audio = audio        # -> (spektrum|None, pegel), VJ-1 (Pruefung c)
         self.takt = takt
         self.text_masken = text_masken
         self._uhr = uhr or time.monotonic
@@ -133,9 +134,16 @@ class Renderer:
                     and alt.generation == gen and not alt.schwarz):
                 self._bild = Bild(alt.nummer, alt.generation, self._uhr(), alt.pixel)
                 return self._bild
+        spektrum, pegel = None, 0.0
+        if self._audio is not None and not schwarz:
+            try:
+                spektrum, pegel = self._audio()
+            except Exception:
+                spektrum, pegel = None, 0.0
         pixel = comp.bild_aus_frame(frame, beat, zeit=self._uhr(),
                                     bildnummer=self._nummer + 1,
-                                    schwarz=bool(schwarz), gm=gm)
+                                    schwarz=bool(schwarz), gm=gm,
+                                    spektrum=spektrum, pegel=pegel)
         with self._lock:
             if gen != self._generation or comp is not self._compositor:
                 return self._bild          # Show-Wechsel waehrend des Rechnens

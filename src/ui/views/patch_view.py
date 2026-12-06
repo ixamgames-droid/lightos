@@ -746,13 +746,24 @@ class PatchFixtureEditDialog(QDialog):
             ch_count,
             exclude_fid=self._fixture.fid,
         )
-        if conflicts:
+        mischung = self._mischung_grund(self._spin_universe.value())
+        if mischung:
+            # VJ-1e: Bildschirm und Lampen nie im selben Universum.
+            self._lbl_warn.setText(hinweis + mischung)
+        elif conflicts:
             self._lbl_warn.setText(
                 hinweis + "Adresskonflikt mit FID: "
                 + ", ".join(str(fid) for fid in sorted(conflicts))
             )
         else:
             self._lbl_warn.setText(hinweis.strip())
+
+    def _mischung_grund(self, universe: int) -> str:
+        """VJ-1e: leer = erlaubt, sonst warum dieses Universum nicht geht."""
+        from src.core.vj.bildschirm_profil import ist_bildschirm, mischung_grund
+        return mischung_grund(self._state.get_patched_fixtures(), universe,
+                              ist_bildschirm(self._fixture),
+                              exclude_fid=self._fixture.fid)
 
     def _on_accept(self):
         mode_name, ch_count = self._selected_mode_and_channels()
@@ -762,6 +773,12 @@ class PatchFixtureEditDialog(QDialog):
         address = self._spin_address.value()
 
         network = self._network_protocol_selected()
+        mischung = "" if network else self._mischung_grund(universe)
+        if mischung:
+            # VJ-1e: harte Sperre (kein „trotzdem“) — eine Lampe im
+            # Bildschirm-Universum bliebe stumm dunkel.
+            QMessageBox.warning(self, "Universum nicht möglich", mischung)
+            return
         conflicts = [] if network else self._state.check_address_conflict(
             universe, address, ch_count, exclude_fid=self._fixture.fid
         )
@@ -1146,6 +1163,11 @@ class PatchView(QWidget):
                 zeilen = [f"• {alle[i].label}: Universum {alle[i].universe}, Adresse 1"
                           for i in gerollt if i < len(alle)]
             if dlg.result_fixture:
+                neu = [dlg.result_fixture] + list(getattr(dlg, "extra_fixtures", []))
+                grund = self._mischung_neuer(neu)
+                if grund:
+                    QMessageBox.warning(self, "Universum nicht möglich", grund)
+                    return
                 self._state.add_fixture(dlg.result_fixture)
                 for extra in getattr(dlg, "extra_fixtures", []):
                     self._state.add_fixture(extra)
@@ -1162,6 +1184,21 @@ class PatchView(QWidget):
                     "Diese Geräte hätten über Kanal 512 hinausgereicht und liegen "
                     "deshalb im nächsten Universum:\n\n" + "\n".join(zeilen[:12])
                     + (f"\n… und {len(zeilen) - 12} weitere" if len(zeilen) > 12 else ""))
+
+    def _mischung_neuer(self, neu) -> str:
+        """VJ-1e: Mischpruefung fuer neu zu patchende Geraete (auch
+        untereinander). Leer = erlaubt."""
+        from src.core.vj.bildschirm_profil import ist_bildschirm, mischung_grund
+        bisher = list(self._state.get_patched_fixtures())
+        for f in neu:
+            if (getattr(f, "protocol", "dmx") or "dmx") != "dmx":
+                continue
+            grund = mischung_grund(bisher, f.universe, ist_bildschirm(f),
+                                   exclude_fid=-10**9)
+            if grund:
+                return grund
+            bisher.append(f)
+        return ""
 
     # ── IMP-1: Patch aus einer Tabelle ──────────────────────────────────────
     def _import_knopf(self) -> QPushButton:
@@ -1411,7 +1448,25 @@ class PatchView(QWidget):
             text = ("Klonen auf …" if len(quellen) == 1
                     else f"{len(quellen)} Geräte klonen auf …")
             eintraege.append((text, lambda: self._klonen(quellen)))
+            # VJ-1e: Bildschirm-Fixture -> Ausgabe an/aus und Einstellungen.
+            eintraege.extend(self._bildschirm_eintraege(fid))
         return eintraege
+
+    def _bildschirm_eintraege(self, fid: int) -> list[tuple]:
+        from src.core.vj.bildschirm_profil import ist_bildschirm
+        fx = next((f for f in self._state.get_patched_fixtures()
+                   if f.fid == fid), None)
+        fenster = self.window()
+        if fx is None or not ist_bildschirm(fx) or not hasattr(fenster, "vj_steuerung"):
+            return []
+        st = fenster.vj_steuerung()
+        an = st.ist_an(fid)
+        return [
+            ("Bildschirm-Ausgabe aus" if an else "Bildschirm-Ausgabe an",
+             lambda: st.umschalten(fid)),
+            ("Bildschirm einstellen…",
+             lambda: fenster.vj_bildschirme_oeffnen(fid)),
+        ]
 
     def _kontextmenue(self, pos):
         row = self._table.rowAt(pos.y())

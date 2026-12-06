@@ -807,6 +807,11 @@ class StatusLeiste(QStatusBar):
                 pass
 
 
+#: VJ-1f: Tastenkuerzel und Halter von „Bildschirme schwarz (alle)“.
+VJ_SCHWARZ_KUERZEL = "Ctrl+Shift+B"
+VJ_SCHWARZ_SLOT = "kuerzel:bildschirm_schwarz"
+
+
 class MainWindow(QMainWindow):
     # UI-93: dieses Fenster verteilt Rueckgaengig/Wiederholen selbst (event());
     # eingebettete Ansichten schalten ihre eigenen Kuerzel dafuer ab.
@@ -1351,6 +1356,23 @@ class MainWindow(QMainWindow):
         om.addAction("Channel-Modifier...").triggered.connect(self._open_channel_modifiers)
         om.addAction("Interface einrichten…").triggered.connect(
             self._interface_hinweis_klick)
+        # VJ-1e: Bildschirm-Fixtures (Monitor/Beamer) — Ausgabefenster je
+        # Bildschirm einzeln an/aus, Monitor, Weiss-Grenze, Texte.
+        _act_vj = om.addAction("Bildschirme (VJ)…")
+        _act_vj.setToolTip(
+            "Bildschirme und Beamer als Geräte: Monitor wählen, Ausgabe je "
+            "Bildschirm ein- oder ausschalten, Weiß-Grenze und Texte.")
+        _act_vj.triggered.connect(lambda: self.vj_bildschirme_oeffnen())
+        # VJ-1f: Tastenkuerzel „alle Bildschirme schwarz“ (einrastend). Wirkt
+        # nur auf die Bildschirm-Ausgabe, nie auf DMX-Lampen.
+        self._act_vj_schwarz = om.addAction("Bildschirme schwarz (alle)")
+        self._act_vj_schwarz.setCheckable(True)
+        self._act_vj_schwarz.setShortcut(VJ_SCHWARZ_KUERZEL)
+        self._act_vj_schwarz.setToolTip(
+            "Alle Bildschirme und Beamer sofort schwarz, nochmal = wieder an. "
+            f"Kürzel {VJ_SCHWARZ_KUERZEL}. Lampen bleiben unberührt.")
+        self._act_vj_schwarz.triggered.connect(self.vj_schwarz_umschalten)
+        om.aboutToShow.connect(self._vj_schwarz_anzeige)
         self._act_interface_hinweis = om.addAction(
             "Hinweis bei neuem DMX-Interface")
         self._act_interface_hinweis.setCheckable(True)
@@ -4698,6 +4720,38 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[autosave] recovery check error: {e}")
 
+    # ── VJ-1e: Bildschirm-Ausgabe ─────────────────────────────────────────────
+
+    def vj_steuerung(self):
+        """Die Steuerung der Bildschirm-Ausgabefenster (erst bei Bedarf)."""
+        st = getattr(self, "_vj_steuerung", None)
+        if st is None:
+            from src.ui.vj.bildschirm_fenster import BildschirmSteuerung
+            st = self._vj_steuerung = BildschirmSteuerung(self._state, self)
+        return st
+
+    def vj_schwarz_umschalten(self, *_a) -> bool:
+        """VJ-1f: Kuerzel/Menue — alle Bildschirme schwarz an/aus (eigener
+        Halter, unabhaengig von VC-Tasten). Gibt den neuen Zustand."""
+        an = not self._state.vj_schwarz_gehalten(VJ_SCHWARZ_SLOT)
+        self._state.vj_schwarz_halten(VJ_SCHWARZ_SLOT, an)
+        self._vj_schwarz_anzeige()
+        try:
+            self.statusBar().showMessage(
+                "Bildschirme schwarz" if an else "Bildschirme wieder an", 3000)
+        except Exception:
+            pass
+        return an
+
+    def _vj_schwarz_anzeige(self) -> None:
+        act = getattr(self, "_act_vj_schwarz", None)
+        if act is not None:
+            act.setChecked(self._state.vj_schwarz_gehalten(VJ_SCHWARZ_SLOT))
+
+    def vj_bildschirme_oeffnen(self, fid: int | None = None) -> None:
+        from src.ui.vj.bildschirm_dialog import oeffnen
+        oeffnen(self, self._state, self.vj_steuerung(), fid)
+
     # ── Close ─────────────────────────────────────────────────────────────────
 
     @abbau_still
@@ -4760,6 +4814,15 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[MainWindow] audio capture shutdown error: {e}")
 
+        # VJ-1e: Abbau-Reihenfolge — ERST die Ausgabefenster schliessen
+        # (Blackout-Abos ab, Masken-Versorger aus), DANN die Renderer, DANN
+        # der OutputManager.
+        try:
+            _vj_st = getattr(self, "_vj_steuerung", None)
+            if _vj_st is not None:
+                _vj_st.schliessen()
+        except Exception as e:
+            print(f"[MainWindow] vj fenster shutdown error: {e}")
         # VJ-1d: Bildschirm-Renderer VOR dem OutputManager anhalten (join) und
         # ihr Blackout-Abo abmelden — sonst rechnet ein Thread weiter, waehrend
         # der Ausgang abgebaut wird.

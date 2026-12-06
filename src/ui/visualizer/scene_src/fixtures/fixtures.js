@@ -14,6 +14,7 @@ import { disposeObj } from '../scene/grid_floor.js';
 import { buildFixtureModel, updateFixtureDmx, dmxAnwendungen } from './registry.js';
 import { ohneZielrechnung } from './builders.js';   // VIZ-98
 import { buildTopDownIcon } from './topdown_icons.js';
+import { screenNachBau } from '../bridge/screen_apply.js';   // VJ-1g
 import { applyPoolFalloff } from './floor_pool.js';   // VIZ-15
 import { applyBeamGoboBase, neueKantenEbenen, neueKegelEbenen, entferneGoboUnterScheibe } from './gobo_textures.js';   // VIZ-83, VIZ-102
 import { fixtures, topDownIcons, settings, view } from '../state.js';
@@ -393,7 +394,9 @@ export function addFixture(data) {
                                            whiteRows: data.whiteRows,
                                            whiteCols: data.whiteCols,
                                            // VIZ-114: Bauform + Masse aus dem Profil
-                                           matrixForm: data.matrixForm || null });
+                                           matrixForm: data.matrixForm || null,
+                                           // VJ-1g: Masse/Raster des Bildschirms
+                                           screen: data.screen || null });
   const root = new THREE.Group();
   root.position.set(data.x || 0, data.y == null ? 6.5 : data.y, data.z || 0);
   // Multi-Achsen-Ausrichtung (Grad aus Python) gleich beim Erzeugen setzen.
@@ -452,6 +455,9 @@ export function addFixture(data) {
     // FM-13: Matrix-Panel = Direkt-Emitter (die Pixel-Quads leuchten selbst) —
     // KEIN Beam/SpotLight/Floor-Spot (wie Nebel/Hazer, aber mit faerbbaren
     // Pixeln). Per-Pixel-Farbe setzt updateMatrixPanelDmx aus f.lastHeads.
+  } else if (model.isScreen) {
+    // VJ-1g: Bildschirm = Direkt-Strahler wie die Matrix — kein Kegel, kein
+    // SpotLight, kein Bodenfleck. Farbe kommt aus dem Bild bzw. den Bereichen.
   } else if (rtype === 'smoke' || rtype === 'hazer') {
     // Nebel/Hazer sind KEINE Licht-Fixtures -> kein Beam/SpotLight/Floor-Spot
     // (nur der emissive Indikator-Lamp aus dem build); vorher bekamen sie
@@ -520,9 +526,12 @@ export function addFixture(data) {
   // CDX-55/56: `pixelBase` auch hier — 2D-Icon und 3D-Modell muessen dieselbe
   // Segmentzahl und denselben Versatz haben, sonst faerbt Zelle i einen anderen
   // Pixel als Segment i (Lehre VIZ-51).
+  // VJ-1g: beim Bildschirm traegt `data.screen` das Raster (Zeilen x Spalten).
+  const _scr = model.isScreen ? model.screen : null;
   const icon = buildTopDownIcon(rtype, data.nHeads, data.pixelOrder,
                                 data.elementRotation, data.elementFlip,
-                                data.gridCols, data.gridRows, data.pixelBase);
+                                _scr ? _scr.cols : data.gridCols,
+                                _scr ? _scr.rows : data.gridRows, data.pixelBase);
   icon.position.set(root.position.x, 0.05, root.position.z);
   // Yaw uebernehmen: laengliche Icons (Bars/Spider) lagen sonst nach dem
   // Show-Reload quer, bis die erste Rotations-Geste sie synct (die Update-
@@ -568,6 +577,9 @@ export function addFixture(data) {
     // VIZ-114: Bauform-Modell — alle Pixel als EIN InstancedMesh
     // (matrix_formen.js); null beim Bestands-Panel.
     matrixInstanz: model.matrixInstanz || null,
+    // VJ-1g: Bildschirm (Bildflaeche, Bereichsfelder, Textur) — null sonst.
+    screen: model.screen || null,
+    isScreen: !!model.isScreen,
     // VIZ-15: die eigene fid am Objekt — beamsSichtbar() braucht sie, und die
     // DMX-Handler bekommen sonst nur `f` ohne Bezug zum Schluessel.
     fid: Number(fid),
@@ -616,6 +628,8 @@ export function addFixture(data) {
   const src = cachedDmx(fid) || data;
   updateFixture(fid, src.r ?? 0, src.g ?? 0, src.b ?? 0, src.intensity ?? 0,
                 src.pan ?? 128, src.tilt ?? 128, src.heads || null, src);
+  // VJ-1g: das zuletzt angekommene Bildschirm-Bild (kam evtl. vor dem Bau).
+  if (fixtures[fid].isScreen) screenNachBau(fid);
 }
 
 export function removeFixture(fid) {
@@ -634,6 +648,7 @@ export function removeFixture(fid) {
   // traverse ueber das noch angehaengte Sprite, disposete disposeObj die GETEILTE
   // Geometrie und leerte damit die Labels ALLER Fixtures.
   disposeFixtureLabel(f.label);
+  if (f.screen && f.screen.tex) { f.screen.tex.dispose(); f.screen.tex = null; }   // VJ-1g
   f.group.traverse(disposeObj);
   delete fixtures[fid];
   delete topDownIcons[fid];

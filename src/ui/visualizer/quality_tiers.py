@@ -28,6 +28,13 @@ DEFAULT_TIER = "high"
 #: beide Tabellen gleich.
 PUSH_HZ = {"low": 15, "high": 30, "max": 44}
 
+#: VJ-1g: Bild der Bildschirme in der Vorschau je Stufe — (Breite, Hoehe,
+#: Bilder je Sekunde). Gegenstueck ``screenB``/``screenH``/``screenHz`` in
+#: scene_src/scene/quality_tiers.js (``test_viz71_qualitaetsstufen``). Das Bild
+#: ist eine Vorschau, kein Abbild: es zeigt, WAS laeuft, nicht jedes Pixel.
+#: Gesendet wird nur bei neuer Bildnummer (``bildschirm_vorschau.py``).
+VORSCHAU = {"low": (64, 36, 6), "high": (128, 72, 10), "max": (160, 90, 15)}
+
 
 def normalize_tier(tier) -> str:
     """Gemeldete/gewaehlte Stufe -> ``low``/``high``/``max`` (``auto`` und
@@ -47,3 +54,8 @@ def push_tick_ms(tier) -> int:
 
 def push_interval_s(tier) -> float:
     return 1.0 / push_hz(tier)
+
+
+def vorschau_stufe(tier) -> tuple[int, int, int]:
+    """VJ-1g: ``(breite, hoehe, hz)`` des Bildschirm-Bilds in der Vorschau."""
+    return VORSCHAU[normalize_tier(tier)]
