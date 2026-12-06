@@ -173,6 +173,7 @@ Vollständiges Beispiel: `laserworld/el-400rgb-mk2.json`. Code:
 | `matrix` | Pixel-Panel / Matrix (Rasterform im Modus angeben) |
 | `smoke` | Nebelmaschine |
 | `hazer` | Hazer / Dunst |
+| `screen` | Bildschirm / Beamer / Video-Wall (VJ-1; Profil entsteht per Code) |
 | `other` | alles andere |
 
 ### Attribute (`attribut`)
@@ -236,6 +237,10 @@ Renderer hängen daran). Gibt es kein passendes, `raw`.
 | `laser_twist_y` | Laser: Verdrehung vertikal (zweiter Flip-Kanal) |
 | `laser_grating` | Laser: Gitter |
 | `laser_scan_rate` | Laser: Scanrate |
+| `vj_inhalt` | Bildschirm (VJ-1): Inhalts-Wahl eines Bereichs (0 = schwarz) |
+| `vj_text` | Bildschirm: Textplatz eines Bereichs (0 = aus, sonst 1..16) |
+| `vj_textart` | Bildschirm: Textart (Mitte, Laufschrift, Puls, Blinken) |
+| `vj_tempo` | Bildschirm: Tempo-Faktor zum Beat (1/4 bis 4x) |
 
 ### Bereichs-Arten (`art`)
 

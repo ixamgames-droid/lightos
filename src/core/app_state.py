@@ -691,6 +691,10 @@ class AppState:
         # Der Renderer steigt dann sofort aus; die Dauer wird beim Auftauen
         # gebraucht, um die Show-Zeit-Anker nachzuziehen (ENG-33).
         self._freeze_since: float | None = None
+        # VJ-1d: Bildschirm-Ausgabe (Renderer je gepatchtem Bildschirm). Erst
+        # angelegt, wenn ein Bildschirm gepatcht ist; Threads laufen erst,
+        # wenn Fenster/Vorschau ``starten()`` rufen. Abbau: vj_beenden().
+        self.vj_ausgabe = None
         # F-26: Feature-Dimmer-Master pro Slot (stabile Slider-ID -> FeatureDimmer).
         # Effekt-unabhaengiger Helligkeits-/Feature-Master, s. Render-Schritt 4b².
         # STAB-13: _fd_lock schuetzt feature_dimmers gegen den lock-freien Renderer
@@ -2020,6 +2024,8 @@ class AppState:
             "fixture_type": f.fixture_type,
             "protocol": getattr(f, "protocol", "dmx") or "dmx",
             "net_host": getattr(f, "net_host", "") or "",
+            # VJ-1: ohne dies verliert Loeschen+Undo Monitor, Texte, Groesse.
+            "bildschirm_angaben": getattr(f, "bildschirm_angaben", "") or "",
         }
 
     def _restore_fixture_dict(self, d: dict):
@@ -2057,6 +2063,7 @@ class AppState:
             fixture_type=d.get("fixture_type", "other"),
             protocol=d.get("protocol", "dmx") or "dmx",
             net_host=d.get("net_host", "") or "",
+            bildschirm_angaben=d.get("bildschirm_angaben", "") or "",
         )
         return self.add_fixture(f, undoable=False)
 
@@ -2525,6 +2532,19 @@ class AppState:
                         for _u, _s in _m.items():
                             _union[_u] = _union.get(_u, frozenset()) | frozenset(_s)
                     self._push_laser_estop_mask(target_active=True, target_addrs=_union)
+            # VJ-1 (Pruefung): Bildschirm-Universen VOR dem Veroeffentlichen
+            # des Plans sperren (alt ∪ neu) — sonst kann zwischen Plan und
+            # Sperre unten ein Frame mit Bildschirmwerten an einen Ausgang
+            # gehen (neu gepatcht) bzw. ein alter Bildschirm-Frame (entfernt).
+            try:
+                _om_bu = getattr(self.output_manager, "bildschirm_universen", None)
+                _setze_bu = getattr(self.output_manager,
+                                    "setze_bildschirm_universen", None)
+                if _om_bu is not None and _setze_bu is not None:
+                    from src.core.vj.bildschirm_profil import bildschirm_universen
+                    _setze_bu(set(_om_bu()) | set(bildschirm_universen(plan_patch)))
+            except Exception as e:
+                print(f"[AppState] pre-set bildschirm universen error: {e}")
             with self._get_plan_lock():
                 # OUT-62 (Review): die zum Plan gehoerende Maske SOFORT merken —
                 # wirft unten etwas, bezoege sich der naechste Uebergang sonst
@@ -2565,6 +2585,18 @@ class AppState:
                 {u: frozenset(s) for u, s in gm_mask.items()})
         except Exception as e:
             print(f"[AppState] set gm mask error: {e}")
+        # VJ-1: Bildschirm-Universen melden — der OutputManager sendet sie auf
+        # KEINEM Ausgabeweg (auch nicht, wenn die Ausgangs-Konfiguration dort
+        # Art-Net/sACN/DMX anlegt). Nur Anzeige/Bildschirm lesen sie.
+        try:
+            setze_bu = getattr(self.output_manager, "setze_bildschirm_universen", None)
+            if setze_bu is not None:
+                from src.core.vj.bildschirm_profil import bildschirm_universen
+                setze_bu(bildschirm_universen(plan_patch))
+        except Exception as e:
+            print(f"[AppState] set bildschirm universen error: {e}")
+        # VJ-1d: Renderer der Bildschirme nachziehen (neu/weg/geaendert).
+        self._vj_patch_melden(plan_patch)
         # LAS-24: Laser ohne Dimmer/Farbe — bei GM 0 Betriebsart auf „aus“.
         try:
             setze_aus = getattr(self.output_manager, "set_gm_laser_aus_mask", None)
@@ -5058,6 +5090,38 @@ class AppState:
                 remote = self._remote_input_channels = {}
             remote.setdefault(universe, set()).add(channel)
 
+    # ── VJ-1d: Bildschirm-Ausgabe (Lebenszyklus) ──────────────────────────────
+
+    def _vj_patch_melden(self, fixtures) -> None:
+        """Patch -> Renderer. Legt die Ausgabe erst an, wenn ein Bildschirm
+        gepatcht ist; danach meldet sie jeden Patch (auch ``alle weg``)."""
+        try:
+            from src.core.vj.bildschirm_profil import ist_bildschirm
+            if getattr(self, "vj_ausgabe", None) is None:
+                if not any(ist_bildschirm(f) for f in fixtures or ()):
+                    return
+                from src.core.vj.ausgabe import VjAusgabe
+                self.vj_ausgabe = VjAusgabe(self)
+            self.vj_ausgabe.aktualisieren(fixtures)
+        except Exception as e:
+            print(f"[AppState] vj patch error: {e}")
+
+    def vj_show_wechsel(self) -> None:
+        """Show-Wechsel (``show_file._reset_state``): neue Generation, Text-
+        Cache leeren, jeder Bildschirm sofort schwarz — eine fid der neuen
+        Show zeigt nie ein Bild der alten."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is not None:
+            ausgabe.show_wechsel()
+
+    def vj_beenden(self, timeout: float = 1.0) -> bool:
+        """Renderer anhalten (join mit Timeout), Blackout-Abo abmelden.
+        Beim Schliessen VOR ``output_manager.stop``. Idempotent."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is None:
+            return True
+        return ausgabe.beenden(timeout)
+
     def is_frozen(self) -> bool:
         """True, solange der globale Freeze den Output haelt."""
         return bool(getattr(self, "_freeze_since", None) is not None)
@@ -5586,6 +5650,11 @@ class AppState:
                 continue
             entry = fix_index.get(fidi)
             if not entry:
+                continue
+            if (getattr(entry[0], "fixture_type", "") or "") == "screen":
+                # VJ-1: beim Bildschirm ist die Farbe eine EINFAERBUNG, kein
+                # Licht. Alt-Shows laden mit implicit_brightness=True — ohne
+                # diese Zeile ginge der Bereich beim Farbe-Setzen auf voll.
                 continue
             univ = entry[0].universe
             touched = func_touched.get(univ, ())

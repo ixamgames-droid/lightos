@@ -326,6 +326,13 @@ class PatchedFixture(Base):
     protocol: Mapped[str] = mapped_column(String(20), default="dmx")
     # LAS-05: Zieladresse (IP/Hostname) fuer Netzwerk-Laser; leer bei DMX.
     net_host: Mapped[str] = mapped_column(String(120), default="")
+    # VJ-1: Angaben eines Bildschirms (``fixture_type='screen'``) als JSON —
+    # Anschlussname des Monitors, Groesse in Metern, Renderaufloesung,
+    # 16 Textplaetze, Schrift, Textfarbe. Aufbau und Pruefung:
+    # ``src/core/vj/bildschirm_profil.py``. Leer = kein Bildschirm (jedes
+    # andere Geraet, jede Alt-Show). Bewusst NICHT ``matrix_angaben`` am Profil:
+    # das machte den Bildschirm zur LED-Matrix (FM-80-Wege).
+    bildschirm_angaben: Mapped[str] = mapped_column(Text, default="")
 
     # Denormalisiert für schnellen Zugriff ohne JOIN
     manufacturer_name: Mapped[str] = mapped_column(String(120), default="")
@@ -486,6 +493,11 @@ def migrate_show_db(engine) -> None:
                     conn.execute(text(
                         f"ALTER TABLE patched_fixtures ADD COLUMN {_lcol} "
                         "BOOLEAN DEFAULT 0"))
+            # VJ-1: Bildschirm-Angaben (JSON, leer = kein Bildschirm).
+            if pcols and "bildschirm_angaben" not in pcols:
+                conn.execute(text(
+                    "ALTER TABLE patched_fixtures ADD COLUMN bildschirm_angaben "
+                    "TEXT DEFAULT ''"))
     except Exception as e:
         print(f"[models] migrate_show_db error: {e}")
 

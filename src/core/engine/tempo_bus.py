@@ -37,7 +37,7 @@ import threading
 import time
 from typing import Callable, Protocol, runtime_checkable
 
-from src.core.engine import tap_uhr
+from src.core.engine import show_zeit, tap_uhr
 from src.core.engine.bpm_manager import get_bpm_manager
 
 
@@ -114,7 +114,17 @@ class TempoBus:
         self._sub_local_origin: float = 0.0   # Anker: eigene Position beim letzten Re-Anker
         self._sub_parent_origin: float = 0.0  # Anker: Parent-Position beim letzten Re-Anker
         self._sync_origin: float | None = None  # Auto-Sync: gemeinsamer Beat-Raster-Ursprung
+        # VJ-1: Show-Zeit (``show_zeit.jetzt``) des letzten ``advance_frame``.
+        # Wer die Position ZWISCHEN zwei Render-Frames braucht (VJ-Renderer mit
+        # 30 fps neben dem 44-Hz-Takt), rechnet ab hier hoch, statt in 23-ms-
+        # Stufen zu springen. None = noch nie fortgeschrieben.
+        self._t_advance: float | None = None
         self._lock = threading.RLock()
+
+    def letzter_vorschub(self) -> "float | None":
+        """VJ-1: Show-Zeit des letzten ``advance_frame`` (None = noch keiner)."""
+        with self._lock:
+            return self._t_advance
 
     # ── BPM-Quellen ─────────────────────────────────────────────────────────────
 
@@ -279,6 +289,7 @@ class TempoBus:
         with self._lock:
             if not self._running:
                 return
+            self._t_advance = show_zeit.jetzt()
             if self.role == "sub":
                 return  # Position wird lazy aus dem Parent abgeleitet
             gm = self._grandmaster_drive()

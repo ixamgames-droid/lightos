@@ -2286,8 +2286,11 @@ class MainWindow(QMainWindow):
         # sogar sichtbar, nur als LEERE Anzeige, was schlimmer ist als die
         # unvollstaendige. Im Zweifel die bestehende Auskunft, nicht keine.
         try:
+            # VJ-1: ein Bildschirm-Universum hat absichtlich keinen Ausgang.
+            ist_bild = getattr(om, "ist_bildschirm_universum", None)
             ohne = [u for u in self._universen_mit_geraeten()
-                    if not om.sendet_wirklich(u)]
+                    if not om.sendet_wirklich(u)
+                    and not (callable(ist_bild) and ist_bild(u))]
         except Exception:
             ohne = []
         from src.ui.ausgabe_label import ausgabe_label
@@ -4757,6 +4760,13 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[MainWindow] audio capture shutdown error: {e}")
 
+        # VJ-1d: Bildschirm-Renderer VOR dem OutputManager anhalten (join) und
+        # ihr Blackout-Abo abmelden — sonst rechnet ein Thread weiter, waehrend
+        # der Ausgang abgebaut wird.
+        try:
+            self._state.vj_beenden()
+        except Exception as e:
+            print(f"[MainWindow] vj shutdown error: {e}")
         # OUT-71: vor dem Schliessen EIN sicheres Schlussbild (alles dunkel,
         # Laser auf ihre Aus-Werte) — Adapter mit eigenem Prozessor halten
         # sonst das letzte Bild, ein laufender Laser bliebe an.

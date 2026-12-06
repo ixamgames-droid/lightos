@@ -64,6 +64,7 @@ TYPEN: dict[str, str] = {
     "matrix": "Pixel-Panel / Matrix (Rasterform im Modus angeben)",
     "smoke": "Nebelmaschine",
     "hazer": "Hazer / Dunst",
+    "screen": "Bildschirm / Beamer als VJ-Ausgabe (Bereiche im Modus-Raster)",
     "other": "alles andere",
 }
 
@@ -115,6 +116,11 @@ ATTRIBUTE: dict[str, str] = {
     "laser_draw_mode": "Laser: Zeichenmodus", "laser_twist": "Laser: Verdrehung",
     "laser_twist_y": "Laser: Verdrehung vertikal (zweiter Flip-Kanal)",
     "laser_grating": "Laser: Gitter", "laser_scan_rate": "Laser: Scanrate",
+    # VJ-1: Bildschirm-Bereiche
+    "vj_inhalt": "Bildschirm: Inhalt (Stufen zu je 8, 0 = schwarz)",
+    "vj_text": "Bildschirm: Textplatz (0 = aus)",
+    "vj_textart": "Bildschirm: Textdarstellung",
+    "vj_tempo": "Bildschirm: Tempo (128 = Takt)",
 }
 
 #: Arten eines Wertebereichs (``ChannelRange.kind``). Aus ihnen baut die UI

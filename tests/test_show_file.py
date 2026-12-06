@@ -46,6 +46,7 @@ class _FakePatchedFixture:
     fixture_type: str = "other"
     protocol: str = "dmx"
     net_host: str = ""
+    bildschirm_angaben: str = ""     # VJ-1 (Attrappe folgt dem Modell)
 
 
 class _FakeCueStack:

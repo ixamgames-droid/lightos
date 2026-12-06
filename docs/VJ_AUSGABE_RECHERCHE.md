@@ -1,0 +1,179 @@
+# VJ-Ausgabe: Recherche und Messung (VJ-1a)
+
+**Stand:** 06.12.2026 · gehoert zu VJ-1 (Bildschirme als Geraet) · Bauplan-Schritt 0
+
+Dieses Dokument haelt fest, ueber welche Wege LightOS Bilder auf Bildschirme,
+Beamer und LED-Waende bringen kann, was davon ohne schwere Abhaengigkeit geht
+und ob der gewaehlte Weg (numpy-Bild im eigenen Thread, Anzeige mit QPainter)
+schnell genug ist. Quellen stehen jeweils dabei; Haendler- und Forenquellen
+sind als solche gekennzeichnet.
+
+## Ergebnis in Kuerze
+
+| Weg | VJ-1 | Begruendung |
+|---|---|---|
+| Zweiter Monitor/Beamer per HDMI (Vollbild-Fenster) | **ja** | nur Qt, laeuft auf Windows, Linux (X11) und macOS; Wayland mit Einschraenkung |
+| LED-Wand ueber Video-Prozessor (NovaStar, Colorlight) | **ja, indirekt** | der Prozessor nimmt das HDMI-Signal des zweiten Ausgangs; LightOS braucht dafuer nichts Eigenes |
+| NDI (Netzwerk-Video) | nein, VJ-2 | SDK lizenzpflichtig (Bedingungen), Windows-ARM64 nicht belegt, zusaetzliche Binaerdateien |
+| Spout (Windows) / Syphon (macOS) | nein, VJ-2 | GPU-Textur-Austausch, braucht OpenGL/DirectX- bzw. Metal-Anbindung |
+| Rendern per QRhi/Shader | nein, Plan B fuer VJ-2 | zwei Shader-Dialekte, qsb-Build, kein Software-Weg fuer Offscreen-Tests |
+
+## 1. Monitor und Beamer am Rechner
+
+* Qt zeigt ein Fenster auf einem bestimmten Bildschirm mit
+  `QWidget.setScreen()` und dann `showFullScreen()`. Die verfuegbaren
+  Bildschirme liefert `QGuiApplication.screens()`; jeder `QScreen` hat einen
+  Anschlussnamen (`name()`, z. B. „HDMI-1“). Gespeichert wird nur dieser Name
+  (keine Seriennummer, kein Hersteller).
+  Quellen: <https://doc.qt.io/qt-6/qwidget.html#showFullScreen>,
+  <https://doc.qt.io/qt-6/qscreen.html>,
+  <https://doc.qt.io/qt-6/qguiapplication.html#screens>
+* Ein Monitor kann zur Laufzeit verschwinden oder dazukommen
+  (`QGuiApplication.screenRemoved/screenAdded`). Das Fenster wird dann
+  ausgeblendet und springt nie auf den Bedienschirm.
+  Quelle: <https://doc.qt.io/qt-6/qguiapplication.html#screenRemoved>
+* **Wayland:** Ein Client darf Fenster nicht selbst positionieren; Vollbild
+  auf einem bestimmten Ausgang ist eine Bitte an den Compositor
+  (`xdg_toplevel.set_fullscreen(output)`), ob er ihr folgt, haengt vom
+  Compositor ab. Unter X11 und Windows ist das Verhalten verlaesslich.
+  Fuer Tests mit zwei Schirmen dient Xephyr bzw. echtes Geraet; offscreen
+  gibt es nur einen `QScreen`.
+  Quellen: <https://doc.qt.io/qt-6/wayland-and-qt.html>,
+  <https://wayland.app/protocols/xdg-shell#xdg_toplevel:request:set_fullscreen>
+
+## 2. LED-Waende ueber Video-Prozessoren
+
+LED-Waende werden in der Praxis nicht pixelweise per DMX/Art-Net gespeist,
+sondern ueber einen Sende-Prozessor, der ein normales Videosignal (HDMI, DVI,
+DisplayPort) annimmt und auf die Empfangskarten der Kacheln verteilt. Fuer
+LightOS heisst das: Der Prozessor ist ein „Monitor“ am zweiten Ausgang; Groesse
+und Ausschnitt stellt man im Prozessor ein.
+
+* **NovaStar MCTRL4K:** Eingaenge 1 x HDMI 2.0, 2 x Dual-Link-DVI,
+  1 x DisplayPort 1.2; bis 3840 x 2160 bei 60 Hz; 16 Gigabit-Ethernet- und
+  4 Glasfaser-Ausgaenge.
+  Quellen (Datenblatt ueber Haendler): <https://www.fullcompass.com/common/files/62199-MCTRL4KSpecSheet.pdf>,
+  <https://www.bhphotovideo.com/c/product/1865454-REG/novastar_mctrl4k_controller_sending_box.html/specs>,
+  Hersteller: <https://www.novastar.tech/>
+* **Colorlight X4s:** HDMI-1.4-Eingang (bis 1920 x 1200 bei 60 Hz) und DVI;
+  4 Gigabit-Ausgaenge. Die Portzahlen unterscheiden sich je Haendler — vor
+  einem Kauf das Hersteller-Handbuch pruefen.
+  Quellen (Haendler/Handbuch): <https://www.yipinglink.com/colorlight-x4s-video-processor-full-color-led-display-controller-product/>,
+  <https://manuals.online/colorlight/controllers/x4/user-manual/1g4t5>,
+  Hersteller: <https://www.colorlightinc.com/>
+
+## 3. NDI (Netzwerk-Video)
+
+* Das NDI-SDK ist lizenzfrei nutzbar, aber nur unter den SDK-Bedingungen:
+  Header duerfen unter MIT in Open-Source-Projekte, die Weitergabe der
+  Laufzeit-Bibliotheken verlangt die Einhaltung der Lizenz, „NDI“ im
+  Produktnamen braucht eine Absprache.
+  Quellen: <https://docs.ndi.video/all/developing-with-ndi/sdk/licensing>,
+  <https://docs.ndi.video/all/developing-with-ndi/sdk/software-distribution>
+* **ARM64:** Auf ARM braucht die NDI-Bibliothek NEON; eine native
+  Windows-ARM64-Ausgabe des SDK ist in der Doku nicht ausdruecklich genannt
+  (offen, auf dem Windows-ARM-Rechner pruefen).
+  Quellen: <https://docs.ndi.video/all/developing-with-ndi/sdk/platform-considerations>,
+  <https://docs.ndi.video/all/developing-with-ndi/sdk/cpu-requirements>
+* **Python:** `cyndilib` (Cython, MIT) kapselt das SDK; unter Windows muss das
+  SDK vorher installiert sein.
+  Quellen: <https://github.com/nocarryr/cyndilib>,
+  <https://cyndilib.readthedocs.io/en/latest/libndi_licenses.html>
+* Entscheidung: NDI als Folgepunkt in VJ-2, optional (wie PyAV), nie Pflicht.
+
+## 4. Spout und Syphon
+
+* **Spout** (Windows) teilt GPU-Texturen zwischen Programmen (DirectX/OpenGL),
+  Quelltext unter BSD-Lizenz. Quellen: <https://spout.zeal.co/>,
+  <https://github.com/leadedge/Spout2>
+* **Syphon** (macOS) tut dasselbe ueber OpenGL/Metal.
+  Quellen: <https://syphon.github.io/>, <https://github.com/Syphon/Syphon-Framework>
+* Beide setzen eine GPU-Textur voraus; der numpy-Weg muesste das Bild erst
+  hochladen. Deshalb VJ-2, zusammen mit einem moeglichen GPU-Renderer.
+
+## 5. QPainter gegen QRhi
+
+* **QPainter** (Rasterweg): `drawImage` eines `QImage` aus dem numpy-Puffer,
+  auf die Monitorgroesse skaliert. Kein GPU-Risiko, laeuft offscreen in den
+  Tests, gleich auf Windows ARM64. Quelle: <https://doc.qt.io/qt-6/qpainter.html>
+* **QRhi** (Vulkan/Metal/D3D/OpenGL hinter einer Schnittstelle) waere schneller
+  fuer Vollbild-Shader, braucht aber vorkompilierte Shader (`qsb`) und hat nur
+  eine eingeschraenkte API-Zusage. Quellen: <https://doc.qt.io/qt-6/qrhi.html>,
+  <https://doc.qt.io/qt-6/qtshadertools-qsb.html>
+* Entscheidung (Bauplan): VJ-1 rendert mit numpy (Deckel 960 x 540, 30 fps)
+  und zeigt per QPainter; QRhi ist Plan B fuer VJ-2.
+
+## 6. Shader und Effekt-Vorlagen: Lizenzen
+
+* Shader von Shadertoy stehen, wenn der Autor nichts anderes angibt, nach
+  verbreiteter Lesart unter **CC BY-NC-SA 3.0** (nicht kommerziell, gleiche
+  Lizenz). Das passt nicht zu LightOS. Die Nutzungsbedingungen selbst waren
+  bei der Recherche nicht abrufbar — im Zweifel nichts uebernehmen.
+  Quellen: <https://www.shadertoy.com/terms>,
+  <https://creativecommons.org/licenses/by-nc-sa/3.0/>
+* Daher gilt: **alle Inhalte sind eigene Formeln** (Tunnel, Ringe, Partikel,
+  Spektrum, Verlauf) bzw. die vorhandenen Matrix-Algorithmen; kein kopierter
+  Shader-Code.
+
+## 7. Messung (Linux)
+
+Gemessen mit `tools/vj_messung.py` (numpy 2.5.1, PySide6 6.11.1,
+Intel Core i3-8100T, 4 Kerne, X11, `QT_QPA_PLATFORM=offscreen`). Waehrend der
+Messung lief parallel ein Testlauf — die Werte sind eher zu hoch.
+
+    QT_QPA_PLATFORM=offscreen ./venv/bin/python tools/vj_messung.py --dauer 4 --bilder 40 --anzeigen
+
+**Renderzeit je Bild** (ein Inhalt ueber die ganze Flaeche; „2x2“ = vier
+Inhalte je ein Viertel):
+
+| Inhalt | Groesse | Median ms | p95 ms |
+|---|---|---|---|
+| Tunnel | 640x360 | 7,0 | 8,6 |
+| Ringe | 640x360 | 3,9 | 4,2 |
+| Partikel | 640x360 | 6,5 | 8,0 |
+| Spektrum | 640x360 | 7,5 | 14,3 |
+| Verlauf | 640x360 | 4,3 | 4,5 |
+| Matrix: Lauflicht (32x18, hochskaliert) | 640x360 | 4,1 | 4,3 |
+| 2x2 (4 Inhalte) | 640x360 | 5,0 | 5,5 |
+| Tunnel | 960x540 | 16,3 | 23,3 |
+| Ringe | 960x540 | 8,6 | 9,2 |
+| Spektrum | 960x540 | 12,8 | 19,1 |
+| Matrix: Lauflicht | 960x540 | 8,4 | 8,7 |
+| 2x2 (4 Inhalte) | 960x540 | 10,2 | 10,9 |
+
+**44-Hz-Takt** (Schleife mit Schlaf bis zur Deadline wie der Ausgabe-Thread),
+Verspaetung je Takt:
+
+| Last | Median ms | p99 ms | max ms | Render-fps |
+|---|---|---|---|---|
+| ohne Renderer | 0,07 | 1,06 | 1,07 | – |
+| Tunnel 640x360 mit 30 fps | 0,10 | 2,49 | 2,94 | 30,2 |
+| Tunnel 960x540 mit 30 fps | 0,10 | 1,52 | 1,90 | 30,2 |
+
+**Anzeige:** `drawImage` 640x360 im Fenster (offscreen): Median 0,35 ms.
+
+**Bewertung:** Bei 640 x 360 bleibt jeder Inhalt unter 10 ms (Budget bei
+30 fps: 33 ms), auch 960 x 540 passt. Der 44-Hz-Takt verspaetet sich mit
+laufendem Renderer im Median nicht messbar, Ausreisser bleiben unter 3 ms
+(ein DMX-Frame dauert 22,7 ms). Die Skalierung auf 1080p/4K beim echten
+Vollbild ist offscreen nicht messbar — das folgt mit Xephyr bzw. am Geraet
+(VJ-1e/VJ-1h).
+
+**Compositor (VJ-1d, `src/core/vj/bild.py`):** 2x2 bei 640 x 360 mit Tunnel,
+Ringe, Partikel und Verlauf, je Bereich Einfaerbung, Dimmer, Master und
+Strobe-Gatter — Median 9,8 ms (p95 11,7 ms); mit Laufschrift in allen vier
+Bereichen Median 11,8 ms (p95 13,8 ms). Gemessen unter Last (Load ~4 auf
+4 Kernen); Budget bei 30 fps 33 ms. Den Unterschied zu den 5 ms oben machen
+die vier verschiedenen Inhalte (Partikel und Tunnel sind die teuersten) und
+die Einfaerbung je Bereich.
+
+**Offen fuer Windows (Rechner B/D):** dieselbe Messung auf Windows ARM64 und
+Windows x64, dazu ein Lauf mit Vollbild auf einem zweiten Monitor
+(`LIGHTOS_ECHTE_AUSGABE=1 ... --anzeigen --vollbild`).
+
+## Werkzeug und Sicherheitsregel
+
+`tools/vj_messung.py` liest und schreibt keine App-Daten und oeffnet keine
+DMX-Ausgabe. **Vollbild nur mit `LIGHTOS_ECHTE_AUSGABE=1`** und `--vollbild`;
+sonst ein normales Fenster mit „PROBELAUF“ im Titel. Test:
+`tests/test_vj1_messwerkzeug.py`.

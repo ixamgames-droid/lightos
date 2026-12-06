@@ -603,6 +603,27 @@ there – otherwise it keeps listening on the old one.
 > adapter holds whatever it received last. Lasers therefore belong on their own
 > reachable switch at the device.
 
+## 10. Screen universes never go out
+
+A screen or projector (fixture type “screen”) lives in its own **screen
+universe**. Its channels control the picture on the monitor, not a DMX device.
+That is why LightOS sends a universe containing a screen on **no** output –
+not via ENTTEC, uDMX, Art-Net, sACN or DDP, and not in the last frame on quit
+either.
+
+- If an output is still listed for that universe on the **Universes** tab (for
+  example from an older setting), it is not used. A new output cannot be set up
+  there in the first place.
+- The status bar and the **DMX Monitor** show “virtuell (Bildschirm)” (virtual, screen) for this
+  universe. That is not a fault.
+- Fixtures and screens never share a universe. When you patch a screen, LightOS
+  suggests the highest free universe (counting down from 32).
+- **BLACKOUT** and the **Grand Master** darken the screen too – even before an
+  output is running. After a BLACKOUT every area shows the same content again;
+  it keeps running in time instead of starting over.
+- An area's colour only tints the picture. An area only gets brighter through
+  its dimmer and the master dimmer.
+
 ## Network pitfall with Art-Net and sACN
 
 The computer must be **on the same network** as the node. If the node has `192.0.2.50`,

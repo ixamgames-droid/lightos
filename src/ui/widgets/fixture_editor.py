@@ -43,7 +43,7 @@ from src.core.dimmer_segmente import (HINWEIS_TEXT, SegmentZiele,
 
 FIXTURE_TYPES = [
     "dimmer", "par", "led_bar", "moving_head", "scanner",
-    "strobe", "laser", "matrix", "smoke", "hazer", "other",
+    "strobe", "laser", "matrix", "smoke", "hazer", "screen", "other",
 ]
 
 CHANNEL_ATTRS = [
@@ -58,6 +58,8 @@ CHANNEL_ATTRS = [
     "laser_draw", "laser_draw_mode", "laser_twist", "laser_twist_y",
     "laser_grating",
     "laser_scan_rate",
+    # VJ-1: Bildschirm (fixture_type "screen").
+    "vj_inhalt", "vj_text", "vj_textart", "vj_tempo",
     "reset", "lamp", "raw",
 ]
 

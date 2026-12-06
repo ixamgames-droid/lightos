@@ -601,6 +601,8 @@ class Belegung:
     adresse: int
     kanaele: int
     belegt_dmx: bool = True
+    #: VJ-1: ein Bildschirm (``fixture_type='screen'``).
+    bildschirm: bool = False
 
 
 @dataclass(frozen=True)
@@ -745,7 +747,8 @@ def belegung_aus_state(state) -> list[Belegung]:
     from .app_state import fixture_uses_dmx
     return [Belegung(name=f.label or "", universum=int(f.universe),
                      adresse=int(f.address), kanaele=int(f.channel_count),
-                     belegt_dmx=bool(fixture_uses_dmx(f)))
+                     belegt_dmx=bool(fixture_uses_dmx(f)),
+                     bildschirm=(getattr(f, "fixture_type", "") or "") == "screen")
             for f in state.get_patched_fixtures()]
 
 
@@ -762,6 +765,7 @@ def baue_plan(tabelle: Tabelle, bibliothek: Bibliothek, vorhandene=(),
     zeilen = [_plan_zeile(i, z, bibliothek, wahl.get(i))
               for i, z in enumerate(tabelle.zeilen)]
     _pruefe_ueberschneidungen(zeilen, vorhandene)
+    _pruefe_bildschirm_mischung(zeilen, vorhandene)
     _vergib_namen(zeilen, vorhandene)
     return Plan(tabelle=tabelle, zeilen=zeilen, wahl=wahl)
 
@@ -890,6 +894,35 @@ def _pruefe_ueberschneidungen(zeilen: list[PlanZeile], vorhandene) -> None:
                 [f"„{b.name}“ (Universum {b.universum}, Kanal {b.adresse} bis "
                  f"{b.adresse + b.kanaele - 1})" for b in alt]
                 + [f"Zeile {o.zeile.nr} der Tabelle („{o.name}“)" for o in andere])
+        pz.geraete = []
+
+
+def _pruefe_bildschirm_mischung(zeilen: list[PlanZeile], vorhandene) -> None:
+    """VJ-1: Bildschirme und Lampen teilen sich nie ein Universum — das
+    Bildschirm-Universum geht nie auf ein Kabel, eine Lampe darin bliebe
+    stumm dunkel. Eine Zeile, die mischen wuerde, wird nicht angelegt."""
+    arten: dict[int, set[bool]] = {}
+    for b in vorhandene:
+        if b.belegt_dmx:
+            arten.setdefault(int(b.universum), set()).add(bool(b.bildschirm))
+    for pz in zeilen:
+        if pz.status != ANLEGBAR or pz.profil is None:
+            continue
+        ist = (pz.profil.typ or "") == "screen"
+        for g in pz.geraete:
+            arten.setdefault(int(g.universum), set()).add(ist)
+    for pz in zeilen:
+        if pz.status != ANLEGBAR or pz.profil is None:
+            continue
+        gemischt = sorted({g.universum for g in pz.geraete
+                           if len(arten.get(int(g.universum), ())) > 1})
+        if not gemischt:
+            continue
+        pz.status = FEHLER
+        pz.gruende.append(
+            "Bildschirm und Lampen im selben Universum ("
+            + ", ".join(str(u) for u in gemischt) + ") — ein Bildschirm "
+            "braucht ein eigenes Universum.")
         pz.geraete = []
 
 

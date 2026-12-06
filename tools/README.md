@@ -88,7 +88,7 @@
 | `linux_audio_input_guard.sh` | Haelt auf Linux-Systemen mit zwei Realtek-Mikrofonbuchsen den Capture-MUX auf |
 | `mh_einmessen.py` | VIZ-60 (VERALTET — nimm das Einmessen in der App) — zwei Moving Heads am Rig vergleichen. |
 | `patch_quarantaene.py` | STAB-DEDUP-OPT: verwaiste Patch-Zeilen anzeigen und (nur auf Ansage) in |
-| `pr_bereit.py` | PROC-03 — ist ein offener PR wirklich pruefbar gruen, oder sieht er nur so aus? Seit PROC-06 auch: fuehrt er eine Backlog-ID neu ein, die ein anderer offener PR schon vergeben hat? |
+| `pr_bereit.py` | PROC-03 — ist ein offener PR wirklich pruefbar gruen, oder sieht er nur so aus? |
 | `pr_ci_status.py` | PROC-10: unterscheidet "alle Checks gruen" von "es gibt gar keine Checks". |
 | `pseudonymisieren.py` | pseudonymisieren.py — Klarnamen im OEFFENTLICHEN Repo durch ein Pseudonym ersetzen. |
 | `qt_module_befund.py` | XPLAT-45: welche Qt-Module bringt das installierte PySide6 mit? |
@@ -104,6 +104,7 @@
 | `verify_stage_reload.py` | VIZ-STAGE-RELOAD-PACING — ueberlebt das volle Rig einen Renderer-Neustart? |
 | `viz_dmx_latency_bench.py` | VIZ-71 — wie schnell und wie schlank kommen die Lichtdaten im 3D-Viewer an? |
 | `viz_render_benchmark.py` | Render-Kosten der 3D-Szene messen — die Zahl, die bis 2026-08-03 fehlte. |
+| `vj_messung.py` | VJ-1a: Leistungsmessung fuer die Bildschirm-Ausgabe (numpy-Renderer). |
 | `web11_symbole.py` | WEB-11: Symbole der Handy-Konsole fuer den Startbildschirm zeichnen. |
 | `zeitbomben_gate.py` | Waechter gegen Zeitbomben — Tests, die von selbst rot werden (QA-63). |
 

@@ -327,6 +327,7 @@ def _fixture_to_dict(pf) -> dict:
             "fixture_type": str(pf.get("fixture_type", "other") or "other"),
             "protocol": str(pf.get("protocol", "dmx") or "dmx"),
             "net_host": str(pf.get("net_host", "") or ""),
+            **_bildschirm_feld(pf.get("bildschirm_angaben", "")),
         }
     return {
         "fid": _to_int(getattr(pf, "fid", getattr(pf, "id", 0)), 0),
@@ -366,7 +367,15 @@ def _fixture_to_dict(pf) -> dict:
         "fixture_type": str(getattr(pf, "fixture_type", "other") or "other"),
         "protocol": str(getattr(pf, "protocol", "dmx") or "dmx"),
         "net_host": str(getattr(pf, "net_host", "") or ""),
+        **_bildschirm_feld(getattr(pf, "bildschirm_angaben", "")),
     }
+
+
+def _bildschirm_feld(wert) -> dict:
+    """VJ-1: ``bildschirm_angaben`` nur in die Datei, wenn es welche gibt —
+    jede andere Show bleibt Byte fuer Byte wie bisher (kein Diff-Rauschen)."""
+    text = str(wert or "").strip()
+    return {"bildschirm_angaben": text} if text else {}
 
 
 def _patched_fixture_from_data(d: dict, fallback_fid: int):
@@ -426,6 +435,8 @@ def _patched_fixture_from_data(d: dict, fallback_fid: int):
         # LAS-04: Alt-Shows ohne Feld laden als klassisches DMX-Geraet.
         protocol=str(d.get("protocol", "dmx") or "dmx"),
         net_host=str(d.get("net_host", "") or ""),
+        # VJ-1: Alt-Shows ohne Feld = kein Bildschirm.
+        bildschirm_angaben=str(d.get("bildschirm_angaben", "") or ""),
     )
 
 
@@ -2353,6 +2364,12 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
         _matrix_media.videos_stoppen()
     except Exception as e:
         print(f"[show_file] reset matrix-video error: {e}")
+    # VJ-1d: Bildschirme bekommen eine neue Show-Generation (sofort schwarz,
+    # Text-Cache leer) — eine fid der neuen Show zeigt nie ein altes Bild.
+    try:
+        state.vj_show_wechsel()
+    except Exception as e:
+        print(f"[show_file] reset vj error: {e}")
     # VCB-43: ebenso gehaltene globale Blackouts — die Taste, die sie hielt,
     # gibt es nach dem Wechsel nicht mehr. Der Schalter bleibt, wie er ist.
     try:
