@@ -15,6 +15,10 @@ steht dafuer ein Ausschnitt der Virtual Console mit den beiden Tasten.
 WebGL bleibt offscreen schwarz — diese Szene entsteht nur am echten Bildschirm:
 ``DISPLAY=:0 venv/bin/python tools/anleitungsbilder.py vc_widgets --bildschirm``.
 
+``editor_matrix`` (DOC-82, frueher eine Handaufnahme mit „Color Fade") zeigt
+den RGB-Matrix-Editor aus Programmer → Matrix mit einer Farbüberblendung auf
+der Gruppe „Alle PAR"; die Matrix wird danach wieder entfernt.
+
 Die Szenen legen zwei Blackout-Tasten auf Bank 1 der Doku-Demo an und raeumen
 sie in der letzten Szene wieder ab — bei ``--alle`` sollen nachfolgende
 Anleitungen die Doku-Demo unveraendert sehen.
@@ -27,6 +31,8 @@ nichts uebernommen.
 import json
 
 from anleitungsbilder.runner import Frame, Szene, SzenenFehler
+from anleitungsbilder.szenen_colorfade_vc import farbmatrix_zeigen, matrix_weg
+from anleitungsbilder.szenen_dimmermatrix import _mx
 from anleitungsbilder.szenen_erste_schritte import bild, feld, knopf, rechteck
 
 ZIEL = "docs/anleitung_vc_widgets/img"
@@ -586,6 +592,13 @@ def _bild_modify_fader(ui):
     return _nahaufnahme(ui, [n for n, *_r in _MODIFY_FADER], lage="oben")
 
 
+_MATRIX = "Demo-Farbverlauf"
+
+
+def _matrix_vorher(ui):
+    farbmatrix_zeigen(ui, _MATRIX, tempo=1.5)
+
+
 SZENEN = [
     Szene("01_blackout_ziel_dialog", sektion="Virtual Console",
           dialog=_bild_dialog,
@@ -627,4 +640,9 @@ SZENEN = [
     Szene("07_modify_zeichen_fader", sektion="Virtual Console",
           dialog=_bild_modify_fader, nachher=_modify_weg,
           titel="Modify-Zeichen am Effekt-Fader"),
+    # DOC-82: RGB-Matrix-Editor (19_matrix_editor.md), nur der Editor
+    Szene("editor_matrix", sektion="Programmer",
+          vorher=_matrix_vorher, nachher=matrix_weg(_MATRIX),
+          ausschnitt=lambda ui: _mx(ui),
+          titel="RGB-Matrix-Editor mit Algorithmus „Farbüberblendung“"),
 ]

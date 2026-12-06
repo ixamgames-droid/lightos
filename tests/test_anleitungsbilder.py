@@ -488,5 +488,45 @@ class AlleFrischTest(unittest.TestCase):
             shutil.rmtree(ausgabe, ignore_errors=True)
 
 
+class Doc82FarbueberblendungTest(unittest.TestCase):
+    """DOC-82: die zwei frueheren Handaufnahmen mit „Color Fade" in der
+    Klappliste sind Szenen. Ein Lauf beider Szenen in einen Temp-Ordner;
+    die Szene selbst bricht ab, wenn die Klappliste nicht „Farbüberblendung"
+    zeigt."""
+
+    def test_szenen_laufen_und_zeigen_farbueberblendung(self):
+        import shutil
+        ausgabe = tempfile.mkdtemp(prefix="lightos_abtest_")
+        try:
+            env = dict(os.environ)
+            env["PYTHONDONTWRITEBYTECODE"] = "1"
+            lauf = subprocess.run(
+                [sys.executable, os.path.join(TOOLS, "anleitungsbilder.py"),
+                 "vc_widgets", "colorfade_vc",
+                 "--nur", "editor_matrix,01_algorithmus_color_fade",
+                 "--ausgabe", ausgabe],
+                cwd=REPO, env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace", timeout=400)
+            log = lauf.stdout[-4000:] + "\n--- stderr ---\n" + lauf.stderr[-3000:]
+            self.assertEqual(lauf.returncode, 0, log)
+            for anleitung, datei in (("vc_widgets", "editor_matrix.png"),
+                                     ("colorfade_vc", "01_algorithmus_color_fade.png")):
+                self.assertTrue(os.path.isfile(os.path.join(ausgabe, anleitung, datei)), log)
+            with open(os.path.join(ausgabe, "colorfade_vc", "bilder.json"),
+                      encoding="utf-8") as f:
+                marken = json.load(f)["bilder"][0]["marken"]
+            self.assertEqual([m["beschriftung"] for m in marken],
+                             ["Algorithmus: Farbüberblendung"])
+        finally:
+            shutil.rmtree(ausgabe, ignore_errors=True)
+
+    def test_docs_ziele_stimmen(self):
+        from anleitungsbilder import szenen_colorfade_vc, szenen_vc_widgets
+        for mod, datei in ((szenen_colorfade_vc, "01_algorithmus_color_fade"),
+                           (szenen_vc_widgets, "editor_matrix")):
+            self.assertIn(datei, [s.name for s in mod.SZENEN])
+            self.assertTrue(os.path.isfile(os.path.join(REPO, mod.ZIEL, datei + ".png")))
+
+
 if __name__ == "__main__":
     unittest.main()

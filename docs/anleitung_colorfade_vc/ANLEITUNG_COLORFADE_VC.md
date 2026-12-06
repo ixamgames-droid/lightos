@@ -41,7 +41,7 @@ verwendet. Der Start-/Stop-Fade ist davon unabhängig.
 5. Stelle unter **Bewegung & Parameter** die **Übergangs-Pause auf 0,00**.
 6. Speichere den Matrix-Effekt.
 
-![Algorithmus Farbüberblendung (Bild noch von vor FM-85)](img/01_algorithmus_color_fade.png)
+![Algorithmus Farbüberblendung](img/01_algorithmus_color_fade.png)
 
 `0,00` bedeutet: Die komplette Zeit zwischen zwei Farbpunkten wird zum
 Überblenden verwendet. Es gibt keinen harten Farbsprung.
