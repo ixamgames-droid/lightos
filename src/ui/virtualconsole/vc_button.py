@@ -2925,7 +2925,7 @@ class VCButton(VCWidget):
             for _fx in _gs_bs().get_patched_fixtures():
                 if _ist_bs(_fx):
                     bs_ziel_combo.addItem(
-                        f"{getattr(_fx, 'name', '') or 'Bildschirm'} (#{_fx.fid})",
+                        f"{getattr(_fx, 'label', '') or 'Bildschirm'} (#{_fx.fid})",
                         int(_fx.fid))
         except Exception:
             pass

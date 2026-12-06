@@ -181,3 +181,20 @@ def test_vollbild_nie_auf_den_primaerschirm(app, monkeypatch):
         steu.schliessen()
         st.vj_ausgabe.beenden()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_ausgabemonitor_wird_primaer_fenster_versteckt(aufbau, monkeypatch):
+    """Pruefung: wird der Ausgabe-Monitor zum Primaerschirm (Bedienschirm
+    abgezogen), darf dort kein Vollbild bleiben — es verdeckte BLACKOUT.
+    Wird er wieder Zweitschirm, kommt das Fenster zurueck."""
+    _st, steu, schirme = aufbau
+    monkeypatch.setattr(BF, "vollbild_erlaubt", lambda: True)
+    f = steu.einschalten(1)
+    assert _warte(f.isVisible) and f.modus == "vollbild"
+    schirme["liste"] = [SchirmInfo("HDMI-1", primaer=True, breite=1920, hoehe=1080)]
+    steu._primaer_gewechselt(None)
+    assert not f.isVisible() and f.modus == "wartet"
+    assert steu.ist_an(1)
+    schirme["liste"] = [PRIM, HDMI1]
+    steu._primaer_gewechselt(None)
+    assert _warte(f.isVisible) and f.modus == "vollbild"

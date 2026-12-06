@@ -254,6 +254,10 @@ class BildschirmSteuerung(QObject):
         if app is not None:
             app.screenRemoved.connect(self._schirm_weg)
             app.screenAdded.connect(self._schirm_da)
+            # Wird der Ausgabe-Monitor zum Primaerschirm (Bedienschirm
+            # abgezogen, Anzeige-Einstellungen geaendert), darf dort kein
+            # Vollbild bleiben — es verdeckte BLACKOUT.
+            app.primaryScreenChanged.connect(self._primaer_gewechselt)
         self._state_cb = self._auf_state
         try:
             state.subscribe(self._state_cb)
@@ -446,6 +450,19 @@ class BildschirmSteuerung(QObject):
                 self._platzieren(f)
         self.geaendert.emit()
 
+    def _primaer_gewechselt(self, *_a) -> None:
+        self.primaer_gewechselt()
+
+    def primaer_gewechselt(self) -> None:
+        """Der Primaerschirm hat gewechselt: jedes Fenster neu platzieren —
+        steht eins auf dem neuen Bedienschirm, versteckt es sich (``warten``);
+        ein wartendes kommt zurueck, wenn sein Monitor wieder frei ist."""
+        for f in self.fenster_liste():
+            if f.modus == "wartet":
+                f.modus = "aus"
+            self._platzieren(f)
+        self.geaendert.emit()
+
     # ── Patch / Show ─────────────────────────────────────────────────────────
     def _auf_state(self, event: str, _data=None) -> None:
         if event in ("patch_changed", "show_loaded"):
@@ -479,7 +496,8 @@ class BildschirmSteuerung(QObject):
         self._app = None
         if app is not None:
             for sig, slot in ((app.screenRemoved, self._schirm_weg),
-                              (app.screenAdded, self._schirm_da)):
+                              (app.screenAdded, self._schirm_da),
+                              (app.primaryScreenChanged, self._primaer_gewechselt)):
                 try:
                     sig.disconnect(slot)
                 except (RuntimeError, TypeError):

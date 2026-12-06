@@ -644,7 +644,9 @@ drücken) **Bildschirm-Ausgabe an/aus** und **Bildschirm einstellen…**.
 Wird der Monitor abgezogen oder ausgeschaltet, verschwindet seine Ausgabe und
 springt **nie** auf den Bedienschirm. Ist er wieder da, erscheint sie wieder.
 Fehlt der gewählte Monitor schon beim Einschalten, bleibt die Ausgabe
-versteckt, bis er angeschlossen wird.
+versteckt, bis er angeschlossen wird. Wird der Monitor zum Hauptbildschirm
+(zum Beispiel, weil der Bedienschirm abgezogen wurde), verschwindet seine
+Ausgabe ebenfalls, damit sie die Bedienung nicht verdeckt.
 
 Das Bild jedes Bildschirms ist auch in der 3D-Ansicht zu sehen, verkleinert
 und auch bei ausgeschalteter Ausgabe (siehe

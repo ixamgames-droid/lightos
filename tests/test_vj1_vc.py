@@ -191,6 +191,9 @@ class DialogTest(_Basis):
         self.assertFalse(sichtbar[S["popup_combo"]])
         ziel = S["bs_ziel_combo"]
         self.assertGreaterEqual(ziel.findData(fid), 0, "gepatchter Bildschirm waehlbar")
+        # Pruefung: die Auswahl nennt das Geraet bei seiner Beschriftung.
+        fx = next(f for f in self.state.get_patched_fixtures() if f.fid == fid)
+        self.assertIn(fx.label, ziel.itemText(ziel.findData(fid)))
         ziel.setCurrentIndex(ziel.findData(fid))
         modus = S["bs_modus_combo"]
         modus.setCurrentIndex(modus.findData("flash"))
