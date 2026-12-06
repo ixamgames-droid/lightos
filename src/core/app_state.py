@@ -1909,8 +1909,15 @@ class AppState:
             "pan_range_deg", "tilt_range_deg", "pan_zero_dmx", "tilt_zero_dmx",
             "aim_offset_pan", "aim_offset_tilt",
             "protocol", "net_host",
+            # VJ-1e: Monitor, Texte, Weiss-Grenze aus dem Bildschirm-Dialog.
+            "bildschirm_angaben",
         }
         values = {k: v for k, v in changes.items() if k in allowed}
+        if "bildschirm_angaben" in values:
+            from src.core.vj.bildschirm_profil import angaben_aus_json
+            values["bildschirm_angaben"] = (
+                angaben_aus_json(values["bildschirm_angaben"]).als_json()
+                if values["bildschirm_angaben"] else "")
         if "element_rotation" in values:
             from .pixel_order import normalize_element_rotation
             values["element_rotation"] = normalize_element_rotation(
@@ -2588,11 +2595,24 @@ class AppState:
         # VJ-1: Bildschirm-Universen melden — der OutputManager sendet sie auf
         # KEINEM Ausgabeweg (auch nicht, wenn die Ausgangs-Konfiguration dort
         # Art-Net/sACN/DMX anlegt). Nur Anzeige/Bildschirm lesen sie.
+        # VJ-1 (Pruefung a): laeuft ein CDX-22-Fenster, werden die alten
+        # Adressen eines entfernten Bildschirms erst bei dessen Ende genullt
+        # (``_flush_deferred_release``). Bis dahin bleibt sein Universum
+        # gesperrt — sonst ginge der alte Bildschirm-Inhalt kurz an einen
+        # echten Ausgang auf diesem Universum.
         try:
             setze_bu = getattr(self.output_manager, "setze_bildschirm_universen", None)
             if setze_bu is not None:
                 from src.core.vj.bildschirm_profil import bildschirm_universen
-                setze_bu(bildschirm_universen(plan_patch))
+                neu_bu = set(bildschirm_universen(plan_patch))
+                if getattr(self, "_defer_release_depth", 0) > 0:
+                    lies_bu = getattr(self.output_manager, "bildschirm_universen", None)
+                    alt_bu = set(lies_bu()) if lies_bu is not None else set()
+                    nachlauf = set(getattr(self, "_vj_sperre_nachlauf", None) or ())
+                    nachlauf |= alt_bu - neu_bu
+                    self._vj_sperre_nachlauf = nachlauf
+                    neu_bu |= nachlauf
+                setze_bu(neu_bu)
         except Exception as e:
             print(f"[AppState] set bildschirm universen error: {e}")
         # VJ-1d: Renderer der Bildschirme nachziehen (neu/weg/geaendert).
@@ -3008,7 +3028,25 @@ class AppState:
         if deferred:
             self._release_unpatched_addrs(
                 deferred, getattr(self, "_patched_set", {}) or {})
+        self._vj_sperre_nachlauf_aufheben()
         self._flush_deferred_engine_extra()
+
+    def _vj_sperre_nachlauf_aufheben(self):
+        """VJ-1 (Pruefung a): Sperre entfernter Bildschirm-Universen erst
+        NACH dem Nullen ihrer alten Adressen aufheben (Ende CDX-22-Fenster)."""
+        nachlauf = getattr(self, "_vj_sperre_nachlauf", None)
+        self._vj_sperre_nachlauf = set()
+        if not nachlauf:
+            return
+        try:
+            setze_bu = getattr(self.output_manager, "setze_bildschirm_universen", None)
+            if setze_bu is not None:
+                from src.core.vj.bildschirm_profil import bildschirm_universen
+                with self._get_plan_lock():
+                    patch = list(getattr(self, "_plan_patch", None) or ())
+                setze_bu(bildschirm_universen(patch))
+        except Exception as e:
+            print(f"[AppState] bildschirm sperre nachlauf error: {e}")
 
     def _flush_deferred_engine_extra(self):
         """CDX-22b: gibt die im Fenster gemerkten Roh-Adressen frei — aber nur die,
@@ -5113,6 +5151,23 @@ class AppState:
         ausgabe = getattr(self, "vj_ausgabe", None)
         if ausgabe is not None:
             ausgabe.show_wechsel()
+
+    def vj_schwarz_halten(self, slot, an: bool, fids=None) -> None:
+        """VJ-1f: „Bildschirm schwarz“ eines Halters (VC-Taste, Kuerzel).
+        ``fids`` leer = alle Bildschirme. Legt die Ausgabe bei Bedarf an —
+        ein Schwarz, das vor dem ersten Bildschirm gedrueckt wird, gilt dann
+        auch fuer ihn."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is None:
+            if not an:
+                return
+            from src.core.vj.ausgabe import VjAusgabe
+            ausgabe = self.vj_ausgabe = VjAusgabe(self)
+        ausgabe.halte_schwarz(slot, bool(an), fids)
+
+    def vj_schwarz_gehalten(self, slot) -> bool:
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        return bool(ausgabe is not None and ausgabe.haelt_schwarz(slot))
 
     def vj_beenden(self, timeout: float = 1.0) -> bool:
         """Renderer anhalten (join mit Timeout), Blackout-Abo abmelden.

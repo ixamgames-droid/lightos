@@ -602,6 +602,9 @@ def _build_fixture_payload(fixture, attrs: dict[str, int],
     from src.core.color_utils import visual_intensity, visual_rgb
     from src.core.strobe import hat_kopf_shutter, strobe_hz_aus_attrs
 
+    if (getattr(fixture, "fixture_type", "") or "").strip().lower() == "screen":
+        return _bildschirm_payload(fixture, attrs)
+
     r, g, b = visual_rgb(attrs, channels)
     intensity = visual_intensity(attrs, channels)
     # VIZ-55: ``attrs`` kommt aus dem GESENDETEN DMX-Frame, traegt also bereits
@@ -731,6 +734,24 @@ def _build_fixture_payload(fixture, attrs: dict[str, int],
                     strobe_hz_aus_attrs(attrs, channels, sfx), 2)
         payload["heads"] = heads
     return payload
+
+
+def _bildschirm_payload(fixture, attrs: dict[str, int]) -> dict[str, object]:
+    """VJ-1g: Payload eines Bildschirms. Je Bereich ein ``heads``-Eintrag mit
+    Farbe und wirksamer Stufe ``i`` = Master x Bereichs-Dimmer (0..255) — die
+    3D-Szene faerbt damit die Bereiche, solange kein Bild da ist
+    (``fixtures/screen.js``). ``strobe_hz`` bleibt 0: der Strobe steckt schon
+    im Bild des Renderers, ein zweiter Blitz der Szene waere doppelt. Pan/Tilt
+    gibt es nicht (fest 128, damit der Eintrag „voll" ist)."""
+    zeilen, spalten = _vj_kanaele.raster_aus_modus(
+        getattr(fixture, "mode_name", ""), getattr(fixture, "channel_count", None))
+    bereiche = _vj_kanaele.bereiche(attrs, zeilen * spalten)
+    heads = [{"r": w.r, "g": w.g, "b": w.b,
+              "i": (w.master * w.dimmer + 127) // 255} for w in bereiche]
+    erst = bereiche[0] if bereiche else _vj_kanaele.BereichWerte()
+    return {"fid": fixture.fid, "r": erst.r, "g": erst.g, "b": erst.b,
+            "intensity": int(attrs.get("intensity", 0)), "pan": 128, "tilt": 128,
+            "strobe_hz": 0, "heads": heads}
 
 
 # FM-2: Kopfzahl aus dem hoechsten #N-Index der Multi-Head-Attribute (color_r/pan/

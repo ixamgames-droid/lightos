@@ -210,14 +210,16 @@ class Compositor:
 
     def bild_aus_frame(self, frame, beat: float, *, zeit: float = 0.0,
                        bildnummer: int = 0, schwarz: bool = False,
-                       gm: float = 1.0) -> np.ndarray:
+                       gm: float = 1.0, spektrum=None,
+                       pegel: float = 0.0) -> np.ndarray:
         werte = werte_aus_frame(frame, self.plan.layout, self.plan.lo)
         return self.bild(bereiche(werte, self.plan.anzahl), beat, zeit=zeit,
-                         bildnummer=bildnummer, schwarz=schwarz, gm=gm)
+                         bildnummer=bildnummer, schwarz=schwarz, gm=gm,
+                         spektrum=spektrum, pegel=pegel)
 
     def bild(self, werte: list[BereichWerte], beat: float, *, zeit: float = 0.0,
              bildnummer: int = 0, schwarz: bool = False,
-             gm: float = 1.0) -> np.ndarray:
+             gm: float = 1.0, spektrum=None, pegel: float = 0.0) -> np.ndarray:
         p = self.plan
         out = np.zeros((p.hoehe, p.breite, 3), np.uint8)
         d_beat = 0.0 if self._beat is None else max(0.0, beat - self._beat)
@@ -245,7 +247,8 @@ class Compositor:
             b, h = x1 - x0, y1 - y0
             if b <= 0 or h <= 0:
                 continue
-            ktx = inhalte.Kontext(beat=z.phase, zeit=zeit, saat=p.fid * 31 + k)
+            ktx = inhalte.Kontext(beat=z.phase, zeit=zeit, saat=p.fid * 31 + k,
+                                  spektrum=spektrum, pegel=float(pegel or 0.0))
             roh = z.erzeuger.bild(b, h, ktx)
             self.meldungen[k] = getattr(z.erzeuger, "meldung", "")
             ziel = out[y0:y1, x0:x1]

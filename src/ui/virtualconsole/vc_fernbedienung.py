@@ -192,6 +192,9 @@ def _halteart(widget) -> str:
         return "halten"
     if a == A.LIBRARY_SNAP and getattr(widget, "snap_mode", "") == "flash":
         return "halten"
+    if (a == A.BILDSCHIRM_SCHWARZ
+            and getattr(widget, "bildschirm_modus", "") == "flash"):
+        return "halten"
     return "tippen"
 
 
@@ -214,7 +217,8 @@ def _harmlose_tastenaktionen():
     return {A.BLACKOUT, A.STOP_ALL, A.CLEAR, A.TAP, A.AUDIO_BPM, A.BPM_NUDGE_UP,
             A.BPM_NUDGE_DOWN, A.BPM_MODE_TOGGLE, A.SELECT_GROUP, A.MEDIA_PLAY_PAUSE,
             A.MEDIA_NEXT, A.MEDIA_PREV, A.TAP_BUS, A.SYNC_BUS, A.ARM_BUS, A.FREEZE,
-            A.STOP_EFFECTS, A.AUTO_SYNC, A.LASER_ESTOP, A.LASER_ARM}
+            A.STOP_EFFECTS, A.AUTO_SYNC, A.LASER_ESTOP, A.LASER_ARM,
+            A.BILDSCHIRM_SCHWARZ}
 
 
 _snapshot_cache: tuple = (None, None, {})   # (Pfad, mtime, {index: fids})

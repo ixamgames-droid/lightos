@@ -15,6 +15,7 @@ import {
   updateMatrixPanelDmx, updatePixelHeadDmx,
 } from './builders.js';
 import { buildMatrixForm, matrixFormAktiv } from './matrix_formen.js';   // VIZ-114
+import { buildScreen, updateScreenDmx } from './screen.js';             // VJ-1g
 
 const REGISTRY = {
   moving_head: { build: ()  => buildMovingHead(),                   updateDmx: updateMovingHeadDmx },
@@ -47,6 +48,9 @@ const REGISTRY = {
   smoke:       { build: ()  => buildSmoke(),                        updateDmx: updateGenericDmx },
   hazer:       { build: ()  => buildHazer(),                        updateDmx: updateGenericDmx },
   laser:       { build: ()  => buildLaser(),                        updateDmx: updateGenericDmx },
+  // VJ-1g: Bildschirm/Beamer — Bildflaeche (DataTexture) mit N x M Bereichen.
+  // Ohne diesen Eintrag fiele er still auf den PAR zurueck (Kegel, SpotLight).
+  screen:      { build: (o) => buildScreen(o),                      updateDmx: updateScreenDmx },
 };
 
 // Unbekannter Typ -> PAR-Fallback (identisch zum alten switch-default).

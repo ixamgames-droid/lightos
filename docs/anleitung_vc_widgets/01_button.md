@@ -16,7 +16,7 @@ Das sichtbare Element ist eine rechteckige Kachel mit zentrierter, mehrzeiliger 
 
 Optische Hinweise auf der Kachel:
 
-- **Farbbalken unten (4 px)** je nach Aktion: orange = Flash · grün = Funktion an/aus / Funktion (nur gehalten) · rot = Blackout · gold = Snapshot · Snap-Farbe = Bibliothek-Farbe/Snap · cyan = Musik-BPM · pink = Musik-Player. Im Beispielbild ist der grüne Balken einer „Funktion an/aus"-Aktion zu sehen.
+- **Farbbalken unten (4 px)** je nach Aktion: orange = Flash · grün = Funktion an/aus / Funktion (nur gehalten) · rot = Blackout · blau = Bildschirm schwarz · gold = Snapshot · Snap-Farbe = Bibliothek-Farbe/Snap · cyan = Musik-BPM · pink = Musik-Player. Im Beispielbild ist der grüne Balken einer „Funktion an/aus"-Aktion zu sehen.
 - **Snapshot-Nummer**: bei Snapshot-Aktion erscheint unter der Beschriftung `[Snap N]`.
 - **Gobo-Icon** oben rechts, wenn der Button (über Snap oder Szene) ein Gobo setzt.
 - **Blaues Quadrat** oben rechts = eine MIDI-Note/CC ist zugewiesen.
@@ -93,6 +93,7 @@ Der Dialog blendet je nach gewählter **Aktion** nur die passenden Felder ein. B
 | Alles stoppen | Stoppt alle Executors/Playbacks (`stop_all`) |
 | Effekte stoppen (Tempo bleibt) | Stoppt alle laufenden Effekt-Funktionen; Tempo/BPM bleiben unverändert (Pause/Effekt-Stop) |
 | Blackout | Schaltet Blackout an, solange gedrückt (Moment-Override) — alles auf 0, nur Position/Gobo/Optik von Moving Heads mit Dimmer bleiben stehen; Nebel ganz auf 0, Laser auf den Aus-Wert ihres Profils (nicht immer 0, s. u.). Steht der Blackout schon (Knopf oben rechts oder eine andere gehaltene Taste), bleibt es beim Loslassen dunkel: die Taste nimmt nur zurück, was sie selbst gesetzt hat. Mit **Blackout-Ziel** nur die gewählten Geräte/Gruppen (s. u.) |
+| Bildschirm schwarz (VJ) | Macht Bildschirme und Beamer schwarz, Lampen bleiben unberührt. **Bildschirm:** alle (auch später angelegte) oder ein bestimmter. **Tasten-Modus:** *Einrasten* (Druck = schwarz, nächster Druck = wieder an) oder *Nur gehalten* (schwarz, solange gedrückt). Jede Taste nimmt nur ihr eigenes Schwarz zurück; Taste löschen oder Show laden gibt es frei. Blauer Balken, leuchtet, solange sie schwarz hält. Alle auf einmal auch per **Strg+Umschalt+B** |
 | Laser scharf/unscharf | Schaltet den Netzwerk-Laser-Ausgang scharf/unscharf (unscharf = Ausgabe geblankt) — LAS-10 |
 | Laser NOT-AUS | Laser-Not-Aus: sofort dunkel + entwaffnen. Die Taste löst nur aus — gelöst wird mit dem Knopf **LASER NOT-AUS** oben rechts im Hauptfenster (Rückfrage) |
 | Laser-Muster abrufen | Ruft ein gespeichertes Laser-Muster (Muster-Palette) ab — LAS-18 |

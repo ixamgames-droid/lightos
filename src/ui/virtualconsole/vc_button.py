@@ -309,6 +309,10 @@ class ButtonAction(str, Enum):
     # VCB-48: oeffnet/schliesst ein Pop-up-Feld (VCFrame mit popup=True) ueber
     # dessen stabile Kennung ``popup_target``. Dieselbe Taste schliesst wieder.
     POPUP_TOGGLE = "PopupToggle"
+    # VJ-1f: Bildschirm-Fixtures (Monitor/Beamer) schwarz — alle oder einzelne
+    # (``bildschirm_fids``), einrastend oder nur gehalten (``bildschirm_modus``).
+    # Wirkt nur auf die Bildschirm-Ausgabe, nie auf DMX-Lampen.
+    BILDSCHIRM_SCHWARZ = "BildschirmSchwarz"
 
 
 # Benutzerfreundliche deutsche Labels für die Aktions-Auswahl (statt der rohen
@@ -325,6 +329,7 @@ BUTTON_ACTION_LABELS: list[tuple[str, str]] = [
     (ButtonAction.STOP_ALL,        "Alles stoppen"),
     (ButtonAction.STOP_EFFECTS,    "Effekte stoppen (Tempo bleibt)"),
     (ButtonAction.BLACKOUT,        "Blackout"),
+    (ButtonAction.BILDSCHIRM_SCHWARZ, "Bildschirm schwarz (VJ)"),
     (ButtonAction.LASER_ARM,       "Laser scharf/unscharf"),
     (ButtonAction.LASER_ESTOP,     "Laser NOT-AUS"),
     (ButtonAction.LASER_PATTERN,   "Laser-Muster abrufen"),
@@ -391,6 +396,24 @@ def _clear_target_blackout_slot(slot) -> None:
     except Exception:
         pass
     _loese_halte_blackout(slot)
+    _loese_bildschirm_schwarz(slot)
+
+
+def _loese_bildschirm_schwarz(slot) -> None:
+    """VJ-1f: „Bildschirm schwarz“ einer geloeschten/umgestellten Taste
+    freigeben — sonst bliebe der Bildschirm ohne gedrueckte Taste schwarz."""
+    try:
+        from src.core.app_state import get_state
+        get_state().vj_schwarz_halten(slot, False)
+    except Exception:
+        pass
+
+
+#: VJ-1f: Tasten-Modi der Aktion „Bildschirm schwarz“.
+BILDSCHIRM_MODI: list[tuple[str, str]] = [
+    ("latch", "Einrasten (an/aus)"),
+    ("flash", "Nur gehalten (Flash)"),
+]
 
 
 def _loese_halte_blackout(slot) -> None:
@@ -574,6 +597,9 @@ class VCButton(VCWidget):
         # VCB-48: Kennung (popup_id) des Pop-up-Felds fuer POPUP_TOGGLE —
         # nicht der Name, damit Umbenennen die Verknuepfung nicht bricht.
         self.popup_target: str = ""
+        # VJ-1f: Ziel und Modus von BILDSCHIRM_SCHWARZ. Leer = alle Bildschirme.
+        self.bildschirm_fids: list[int] = []
+        self.bildschirm_modus: str = "latch"      # "latch" | "flash"
         # VCB-11: Ziel einer BLACKOUT-Taste — einzelne Geraete (fids) und/oder
         # Fixture-Gruppen (zur Laufzeit aufgeloest). Alles leer = globaler
         # Blackout wie bisher (alte Layouts ohne die Felder laden genau so).
@@ -1919,6 +1945,18 @@ class VCButton(VCWidget):
                 state.output_manager.halte_blackout(id(self), bool(press))
             return
 
+        if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+            # VJ-1f: nur die Bildschirm-Ausgabe; eigener Halter je Taste (wie
+            # VCB-43) — Loslassen/Ausrasten nimmt nur das eigene Schwarz zurueck.
+            slot = id(self)
+            if self.bildschirm_modus == "flash":
+                state.vj_schwarz_halten(slot, bool(press), self.bildschirm_fids)
+            elif press:
+                state.vj_schwarz_halten(slot, not state.vj_schwarz_gehalten(slot),
+                                        self.bildschirm_fids)
+            self.update()
+            return
+
         if self.action == ButtonAction.STOP_ALL:
             # STOP ALL = echter Panik-Knopf: BEIDE Laufwerke stoppen — die Playback-
             # Cuestacks (Executor) UND die FunctionManager-Funktionen (VC-getriggerte
@@ -2415,6 +2453,9 @@ class VCButton(VCWidget):
         try:
             if self.action == ButtonAction.POPUP_TOGGLE:
                 return self.popup_offen()    # VCB-48: offen = Taste leuchtet
+            if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+                from src.core.app_state import get_state as _gs
+                return _gs().vj_schwarz_gehalten(id(self))
             if self.action == ButtonAction.FREEZE:
                 # EINE Quelle: der globale Freeze-Zustand (er friert den Tempo-Bus
                 # mit, die Anzeige darf also nicht mehr am Bus haengen).
@@ -2570,6 +2611,8 @@ class VCButton(VCWidget):
             bar_color = QColor("#ff2222")
         elif self.action == ButtonAction.LASER_ESTOP:
             bar_color = QColor("#ff2222")
+        elif self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+            bar_color = QColor("#3a6cff")      # VJ-1f: Bildschirm-Familie
         elif self.action == ButtonAction.LASER_PATTERN:
             # LAS-18: Laser-Muster-Abruf = gedämpftes Lila (Laser-Familie).
             bar_color = QColor("#a371f7")
@@ -2873,6 +2916,34 @@ class VCButton(VCWidget):
             "Welches Pop-up-Feld diese Taste öffnet und wieder schließt. Ein Rahmen "
             "wird in seinen Einstellungen zum Pop-up-Feld.")
 
+        # VJ-1f: „Bildschirm schwarz“ — Ziel (alle oder ein Bildschirm) und Modus.
+        bs_ziel_combo = QComboBox()
+        bs_ziel_combo.addItem("Alle Bildschirme", -1)
+        try:
+            from src.core.app_state import get_state as _gs_bs
+            from src.core.vj.bildschirm_profil import ist_bildschirm as _ist_bs
+            for _fx in _gs_bs().get_patched_fixtures():
+                if _ist_bs(_fx):
+                    bs_ziel_combo.addItem(
+                        f"{getattr(_fx, 'label', '') or 'Bildschirm'} (#{_fx.fid})",
+                        int(_fx.fid))
+        except Exception:
+            pass
+        _bs_ist = self.bildschirm_fids[0] if self.bildschirm_fids else -1
+        if _bs_ist != -1 and bs_ziel_combo.findData(_bs_ist) < 0:
+            bs_ziel_combo.addItem(f"(Bildschirm #{_bs_ist} nicht gepatcht)", _bs_ist)
+        bs_ziel_combo.setCurrentIndex(max(0, bs_ziel_combo.findData(_bs_ist)))
+        bs_ziel_combo.setToolTip(
+            "Welcher Bildschirm schwarz wird. „Alle Bildschirme“ wirkt auch auf "
+            "später gepatchte. DMX-Lampen bleiben unberührt.")
+        bs_modus_combo = QComboBox()
+        for _k, _lbl in BILDSCHIRM_MODI:
+            bs_modus_combo.addItem(_lbl, _k)
+        bs_modus_combo.setCurrentIndex(max(0, bs_modus_combo.findData(self.bildschirm_modus)))
+        bs_modus_combo.setToolTip(
+            "Einrasten: ein Druck schwarz, der nächste wieder an. "
+            "Nur gehalten: schwarz, solange die Taste gedrückt ist.")
+
         # LAS-18: Auswahl des Laser-Musters (PaletteType.LASER) für LASER_PATTERN.
         laser_pal_combo = QComboBox()
         laser_pal_combo.setEditable(True)
@@ -3030,6 +3101,7 @@ class VCButton(VCWidget):
         LP = ButtonAction.LASER_PATTERN   # LAS-18: Laser-Muster abrufen
         BO = ButtonAction.BLACKOUT        # VCB-11: Blackout mit optionalem Ziel
         PT = ButtonAction.POPUP_TOGGLE    # VCB-48: Pop-up-Feld öffnen/schließen
+        BS = ButtonAction.BILDSCHIRM_SCHWARZ  # VJ-1f: Bildschirm schwarz
 
         # VCB-44: ob ein Blackout OHNE Ziel ausdruecklich bestaetigt wurde
         # (Rueckfrage beim OK des Dialogs). ``apply`` liest es.
@@ -3048,6 +3120,15 @@ class VCButton(VCWidget):
                 act.blockSignals(False)
             self.action = _neu
             self.popup_target = (popup_combo.currentData() or "") if _neu == PT else ""
+            # VJ-1f: ein gehaltenes Schwarz dieser Taste freigeben (Ziel/Modus/
+            # Aktion koennten sich gerade geaendert haben), dann neu uebernehmen.
+            _loese_bildschirm_schwarz(id(self))
+            if _neu == BS:
+                _bz = bs_ziel_combo.currentData()
+                self.bildschirm_fids = [int(_bz)] if _bz not in (None, -1) else []
+                self.bildschirm_modus = bs_modus_combo.currentData() or "latch"
+            else:
+                self.bildschirm_fids, self.bildschirm_modus = [], "latch"
             try:
                 _fid = int(slot.text())
                 self.function_id = _fid if _fid >= 0 else None
@@ -3154,6 +3235,8 @@ class VCButton(VCWidget):
                 blackout_editor:  a == BO,
                 laser_pal_combo:  a == LP,
                 popup_combo:      a == PT,
+                bs_ziel_combo:    a == BS,
+                bs_modus_combo:   a == BS,
                 bus_combo:        a in (TB, SB, AB),
                 edit_slot_edit:   a in (FT, FF, EA),
                 exclusive_cb:     a in (FT, FF),
@@ -3190,6 +3273,8 @@ class VCButton(VCWidget):
             blackout_editor.changed.connect(lambda *_: _live())
             laser_pal_combo.currentTextChanged.connect(lambda *_: _live())
             popup_combo.currentIndexChanged.connect(lambda *_: _live())
+            bs_ziel_combo.currentIndexChanged.connect(lambda *_: _live())
+            bs_modus_combo.currentIndexChanged.connect(lambda *_: _live())
             bus_combo.currentIndexChanged.connect(lambda *_: _live())
             edit_slot_edit.textChanged.connect(lambda *_: _live())
             exclusive_cb.toggled.connect(lambda *_: _live())
@@ -3209,6 +3294,8 @@ class VCButton(VCWidget):
             "update_visibility": update_visibility,
             "action_combo": act,
             "popup_combo": popup_combo,
+            "bs_ziel_combo": bs_ziel_combo,
+            "bs_modus_combo": bs_modus_combo,
             "pad_combo": pad_style_combo,
             "ueberschneidungs_hinweis": ueberschn_hinweis,
             "top": [("Beschriftung:", cap), ("Aktion:", act)],
@@ -3224,6 +3311,8 @@ class VCButton(VCWidget):
                     ("Blackout-Ziel:", blackout_editor),
                     ("Laser-Muster (Palette):", laser_pal_combo),
                     ("Pop-up-Feld:", popup_combo),
+                    ("Bildschirm:", bs_ziel_combo),
+                    ("Tasten-Modus (Bildschirm):", bs_modus_combo),
                     ("Tempo-Bus:", bus_combo),
                     ("Live-Edit-Slot:", edit_slot_edit),
                     ("Exklusiv:", exclusive_cb),
@@ -3473,6 +3562,10 @@ class VCButton(VCWidget):
         # VCB-48: nur bei der Pop-up-Taste — andere Tasten bleiben byte-gleich.
         if self.action == ButtonAction.POPUP_TOGGLE:
             d["popup_target"] = self.popup_target
+        # VJ-1f: nur bei „Bildschirm schwarz“ — andere Tasten bleiben byte-gleich.
+        if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+            d["bildschirm_fids"] = list(self.bildschirm_fids)
+            d["bildschirm_modus"] = self.bildschirm_modus
         # VCB-11: Ziel der Blackout-Taste (leer = global).
         d["blackout_fids"] = list(self.blackout_fids)
         jetzt = self._blackout_ziele_nachziehen()   # VCB-42: Umbenanntes mitnehmen
@@ -3563,6 +3656,19 @@ class VCButton(VCWidget):
         self.laser_palette = d.get("laser_palette", "")
         _pt = d.get("popup_target", "")
         self.popup_target = _pt if isinstance(_pt, str) else ""
+        # VJ-1f: fehlende/kaputte Felder = alle Bildschirme, einrastend.
+        _bsf = []
+        _bsf_roh = d.get("bildschirm_fids", None)
+        for i in (_bsf_roh if isinstance(_bsf_roh, (list, tuple)) else []):
+            try:
+                iv = int(i)
+            except (TypeError, ValueError):
+                continue
+            if iv not in _bsf:
+                _bsf.append(iv)
+        self.bildschirm_fids = _bsf
+        _bsm = d.get("bildschirm_modus", "latch")
+        self.bildschirm_modus = _bsm if _bsm in ("latch", "flash") else "latch"
         # VCB-11: Blackout-Ziel; fehlende Felder (altes Layout) = globaler Blackout.
         _bf = []
         _bf_roh = d.get("blackout_fids", None)

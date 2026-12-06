@@ -56,6 +56,7 @@ import { fabDelete, fabRotate, fabPlace, wireTouchLateBindings } from './interac
 import { getBridge, tryChannel, jsAddStageObject, applySettings } from './bridge/bridge.js';
 import { addFixture } from './fixtures/fixtures.js';             // FM-64: Vorschau
 import { applyDmx } from './bridge/dmx_apply.js';                  // VIZ-71
+import { applyScreens, screenBildAktiv, screenInfo } from './bridge/screen_apply.js';   // VJ-1g
 import { dmxCacheInfo, resetDmxCache } from './fixtures/dmx_cache.js';           // VIZ-71
 import { removeFixture as _removeFixtureForTouch, syncSpotShadowBudget,
          beamFalloffTexture, shadowBudgetInfo } from './fixtures/fixtures.js';  // VIZ-15
@@ -166,6 +167,8 @@ registerLiveAnimation(() => !!(view.selectedStageId && stageObjects[view.selecte
 registerLiveAnimation(selectionPulseActive);
 // VIZ-79: nur solange ein bewegter Laser sichtbar leuchtet.
 registerLiveAnimation(laserAnimationAktiv);
+// VJ-1g: nach jedem Bildschirm-Bild 500 ms wach (Bildfolgen der Vorschau).
+registerLiveAnimation(screenBildAktiv);
 
 // VIZ-69: Shadow-Maps nur bei geaenderter Licht-/Objektlage neu zeichnen
 // (scene/shadow_update.js). prepareShadowMap() aktualisiert die Weltmatrizen
@@ -473,6 +476,8 @@ window.__lightos = {
   // VIZ-71: Ziel des DMX-Pushs (Python ruft das per runJavaScript; Rueckgabe
   // ist eine ZAHL — Arrays kommen in PySide 6.11 als '' an) und Test-Seam.
   applyDmx, dmxCacheInfo,
+  // VJ-1g: Ziel des Bildschirm-Bilds (bildschirm_vorschau.py) und Test-Seam.
+  applyScreens, screenInfo,
   // Test-Seam: Szenen-Tests, die eine geteilte Seite zwischen Tests neu
   // aufbauen (XPLAT-33), leeren den DMX-Cache, damit der Vortest nicht
   // nachwirkt — im Betrieb behaelt ein Neubau seinen Stand bewusst (VIZ-71).
