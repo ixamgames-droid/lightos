@@ -64,7 +64,7 @@ LightOS works with a **draft**: changes first land only in the draft and create 
 | **Spalten** (columns) | Grid width (1–64). |
 | **Reihen** (rows) | Grid height (1–32). |
 
-Next to it is the **„Vorschau"** (preview) group with the live LED grid: each cell is a pixel showing the current effect (red in the screenshot, because „Color Fade" is currently on the red color). **Gaps** in the fixture grid are deliberately drawn empty with a dotted border and a diagonal line – this way you can tell a genuinely dark LED from an unoccupied cell.
+Next to it is the **„Vorschau"** (preview) group with the live LED grid: each cell is a pixel showing the current effect (red in the screenshot, because „Farbüberblendung" (color fade) is currently on the red color). **Gaps** in the fixture grid are deliberately drawn empty with a dotted border and a diagonal line – this way you can tell a genuinely dark LED from an unoccupied cell.
 
 #### Group „Tempo & Blende" (tempo & fade)
 
@@ -99,21 +99,21 @@ Depending on style and algorithm, it shows either fixed color buttons **C1/C2/C3
 
 ## Algorithms
 
-The algorithm determines the pattern. Many movement variants are now **parameters** instead of separate algorithms (e.g. „Chase Horizontal/Vertical/Diagonal" is simply Chase with the parameter *Achse*). Old shows are migrated automatically.
+The algorithm determines the pattern. Many movement variants are now **parameters** instead of separate algorithms (e.g. „Chase Horizontal/Vertical/Diagonal" is simply Chase with the parameter *Achse*). Old shows are migrated automatically. Since FM-85 the drop-down shows German names; the show file keeps the English key (e.g. `Wave` for **Welle**), so older shows load unchanged.
 
 ### Basic algorithms (with parameters)
 
 | Algorithm | What it does | Important parameters |
 |---|---|---|
-| **Plain** | Whole area in C1 (static color). | – |
+| **Einfarbig** (plain) | Whole area in C1 (static color). | – |
 | **Chase** | Chase (running light). | Achse (H/V/Diag), Bewegung (normal/bounce/center_out/outside_in), Läufer-Anzahl & -Breite (runner count & width), **Schweif (%)** (spatial trail behind the runner), Farbe pro Runde wechseln (change color each round), Invertieren (invert) |
-| **Wipe** | Wipes C1 over background C2. | Achse, Bewegung, Kanten-Fade (edge fade) |
-| **Wave** | Wave with a selectable origin. | Ursprung (origin) (links/rechts/oben/unten/Mitte/radial = left/right/top/bottom/center/radial), Dichte (density), Breite (width) |
-| **Gradient** | Scrolling color gradient across the color sequence. | Achse, Verlauf (gradient) (smooth/Bänder = smooth/bands) |
-| **Rainbow** | Rainbow; generates its own colors (no color choice). | Bewegung (linear/radial/center_out/outside_in), Spread, Sättigung (saturation), Helligkeit (brightness) |
-| **Fill** | Fills up the group step by step. | Füll-Modus (fill mode) (per style), Reihenfolge (order), Tempo, Fade, Halte-Zeit (hold time), Loop-Modus (loop mode) |
-| **Random** | Random effect; the parameters depend on the style. | Modus (mode), aktive Fixtures (active fixtures), Rate, Auswahl (selection) (all/row/col), Wiederholschutz (repeat protection), Strobe-Rate |
-| **Color Fade** | Crossfade through the whole color sequence (disabled colors are skipped). | Halte-Zeit, Ping-Pong |
+| **Wischen** (wipe) | Wipes C1 over background C2. | Achse, Bewegung, Kanten-Fade (edge fade) |
+| **Welle** (wave) | A wave with a selectable origin. | Ursprung (origin) (links/rechts/oben/unten/Mitte/radial = left/right/top/bottom/center/radial), Dichte (density), Breite (width) |
+| **Farbverlauf** (gradient) | Scrolling color gradient across the color sequence. | Achse, Verlauf (gradient) (smooth/Bänder = smooth/bands) |
+| **Regenbogen** (rainbow) | A rainbow; generates its own colors (no color choice). | Bewegung (linear/radial/center_out/outside_in), Spread, Sättigung (saturation), Helligkeit (brightness) |
+| **Füllen** (fill) | Fills up the group step by step. | Füll-Modus (fill mode) (per style), Reihenfolge (order), Tempo, Fade, Halte-Zeit (hold time), Loop-Modus (loop mode) |
+| **Zufall** (random) | A random effect; the parameters depend on the style. | Modus (mode), aktive Fixtures (active fixtures), Rate, Auswahl (selection) (all/row/col), Wiederholschutz (repeat protection), Strobe-Rate |
+| **Farbüberblendung** (color fade) | Crossfade through the whole color sequence (disabled colors are skipped). | Halte-Zeit, Ping-Pong |
 | **Strobe** | The whole field flashes on/off (tempo = Geschwindigkeit). | – |
 | **Schachbrett** (checkerboard) | Neighboring cells alternate between color A/B (e.g. red-blue or red-off). | Kachelgröße (tile size), „Pro Beat umschalten" (switch every beat) (alternating flash) |
 
@@ -123,7 +123,7 @@ The algorithm determines the pattern. Many movement variants are now **parameter
 |---|---|---|
 | **Radar** | Rotating radar beam in C1. | Strahlbreite, Schweif, Invertieren |
 | **Spirale** (spiral) | Rotating spiral arm. | Windungen (turns), Armbreite (arm width), Invertieren |
-| **Sine Plasma** | Soft sine plasma between C1 and C2. | – |
+| **Plasma (Sinus)** (sine plasma) | Soft sine plasma between C1 and C2. | – |
 | **Windrad** (pinwheel) | Rotating segments alternating C1/C2. | Segmente (segments), Invertieren |
 | **Atmen (Puls)** (breathing (pulse)) | The whole field pulses gently in C1. | – |
 | **Feuer** (fire) | Flickering flame look C1 → C2. | – |
@@ -146,9 +146,9 @@ The **style** is a **channel mask**: for each style, only the matching channels 
 
 How many color fields appear depends on the algorithm – only the colors the effect actually evaluates are shown:
 
-- **Fixed color buttons C1…Cn:** for algorithms with a fixed number of colors – e.g. Plain = 1, Wipe/Wave/Sine Plasma/Windrad = 2.
-- **Color sequence editor:** for algorithms that use the **whole color list, of any length** – Gradient, Color Fade, Fill, Random, Schachbrett. Here you can add, remove and reorder colors and switch each one **active/inactive**. Disabled colors are kept, but fade/sequence effects skip them (good for switching live).
-- **No color (0):** e.g. Rainbow generates its colors itself – then the color group is hidden.
+- **Fixed color buttons C1…Cn:** for algorithms with a fixed number of colors – e.g. Einfarbig = 1, Wischen/Welle/Plasma (Sinus)/Windrad = 2.
+- **Color sequence editor:** for algorithms that use the **whole color list, of any length** – Farbverlauf, Farbüberblendung, Füllen, Zufall, Schachbrett. Here you can add, remove and reorder colors and switch each one **active/inactive**. Disabled colors are kept, but fade/sequence effects skip them (good for switching live).
+- **No color (0):** e.g. Regenbogen generates its colors itself – then the color group is hidden.
 
 Special case: **Chase with „Farbe pro Runde wechseln"** switches to the multi-color sequence so that the runner can run through several colors.
 
@@ -184,7 +184,7 @@ Available **live actions** (can be put on buttons/MIDI): Farbe +/− (color +/�
 
 - **Don't forget to save:** editor changes only reach the running function after **💾 Speichern**. Start/Stop only act on the saved state. (The grid assignment is the only exception – it takes effect immediately.)
 - **„Style = Dimmer/Shutter" switches color off.** If you want to program colors, you need the style **RGB** or **RGBW**.
-- **No color fields visible?** Either the algorithm generates its own colors (Rainbow) or the style is Dimmer/Shutter.
+- **No color fields visible?** Either the algorithm generates its own colors (Regenbogen) or the style is Dimmer/Shutter.
 - **Want a pure color layer?** Don't let the matrix drive the dimmer itself, and control the brightness via a separate fader/dimmer effect – color and dimmer are separate channels, so the two do not compete.
 - **Gaps are intentional:** An empty, dotted cell in the preview is not an error but an unoccupied grid position.
 - **There are no dead controls:** Only parameters that actually have an effect in the current algorithm/style/mode appear (e.g. Strobe-Rate only in strobe mode, Läufer-Anzahl/Schweif (%) only with the Chase Bewegung „normal").

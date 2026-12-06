@@ -33,8 +33,8 @@ Für diese Show: **8× CLUB-MIX3 19x10W RGBW** (die Matrix-/Dimmer-Effekte laufe
 
 Tab **Programmer**. Links die PARs auswählen (auf das erste klicken, mit **Shift** auf das letzte). Dann den Reiter **Matrix** öffnen und **+ Neu** klicken. Rechts einstellen:
 
-- **Name** (z. B. „Farbe Rainbow")
-- **Algorithmus** (Rainbow, Chase, Wave, Fill, Gradient, Random …) — am schnellsten: Dropdown anklicken, Namen tippen, Enter
+- **Name** (z. B. „Farbe Regenbogen")
+- **Algorithmus** (Regenbogen, Chase, Welle, Füllen, Farbverlauf, Zufall …) — am schnellsten: Dropdown anklicken, Namen tippen, Enter
 - **Stil: RGB** (für Farbe)
 
 Die **Vorschau** rechts zeigt den Effekt sofort. **+ Neu** legt den Effekt sofort als „Matrix N" an; mit **💾 Speichern** übernimmst du Name und Einstellungen. So legst du 6 Farbeffekte an.
@@ -43,7 +43,7 @@ Die **Vorschau** rechts zeigt den Effekt sofort. **+ Neu** legt den Effekt sofor
 
 ### Dimmer-Matrixeffekte
 
-Genau gleich, aber **Stil: Dimmer** (die Vorschau wird weiß/grau statt farbig). So entstehen z. B. Dimmer Chase, Dimmer Wave, Dimmer Fill.
+Genau gleich, aber **Stil: Dimmer** (die Vorschau wird weiß/grau statt farbig). So entstehen z. B. Dimmer Chase, Dimmer Welle, Dimmer Füllen.
 
 ### Chaser
 
