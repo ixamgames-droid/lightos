@@ -1909,8 +1909,15 @@ class AppState:
             "pan_range_deg", "tilt_range_deg", "pan_zero_dmx", "tilt_zero_dmx",
             "aim_offset_pan", "aim_offset_tilt",
             "protocol", "net_host",
+            # VJ-1e: Monitor, Texte, Weiss-Grenze aus dem Bildschirm-Dialog.
+            "bildschirm_angaben",
         }
         values = {k: v for k, v in changes.items() if k in allowed}
+        if "bildschirm_angaben" in values:
+            from src.core.vj.bildschirm_profil import angaben_aus_json
+            values["bildschirm_angaben"] = (
+                angaben_aus_json(values["bildschirm_angaben"]).als_json()
+                if values["bildschirm_angaben"] else "")
         if "element_rotation" in values:
             from .pixel_order import normalize_element_rotation
             values["element_rotation"] = normalize_element_rotation(

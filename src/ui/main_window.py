@@ -1351,6 +1351,13 @@ class MainWindow(QMainWindow):
         om.addAction("Channel-Modifier...").triggered.connect(self._open_channel_modifiers)
         om.addAction("Interface einrichten…").triggered.connect(
             self._interface_hinweis_klick)
+        # VJ-1e: Bildschirm-Fixtures (Monitor/Beamer) — Ausgabefenster je
+        # Bildschirm einzeln an/aus, Monitor, Weiss-Grenze, Texte.
+        _act_vj = om.addAction("Bildschirme (VJ)…")
+        _act_vj.setToolTip(
+            "Bildschirme und Beamer als Geräte: Monitor wählen, Ausgabe je "
+            "Bildschirm ein- oder ausschalten, Weiß-Grenze und Texte.")
+        _act_vj.triggered.connect(lambda: self.vj_bildschirme_oeffnen())
         self._act_interface_hinweis = om.addAction(
             "Hinweis bei neuem DMX-Interface")
         self._act_interface_hinweis.setCheckable(True)
@@ -4698,6 +4705,20 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[autosave] recovery check error: {e}")
 
+    # ── VJ-1e: Bildschirm-Ausgabe ─────────────────────────────────────────────
+
+    def vj_steuerung(self):
+        """Die Steuerung der Bildschirm-Ausgabefenster (erst bei Bedarf)."""
+        st = getattr(self, "_vj_steuerung", None)
+        if st is None:
+            from src.ui.vj.bildschirm_fenster import BildschirmSteuerung
+            st = self._vj_steuerung = BildschirmSteuerung(self._state, self)
+        return st
+
+    def vj_bildschirme_oeffnen(self, fid: int | None = None) -> None:
+        from src.ui.vj.bildschirm_dialog import oeffnen
+        oeffnen(self, self._state, self.vj_steuerung(), fid)
+
     # ── Close ─────────────────────────────────────────────────────────────────
 
     @abbau_still
@@ -4760,6 +4781,15 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[MainWindow] audio capture shutdown error: {e}")
 
+        # VJ-1e: Abbau-Reihenfolge — ERST die Ausgabefenster schliessen
+        # (Blackout-Abos ab, Masken-Versorger aus), DANN die Renderer, DANN
+        # der OutputManager.
+        try:
+            _vj_st = getattr(self, "_vj_steuerung", None)
+            if _vj_st is not None:
+                _vj_st.schliessen()
+        except Exception as e:
+            print(f"[MainWindow] vj fenster shutdown error: {e}")
         # VJ-1d: Bildschirm-Renderer VOR dem OutputManager anhalten (join) und
         # ihr Blackout-Abo abmelden — sonst rechnet ein Thread weiter, waehrend
         # der Ausgang abgebaut wird.

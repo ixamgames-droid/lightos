@@ -196,6 +196,10 @@ class BildschirmAngaben:
     texte: list[str] = field(default_factory=lambda: [""] * TEXT_PLAETZE)
     schrift: str = ""
     textfarbe: str = "#ffffff"
+    #: VJ-1e (Entscheidung 06.12.2026): „Alles Weiss“ zieht den Master
+    #: hoechstens auf diesen Anteil (Prozent, Standard 100). Ein Beamer im
+    #: Gesicht des Publikums darf so gedrosselt weiss werden.
+    weiss_grenze: int = 100
 
     def normalisiert(self) -> BildschirmAngaben:
         def zahl(v, d, lo, hi):
@@ -217,7 +221,8 @@ class BildschirmAngaben:
             breite_m=zahl(self.breite_m, 2.0, 0.05, 100.0),
             hoehe_m=zahl(self.hoehe_m, 1.125, 0.05, 100.0),
             render_b=rb, render_h=rh, texte=texte,
-            schrift=str(self.schrift or "")[:80], textfarbe=farbe)
+            schrift=str(self.schrift or "")[:80], textfarbe=farbe,
+            weiss_grenze=int(round(zahl(self.weiss_grenze, 100, 0, 100))))
 
     def als_json(self) -> str:
         n = self.normalisiert()
@@ -225,7 +230,8 @@ class BildschirmAngaben:
             "version": 1, "monitor": n.monitor, "breite_m": n.breite_m,
             "hoehe_m": n.hoehe_m, "render_b": n.render_b,
             "render_h": n.render_h, "texte": n.texte, "schrift": n.schrift,
-            "textfarbe": n.textfarbe}, ensure_ascii=False, sort_keys=True)
+            "textfarbe": n.textfarbe, "weiss_grenze": n.weiss_grenze},
+            ensure_ascii=False, sort_keys=True)
 
 
 def angaben_aus_json(text) -> BildschirmAngaben:
@@ -239,7 +245,7 @@ def angaben_aus_json(text) -> BildschirmAngaben:
         d = {}
     a = BildschirmAngaben()
     for k in ("monitor", "breite_m", "hoehe_m", "render_b", "render_h",
-              "texte", "schrift", "textfarbe"):
+              "texte", "schrift", "textfarbe", "weiss_grenze"):
         if k in d:
             setattr(a, k, d[k])
     if not isinstance(a.texte, list):
@@ -378,13 +384,32 @@ def bildschirm_patchen(state, zeilen: int = 2, spalten: int = 2, *,
     return fid
 
 
-def weiss_attrs() -> dict[str, int]:
+def weiss_attrs(grenze_prozent: float = 100) -> dict[str, int]:
     """„Alles Weiss“ fuer einen Bildschirm (Entscheidung 06.12.2026: ein
-    Beamer ist auch Lichtquelle): Master und Bereichs-Dimmer voll, Farbe weiss,
-    Inhalt Vollfarbe, Strobe offen, kein Text. Basis-Schluessel — sie
-    spiegeln auf alle Bereiche (``_apply_fixture_map``, X-6)."""
+    Beamer ist auch Lichtquelle): Master auf die Weiss-Grenze (Standard
+    100 %), Bereichs-Dimmer voll, Farbe weiss, Inhalt Vollfarbe, Strobe offen,
+    kein Text. Basis-Schluessel spiegeln auf alle Bereiche
+    (``_apply_fixture_map``, X-6) — die Bereichs-Dimmer stehen deshalb
+    ausdruecklich als ``intensity#1..#16`` drin, sonst wirkte die Grenze
+    doppelt (Master x Bereich)."""
     from .katalog import nach_schluessel
     voll = nach_schluessel("vollfarbe")
-    return {"intensity": 255, "color_r": 255, "color_g": 255, "color_b": 255,
-            "strobe": 0, "vj_text": 0,
-            "vj_inhalt": dmx_bereich(voll.id)[0] if voll else STUFE}
+    try:
+        g = float(grenze_prozent)
+    except (TypeError, ValueError):
+        g = 100.0
+    g = 100.0 if g != g else max(0.0, min(100.0, g))
+    attrs = {"intensity": int(round(255 * g / 100.0)),
+             "color_r": 255, "color_g": 255, "color_b": 255,
+             "strobe": 0, "vj_text": 0,
+             "vj_inhalt": dmx_bereich(voll.id)[0] if voll else STUFE}
+    groesst = max(z * s for z, s in RASTER)
+    for k in range(1, groesst + 1):
+        attrs[f"intensity#{k}"] = 255
+    return attrs
+
+
+def weiss_attrs_fuer(fx) -> dict[str, int]:
+    """:func:`weiss_attrs` mit der Weiss-Grenze aus den Angaben des Geraets."""
+    a = angaben_aus_json(getattr(fx, "bildschirm_angaben", "") or "")
+    return weiss_attrs(a.weiss_grenze)
