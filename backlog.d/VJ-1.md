@@ -1,6 +1,7 @@
 ID: VJ-1
 Prioritaet: P2
-Status: todo
+Status: teils
+Status-Notiz: Teil 1 (Recherche, Messung, Qt-freier Kern) geliefert; Geraet, Sperre, Renderer, Fenster, VC und Vorschau offen
 Nach: VIZ-53
 Titel: Visuals auf Bildschirmen: Musik-Effekte, Laufschrift und Tunnel ueber HDMI und mehrere Monitore (VJ-Ausgabe)
 
@@ -20,3 +21,7 @@ Titel: Visuals auf Bildschirmen: Musik-Effekte, Laufschrift und Tunnel ueber HDM
 **Entscheidung des Projektinhabers vom 29.11.2026:** VJ-1 ist das naechste grosse Vorhaben.
 
 **Ergaenzung des Projektinhabers (02.12.2026):** Beim Funktionsumfang an gaengigen VJ-Programmen orientieren; als Vorbild ist Resolume genannt: was es dort an Effekten und Funktionen gibt, soll LightOS auch unterstuetzen, und zwar moeglichst vollstaendig („alle“ solche Funktionen; eigene Umsetzung, keine Abhaengigkeit von Resolume). Ausserdem soll sich ein Bildschirm oder Beamer in mehrere Bereiche aufteilen lassen (z. B. 4 kleinere Bereiche oder beliebig viele Elemente), und jeder Bereich zeigt einen eigenen Inhalt. Fuer VJ-1 heisst das: Schritt 4 umfasst auch die Aufteilung EINES Ausgangs in Bereiche (mindestens Raster 2 x 2 mit je eigenem Effekt). Die vollstaendige Ziel-Liste (Ebenen, Mischmodi, Effekte, Quellen, Takt/Audio, Masken/Warping/Soft-Edge, Steuerung, NDI/Spout/Syphon) mit der Einteilung erster Meilenstein/spaeter steht in VJ-2.
+
+**Bauplan und Teil 1 (2026-12-06):** Bauplan aus drei Entwuerfen: Der Bildschirm wird ein DMX-Geraet (fixture_type screen) in einem gesperrten Bildschirm-Universum, damit Programmer, Szenen, Cues, VC, Gruppen, GM und BLACKOUT ohne neue Steuerstrecke wirken; Bild per numpy im eigenen Thread, Anzeige per QPainter im Vollbild, 3D-Vorschau mit demselben Bild. Schritte: 1a Recherche/Messung, 1b Qt-freier Kern, 1c Geraet plus Sperre, 1d Compositor/Renderer, 1e Ausgabefenster, 1f VC „Bildschirm schwarz", 1g Vorschau, 1h Abnahme. Geliefert (1a+1b): docs/VJ_AUSGABE_RECHERCHE.md (Monitor/Beamer/Wayland, NovaStar/Colorlight, NDI-Lizenz und ARM64, Spout/Syphon, QPainter gegen QRhi, Shader-Lizenzen, mit Quellen) und Messwerte Linux (Tunnel 640x360 rund 7 ms, 2x2 rund 5 ms, 44-Hz-Takt ohne messbaren Versatz); tools/vj_messung.py (Vollbild nur mit LIGHTOS_ECHTE_AUSGABE=1); src/core/vj mit Katalog (IDs nur angehaengt, Stufen zu je 8, 0 = schwarz), Inhalten (Vollfarbe, Verlauf, Tunnel, Ringe, Partikel, Spektrum, 17 Matrix-Algorithmen grob 32x18 hochskaliert, Bild/GIF/Video ueber den FM-81-Leser, ohne PyAV klare Meldung) und Takt (Tempo-Bus mit Hochrechnung ueber den neuen Vorschub-Zeitstempel, Freilauf, Halt bei Freeze). Tests tests/test_vj1_messwerkzeug.py, tests/test_vj1_inhalte.py, tests/test_vj1_takt.py.
+
+**Offen:** Messung auf Windows ARM64 und x64 (Rechner B/D), Schritte 1c bis 1h.

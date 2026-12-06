@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""VJ-1a: Leistungsmessung fuer die Bildschirm-Ausgabe (numpy-Renderer).
+
+Misst auf DIESEM Rechner, ob der geplante Weg (numpy im eigenen Thread,
+Anzeige per QPainter) traegt — bevor Fenster und Renderer gebaut werden:
+
+* **render**  Renderzeit je Inhalt (``src/core/vj/inhalte``) bei 640x360 und
+              960x540 und fuer ein 2x2-Raster (vier Bereiche) — Median, p95.
+* **jitter**  Takt-Treue einer 44-Hz-Schleife (wie der DMX-Ausgabe-Thread:
+              Schlaf bis zur Deadline) ohne und mit laufendem Render-Thread
+              (Tunnel, 30 fps). Gemessen wird die Verspaetung je Takt.
+* **anzeige** (nur mit ``--anzeigen``) Zeichenzeit von ``drawImage`` in einem
+              Qt-Fenster, das die gerenderten Bilder zeigt.
+
+    python tools/vj_messung.py                       # render + jitter, Tabelle
+    python tools/vj_messung.py --dauer 5 --json m.json
+    python tools/vj_messung.py --anzeigen            # Fenster 640x360
+    LIGHTOS_ECHTE_AUSGABE=1 python tools/vj_messung.py --anzeigen --vollbild
+        (Windows: venv/Scripts/python.exe, Linux/macOS: ./venv/bin/python)
+
+Sicherheitsregel (STAB-39): **Vollbild nur mit LIGHTOS_ECHTE_AUSGABE=1**
+(und ``--vollbild``). Ohne die Freigabe oeffnet das Werkzeug ein normales
+Fenster mit Probelauf-Hinweis im Titel; unter ``QT_QPA_PLATFORM=offscreen``
+laeuft es ohne Bildschirm durch. Das Werkzeug liest und schreibt keine
+App-Daten und oeffnet keine DMX-Ausgabe.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import statistics
+import sys
+import threading
+import time
+
+_WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _WURZEL not in sys.path:
+    sys.path.insert(0, _WURZEL)
+
+from src.core.vj import inhalte, katalog          # noqa: E402
+
+GROESSEN = ((640, 360), (960, 540))
+TAKT_HZ = 44.0
+RENDER_FPS = 30.0
+FREIGABE_VAR = "LIGHTOS_ECHTE_AUSGABE"
+#: Inhalte, deren Renderzeit gemessen wird (Schluessel aus dem Katalog).
+MESS_INHALTE = ("tunnel", "ringe", "partikel", "spektrum", "verlauf",
+                "vollfarbe", "matrix_chase", "matrix_plasma")
+
+
+# ── Freigabe ───────────────────────────────────────────────────────────────
+
+def vollbild_erlaubt() -> bool:
+    """Vollbild nur mit ausdruecklicher Freigabe der echten Ausgabe."""
+    return (os.environ.get(FREIGABE_VAR) or "").strip() == "1"
+
+
+def anzeige_modus(vollbild_gewuenscht: bool) -> str:
+    """``"vollbild"`` nur bei Wunsch UND Freigabe, sonst ``"fenster"``."""
+    return "vollbild" if (vollbild_gewuenscht and vollbild_erlaubt()) else "fenster"
+
+
+# ── Messen ─────────────────────────────────────────────────────────────────
+
+def _kennzahlen(werte_ms: list[float]) -> dict:
+    if not werte_ms:
+        return {"n": 0, "median_ms": 0.0, "p95_ms": 0.0, "max_ms": 0.0}
+    s = sorted(werte_ms)
+    p95 = s[min(len(s) - 1, int(round(0.95 * (len(s) - 1))))]
+    p99 = s[min(len(s) - 1, int(round(0.99 * (len(s) - 1))))]
+    return {"n": len(s), "median_ms": round(statistics.median(s), 3),
+            "p95_ms": round(p95, 3), "p99_ms": round(p99, 3), "max_ms": round(s[-1], 3)}
+
+
+def messe_render(bilder: int = 30, groessen=None, schluessel=None) -> list[dict]:
+    """Renderzeit je Inhalt und Groesse; dazu ein 2x2-Raster (Tunnel, Ringe,
+    Partikel, Spektrum, je ein Viertel)."""
+    groessen = GROESSEN if groessen is None else groessen
+    schluessel = MESS_INHALTE if schluessel is None else schluessel
+    ergebnisse = []
+    for b, h in groessen:
+        for k in schluessel:
+            e = katalog.nach_schluessel(k)
+            gen = inhalte.erzeuger_fuer(e.id)
+            gen.bild(b, h, inhalte.Kontext())             # Caches fuellen
+            zeiten = []
+            for i in range(bilder):
+                ktx = inhalte.Kontext(beat=i / RENDER_FPS * 2.0, zeit=i / RENDER_FPS)
+                t0 = time.perf_counter()
+                gen.bild(b, h, ktx)
+                zeiten.append((time.perf_counter() - t0) * 1000.0)
+            ergebnisse.append({"inhalt": k, "groesse": f"{b}x{h}", **_kennzahlen(zeiten)})
+        viertel = [inhalte.erzeuger_fuer(katalog.nach_schluessel(k).id)
+                   for k in ("tunnel", "ringe", "partikel", "spektrum")]
+        hb, hh = b // 2, h // 2
+        zeiten = []
+        for i in range(bilder + 1):
+            ktx = inhalte.Kontext(beat=i / RENDER_FPS * 2.0)
+            t0 = time.perf_counter()
+            bild = inhalte.np.empty((h, b, 3), inhalte.np.uint8)
+            for j, gen in enumerate(viertel):
+                y, x = (j // 2) * hh, (j % 2) * hb
+                bild[y:y + hh, x:x + hb] = gen.bild(hb, hh, ktx)
+            if i:                                          # erstes = Caches
+                zeiten.append((time.perf_counter() - t0) * 1000.0)
+        ergebnisse.append({"inhalt": "2x2 (4 Inhalte)", "groesse": f"{b}x{h}",
+                           **_kennzahlen(zeiten)})
+    return ergebnisse
+
+
+class _RenderLast(threading.Thread):
+    """Render-Thread wie geplant: Tunnel mit 30 fps, Schlaf bis zur Deadline."""
+
+    def __init__(self, b: int, h: int):
+        super().__init__(name="vj-messung-render", daemon=True)
+        self.b, self.h = b, h
+        self.halt = threading.Event()
+        self.bilder = 0
+        self.letztes = None
+
+    def run(self):
+        gen = inhalte.erzeuger_fuer(katalog.nach_schluessel("tunnel").id)
+        schritt = 1.0 / RENDER_FPS
+        start = naechster = time.perf_counter()
+        while not self.halt.is_set():
+            t = time.perf_counter() - start
+            self.letztes = gen.bild(self.b, self.h, inhalte.Kontext(beat=t * 2.0, zeit=t))
+            self.bilder += 1
+            naechster += schritt
+            rest = naechster - time.perf_counter()
+            if rest > 0:
+                self.halt.wait(rest)
+            else:
+                naechster = time.perf_counter()
+
+
+def messe_takt(dauer: float, last: "_RenderLast | None" = None) -> dict:
+    """Verspaetung einer 44-Hz-Schleife (Deadline-Schlaf wie der Ausgabe-Thread)."""
+    schritt = 1.0 / TAKT_HZ
+    spaet = []
+    if last is not None:
+        last.start()
+    try:
+        start = naechster = time.perf_counter() + schritt
+        ende = start + max(0.05, float(dauer))
+        while True:
+            rest = naechster - time.perf_counter()
+            if rest > 0:
+                time.sleep(rest)
+            jetzt = time.perf_counter()
+            spaet.append((jetzt - naechster) * 1000.0)
+            if jetzt >= ende:
+                break
+            naechster += schritt
+    finally:
+        if last is not None:
+            last.halt.set()
+            last.join(2.0)
+    erg = _kennzahlen(spaet)
+    if last is not None:
+        erg["render_fps"] = round(last.bilder / max(1e-6, dauer), 1)
+    return erg
+
+
+def messe_jitter(dauer: float, groessen=None) -> list[dict]:
+    groessen = GROESSEN if groessen is None else groessen
+    zeilen = [{"last": "ohne Renderer", **messe_takt(dauer)}]
+    for b, h in groessen:
+        zeilen.append({"last": f"Tunnel {b}x{h} @ 30 fps",
+                       **messe_takt(dauer, _RenderLast(b, h))})
+    return zeilen
+
+
+# ── Anzeige (Qt) ───────────────────────────────────────────────────────────
+
+def erzeuge_fenster(b: int, h: int, vollbild_gewuenscht: bool):
+    """Anzeigefenster; Vollbild NUR bei Freigabe (siehe Modulkopf)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtWidgets import QWidget
+
+    class Fenster(QWidget):
+        def __init__(self):
+            super().__init__()
+            self.bild = None
+            self.zeichen_ms: list[float] = []
+            self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+
+        def zeige(self, feld):
+            self._feld = feld                              # Speicher am Leben halten
+            hh, bb = feld.shape[:2]
+            self.bild = QImage(feld.data, bb, hh, 3 * bb, QImage.Format.Format_RGB888)
+            self.update()
+
+        def paintEvent(self, _ev):
+            t0 = time.perf_counter()
+            p = QPainter(self)
+            if self.bild is None:
+                p.fillRect(self.rect(), Qt.GlobalColor.black)
+            else:
+                p.drawImage(self.rect(), self.bild)
+            p.end()
+            self.zeichen_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    f = Fenster()
+    modus = anzeige_modus(vollbild_gewuenscht)
+    titel = "LightOS VJ-Messung"
+    if modus != "vollbild":
+        titel += " — PROBELAUF (Fenster, kein Vollbild)"
+    f.setWindowTitle(titel)
+    f.resize(b, h)
+    f.modus = modus
+    return f
+
+
+def messe_anzeige(dauer: float, b: int, h: int, vollbild_gewuenscht: bool) -> dict:
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    f = erzeuge_fenster(b, h, vollbild_gewuenscht)
+    if f.modus == "vollbild":
+        f.showFullScreen()
+    else:
+        f.show()
+    gen = inhalte.erzeuger_fuer(katalog.nach_schluessel("tunnel").id)
+    start = time.perf_counter()
+    try:
+        while time.perf_counter() - start < max(0.05, float(dauer)):
+            t = time.perf_counter() - start
+            f.zeige(gen.bild(b, h, inhalte.Kontext(beat=t * 2.0)))
+            f.repaint()
+            app.processEvents()
+            time.sleep(1.0 / RENDER_FPS)
+        erg = {"modus": f.modus, "vollbild": f.isFullScreen(),
+               "fenster": f"{f.width()}x{f.height()}", **_kennzahlen(f.zeichen_ms)}
+    finally:
+        f.close()
+        f.deleteLater()
+        app.processEvents()
+    return erg
+
+
+# ── Ausgabe ────────────────────────────────────────────────────────────────
+
+def als_tabelle(daten: dict) -> str:
+    z = ["| Inhalt | Groesse | Median ms | p95 ms | max ms |", "|---|---|---|---|---|"]
+    for r in daten.get("render", []):
+        z.append(f"| {r['inhalt']} | {r['groesse']} | {r['median_ms']:.2f} | "
+                 f"{r['p95_ms']:.2f} | {r['max_ms']:.2f} |")
+    z += ["", "| 44-Hz-Takt | Verspaetung Median ms | p99 ms | max ms | Render-fps |",
+          "|---|---|---|---|---|"]
+    for r in daten.get("jitter", []):
+        z.append(f"| {r['last']} | {r['median_ms']:.2f} | {r['p99_ms']:.2f} | "
+                 f"{r['max_ms']:.2f} | {r.get('render_fps', '-')} |")
+    if daten.get("anzeige"):
+        a = daten["anzeige"]
+        z += ["", f"drawImage ({a['modus']}, {a['fenster']}): Median {a['median_ms']:.2f} ms, "
+                  f"p95 {a['p95_ms']:.2f} ms"]
+    return "\n".join(z)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="VJ-1a: Render- und Taktmessung")
+    ap.add_argument("--dauer", type=float, default=3.0, help="Sekunden je Taktmessung")
+    ap.add_argument("--bilder", type=int, default=30, help="Bilder je Rendermessung")
+    ap.add_argument("--nur", choices=("render", "jitter", "alles"), default="alles")
+    ap.add_argument("--anzeigen", action="store_true", help="Qt-Fenster messen")
+    ap.add_argument("--vollbild", action="store_true",
+                    help=f"Vollbild (nur mit {FREIGABE_VAR}=1)")
+    ap.add_argument("--json", help="Ergebnis zusaetzlich als JSON hierhin")
+    a = ap.parse_args(argv)
+    if a.vollbild and not vollbild_erlaubt():
+        print(f"Hinweis: kein Vollbild ohne {FREIGABE_VAR}=1 - Messung im Fenster.",
+              file=sys.stderr)
+    daten: dict = {"python": sys.version.split()[0], "plattform": sys.platform,
+                   "numpy": inhalte.np.__version__}
+    if a.nur in ("render", "alles"):
+        daten["render"] = messe_render(max(1, a.bilder))
+    if a.nur in ("jitter", "alles"):
+        daten["jitter"] = messe_jitter(a.dauer)
+    if a.anzeigen:
+        daten["anzeige"] = messe_anzeige(a.dauer, 640, 360, a.vollbild)
+    print(als_tabelle(daten))
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as fh:
+            json.dump(daten, fh, indent=2, ensure_ascii=False)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
