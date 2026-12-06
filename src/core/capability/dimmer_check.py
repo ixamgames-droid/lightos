@@ -457,20 +457,18 @@ def befunde_lshow(path: str) -> list[Finding]:
 
 
 def _basiswert_auf_dimmer(show: dict, fid: int) -> bool:
-    """Haelt ein gespeicherter Basiswert/Programmer-Wert den Dimmer oben?
+    """Haelt ein gespeicherter Basiswert den Dimmer oben?
 
-    ``base_levels``/``programmer`` sind ``{fid: {attribut: wert}}`` — sie wirken
-    ohne jede laufende Funktion. Ohne diese Ausnahme bekaeme eine Show, die den
-    Dimmer bewusst fest auf 255 legt, eine Warnung fuer etwas Richtiges.
+    ``base_levels`` ist ``{fid: {attribut: wert}}`` und wirkt ohne jede laufende
+    Funktion. Ohne diese Ausnahme bekaeme eine Show, die den Dimmer bewusst fest
+    auf 255 legt, eine Warnung fuer etwas Richtiges. Der Block ``programmer``
+    zaehlt nicht: er wird beim Laden verworfen (UI-148).
     """
-    for block in ("base_levels", "programmer"):
-        werte = show.get(block)
-        if not isinstance(werte, dict):
-            continue
-        attrs = werte.get(str(fid)) or werte.get(fid)
-        if not isinstance(attrs, dict):
-            continue
-        for attr, val in attrs.items():
-            if str(attr).split("#", 1)[0].lower() in DIMMER_ATTRS and _zahl(val) > 0:
-                return True
-    return False
+    werte = show.get("base_levels")
+    if not isinstance(werte, dict):
+        return False
+    attrs = werte.get(str(fid)) or werte.get(fid)
+    if not isinstance(attrs, dict):
+        return False
+    return any(str(attr).split("#", 1)[0].lower() in DIMMER_ATTRS and _zahl(val) > 0
+               for attr, val in attrs.items())

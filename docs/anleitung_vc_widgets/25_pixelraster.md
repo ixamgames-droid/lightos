@@ -16,7 +16,7 @@ Die Zeichnung ist eine **eigene Ausgabe-Ebene**, nicht der Programmer:
 
 ## So sieht es aus & Bedienung im Betrieb
 
-- **Oben die Knopfleiste:** **Pinsel**, **Radierer**, **Füllen** (das aktive Werkzeug ist blau), **Farbe** (Farbfeld, öffnet den Farbwähler wie bei der Farb-Kachel und schaltet auf Pinsel), **Auflösung** (`1×1` → `2×2` → `4×4`), **Löschen**, **Merken**, **Abruf**.
+- **Oben die Knopfleiste:** **Pinsel**, **Radierer**, **Füllen** (das aktive Werkzeug ist blau), **Farbe** (Farbfeld, öffnet den Farbwähler wie bei der Farb-Kachel und schaltet auf Pinsel), **Auflösung** (`1×1` → `2×2` → `4×4`), **Löschen**, **Merken**, **Abruf**. Ist das Element schmal, bricht die Leiste in eine zweite Reihe um, damit jede Beschriftung lesbar bleibt; reicht es trotzdem nicht, wird hinten mit „…“ gekürzt. Mit der Maus über einem Knopf zeigt ein Hinweis, was er tut.
 - **Mitte das Raster:** belegte Zellen grau, gemalte in ihrer Farbe. Leere Plätze der Gruppe bleiben schwarz.
 - **Rechts der Pegel-Regler** (gelb, Zahl in Prozent): wie stark die Zeichnung über dem Rest liegt. 0 = Zeichnung unsichtbar, nichts geht verloren.
 
@@ -26,17 +26,19 @@ Die Zeichnung ist eine **eigene Ausgabe-Ebene**, nicht der Programmer:
 | **Radierer** | Macht Zellen wieder durchsichtig; dort gilt wieder, was darunter läuft. |
 | **Füllen** | Färbt die zusammenhängende Fläche gleicher Farbe (auch eine leere Fläche). |
 | **Auflösung** | Fasst 2 × 2 bzw. 4 × 4 Zellen zu einem Malpunkt zusammen (Hilfslinien zeigen die Blöcke). Die Zeichnung bleibt in voller Auflösung erhalten, Umschalten verliert nichts. |
-| **Löschen** | Erster Tipp macht den Knopf rot („Sicher?“), ein zweiter Tipp innerhalb von 3 Sekunden löscht die ganze Zeichnung. |
+| **Löschen** | Erster Tipp macht den Knopf rot („Sicher?“), ein zweiter Tipp innerhalb von 3 Sekunden löscht die ganze Zeichnung. Nach Ablauf der 3 Sekunden steht wieder „Löschen“ auf dem Knopf; was angezeigt wird, gilt. |
 | **Merken / Abruf** | Merken legt die aktuelle Zeichnung als Bild beim Element ab (bis zu 12, das älteste fällt heraus). Abruf lädt die gemerkten Bilder der Reihe nach („Abruf 2/3“). |
 
 Mit **Touch-Lock** ist das Element gesperrt. Im **Bearbeiten-Modus** verschiebt und skaliert Ziehen das Element, es malt nichts. **Am Finger** ist das Raster ein Bedienelement wie ein Fader: Wischen malt, die Konsole scrollt nicht. Im Touch-Modus sind alle Knöpfe und der Pegel-Regler mindestens 44 px groß; ist das Element schmal, bricht die Knopfleiste in eine zweite Zeile um.
 
 ## Einstellungen
 
-Doppelklick im Bearbeiten-Modus öffnet „Pixelraster Einstellungen“ (nicht im Kiosk): **Beschriftung** und **Gruppe (Raster)**. Im **Inspector** öffnet „Gruppe zuordnen…“ denselben Dialog, „Raster neu lesen“ übernimmt spätere Änderungen an der Gruppe. Ein Wechsel der Gruppe verwirft die Zeichnung nicht; Zellen außerhalb des neuen Rasters geben nur nichts aus.
+Doppelklick im Bearbeiten-Modus öffnet „Pixelraster Einstellungen“ (nicht im Kiosk): **Beschriftung** und **Raster aus** — entweder eine **Gruppe** oder ein **Matrix-Gerät**. Als Matrix-Gerät steht jedes Gerät mit mehreren Farbköpfen in der Liste (Panel mit Rasterform, LED-Leiste); sein Raster ist seine Kopf-Matrix, eine Gruppe braucht es dafür nicht. Eine Matrix aus dem Matrix-Assistenten, die über mehrere Universen läuft, steht als Ganzes über ihre Gesamtgruppe („… · Matrix (ganze Matrix)“); ihre Teile einzeln ebenfalls. Im **Inspector** öffnet „Raster zuordnen…“ denselben Dialog, „Raster neu lesen“ übernimmt spätere Änderungen an der Gruppe. Ein Wechsel der Bindung verwirft die Zeichnung nicht; Zellen außerhalb des neuen Rasters geben nur nichts aus.
+
+Die Gruppe wird über ihre feste Kennung gemerkt: **Umbenennen löst die Bindung nicht**, das Element zeigt danach den neuen Namen. Eine gelöschte und unter demselben Namen neu angelegte Gruppe ist eine andere Gruppe — das Element meldet dann „Gruppe … fehlt“. Ältere Shows, deren Pixelraster nur den Gruppennamen kennen, laden weiter; die Kennung wird beim Laden nachgetragen.
 
 ## Speichern
 
-Gespeichert werden beim Element: Gruppe, Zeichnung, gemerkte Bilder, Pegel, Farbe, Werkzeug und Auflösung. Malen gilt als Änderung an der Show (Rückfrage beim Schließen); Werkzeug, Farbe, Auflösung, Pegel und Abruf sind Bedienung. **Achtung:** Eine Show mit Zeichnung und Pegel über 0 gibt die Zeichnung nach dem Laden sofort aus, wie ein Fader seinen gespeicherten Wert. Shows ohne Pixelraster laden unverändert.
+Gespeichert werden beim Element: Gruppe (Name und Kennung) bzw. Matrix-Gerät, Zeichnung, gemerkte Bilder, Pegel, Farbe, Werkzeug und Auflösung. Malen gilt als Änderung an der Show (Rückfrage beim Schließen); Werkzeug, Farbe, Auflösung, Pegel und Abruf sind Bedienung. **Achtung:** Eine Show mit Zeichnung und Pegel über 0 gibt die Zeichnung nach dem Laden sofort aus, wie ein Fader seinen gespeicherten Wert. Shows ohne Pixelraster laden unverändert.
 
-Noch nicht: direkte Bindung an ein einzelnes Matrix-Gerät ohne Gruppe (bis dahin eine Kopf-Gruppe anlegen, z. B. per „Köpfe einzeln → Raster“), Mischart neben „Überblenden“.
+Noch nicht: Bedienung in der Handy-Konsole, Mischart neben „Überblenden“.

@@ -211,6 +211,7 @@ nicht.
 | python-osc | OK (pure-Python) |
 | pyserial | OK (pure-Python) |
 | SQLAlchemy | OK (pure-Python) |
+| av (PyAV, Video auf der Matrix) | ARM64-Wheel vorhanden (18.1.1, win_arm64) |
 | **python-rtmidi** | optional, Build noetig (MSVC Build Tools) |
 
 Stand: 2026-05-25 (PyPI Latest Stable), QtWebEngine-Befund 2026-10 (XPLAT-45)

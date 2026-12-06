@@ -1,7 +1,7 @@
 {
   "anleitung": "erste_schritte",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py erste_schritte'.",
@@ -70,7 +70,7 @@
         900
       ],
       "marken": [],
-      "md5": "e4ea28e53cf9a631aad4959828ca486a"
+      "md5": "722dad664904201c418a08b225a5cb23"
     },
     {
       "datei": "07_patch_ein_geraet.png",
@@ -136,7 +136,7 @@
         900
       ],
       "marken": [],
-      "md5": "b74f6bd32100ade8f09870155b462917"
+      "md5": "a1468ff01c63921b6f311718129326c6"
     },
     {
       "datei": "13_buehne_auswahl.png",
@@ -147,7 +147,7 @@
         900
       ],
       "marken": [],
-      "md5": "a6555e8756ffb6fb320036f18bbcf877"
+      "md5": "9767f05ea82ebe92d84268eff1550f1a"
     },
     {
       "datei": "14_buehne_gm_blackout.gif",
@@ -165,7 +165,7 @@
         [],
         []
       ],
-      "md5": "9bcbaaaafc96e9ac9641ea2a79408557",
+      "md5": "3329f528387e273823a83c4ca2ac531d",
       "frames": 6,
       "dauern_ms": [
         1600,

@@ -188,10 +188,12 @@ oben rechts (Felder **Spalten:** und **Zeilen:**) bestimmst du die Anordnung.
 
 **Wichtig — Speichern:** Geänderte Platzierungen und Rastergröße werden **nicht** automatisch
 persistiert. Klick zum Sichern auf **Speichern** (LightOS bestätigt mit *„Gruppe … gespeichert."*).
-Ungespeicherte Änderungen gehen **ohne Rückfrage** verloren, sobald du die Gruppe wechselst,
-**Umbenennen**, **Ordner…**, **+ Neu**, **⧉ Matrizen zusammenlegen…** oder **Bearbeiten…** benutzt
-oder sich der Patch ändert —
-also vorher **Speichern**. (**Bearbeiten…** speichert seine eigenen Änderungen sofort.)
+Beim Wechsel von Gruppe, Reiter oder Sektion, bei **+ Neu**, **⧉ Matrizen zusammenlegen…** und
+**Bearbeiten…** sowie beim Schließen fragt LightOS bei ungespeicherten Änderungen nach:
+**Speichern**, **Verwerfen** oder **Zurück**. **Umbenennen** und **Ordner…** gelten sofort und
+lassen das Raster stehen. (**Bearbeiten…** speichert seine eigenen Änderungen sofort.)
+**↶ Rückgängig** / **↷ Wiederholen** über dem Raster (Strg+Z / Strg+Y im Editor) nehmen Änderungen
+an Raster und Rastergröße zurück, getrennt vom Rückgängig der Show.
 
 ![Fixture-Gruppe „Alle Mover" mit Raster](img/02_gruppen.png)
 

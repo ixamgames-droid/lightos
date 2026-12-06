@@ -23,25 +23,22 @@ def _lshow(show: dict) -> str:
     return path
 
 
-def _show(name: str, with_programmer: bool = False) -> dict:
+def _show(name: str) -> dict:
     # cue_stack UND snap tragen denselben Sentinel-Namen — beide werden NACH dem
     # efx_paths-Crash-Punkt geladen und sind damit diskriminierend fuer reset-first.
-    d = {
+    return {
         "version": "1.2", "patch": [],
         "cue_stacks": [CueStack(name).to_dict()],
         "library": {"folders": [], "snaps": [
             {"id": 1, "name": name, "folder": "", "values": {}}]},
     }
-    if with_programmer:
-        d["programmer"] = {"99": {"dimmer": 5}}
-    return d
 
 
 class TestStab19bLoadAtomic(unittest.TestCase):
 
     def test_crash_mid_load_no_frankenstein(self):
         os.environ.pop("LIGHTOS_STRICT", None)
-        ok, _ = load_show(_lshow(_show("SENTINEL_A", with_programmer=True)))
+        ok, _ = load_show(_lshow(_show("SENTINEL_A")))
         self.assertTrue(ok)
         st = get_state()
         self.assertEqual([s.name for s in st.cue_stacks], ["SENTINEL_A"])
@@ -75,10 +72,11 @@ class TestStab19bLoadAtomic(unittest.TestCase):
 
     def test_reset_state_clears_loaded_fields_mirror_guard(self):
         os.environ.pop("LIGHTOS_STRICT", None)
-        ok, _ = load_show(_lshow(_show("SENTINEL_A", with_programmer=True)))
+        ok, _ = load_show(_lshow(_show("SENTINEL_A")))
         self.assertTrue(ok)
         st = get_state()
-        self.assertTrue(st.cue_stacks and 99 in st.programmer and get_snap_library().snaps())
+        st.programmer = {99: {"dimmer": 5}}     # UI-148: Laden uebernimmt ihn nicht
+        self.assertTrue(st.cue_stacks and get_snap_library().snaps())
 
         _reset_state(st, emit_events=False, blackout_output=False)
 

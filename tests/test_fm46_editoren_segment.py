@@ -102,20 +102,20 @@ class EditorTest(_DbFall):
         return dlg, tab
 
     def test_spalte_nur_an_dimmern(self):
+        # FM-83: gezeichnete Auswahlzellen statt Zellen-Kombis — die
+        # Eintraege kommen ueber ``auswahl_eintraege``.
         _dlg, tab = self._neu()
         col = editor_module.SEGMENT_COL
-        self.assertIsInstance(tab._tbl.cellWidget(0, col), QComboBox)
-        self.assertIsNone(tab._tbl.cellWidget(1, col))
-        cb = tab._tbl.cellWidget(0, col)
-        self.assertEqual([cb.itemText(i) for i in range(cb.count())],
-                         ["—", "1", "2"])
+        self.assertEqual(tab.auswahl_eintraege(0, col), ["—", "1", "2"])
+        self.assertIsNone(tab.auswahl_eintraege(1, col))
+        self.assertEqual(tab.zelle_text(0, col), "—")
 
     def test_roundtrip_setzen_speichern_laden(self):
         dlg, tab = self._neu()
         col = editor_module.SEGMENT_COL
         # Ueber Kreuz: Dimmer 1 -> Segment 2, Dimmer 2 -> Segment 1.
-        tab._tbl.cellWidget(0, col).setCurrentIndex(2)
-        tab._tbl.cellWidget(2, col).setCurrentIndex(1)
+        tab.zelle_waehlen(0, col, 2)
+        tab.zelle_waehlen(2, col, 1)
         dlg._save()
         pid = dlg.saved_id
         self.assertIsNotNone(pid)
@@ -123,8 +123,8 @@ class EditorTest(_DbFall):
                          [1, None, 0, None, None, None, None])
         # Laden: der Wert steht wieder in der Spalte ...
         dlg2, tab2 = self._dialog(pid)
-        self.assertEqual(tab2._tbl.cellWidget(0, col).currentText(), "2")
-        self.assertEqual(tab2._tbl.cellWidget(2, col).currentText(), "1")
+        self.assertEqual(tab2.zelle_text(0, col), "2")
+        self.assertEqual(tab2.zelle_text(2, col), "1")
         # ... und ueberlebt ein zweites Speichern (`_save` baut Modi neu).
         dlg2._save()
         self.assertEqual(self._segmente_in_db(pid),
@@ -132,11 +132,12 @@ class EditorTest(_DbFall):
 
     def test_attributwechsel_verwirft_zuordnung(self):
         _dlg, tab = self._neu()
-        tab._tbl.cellWidget(0, editor_module.SEGMENT_COL).setCurrentIndex(1)
+        tab.zelle_waehlen(0, editor_module.SEGMENT_COL, 1)
         self.assertEqual(tab.channels[0]["segment"], 0)
         tab._set_attr(0, "shutter")
         self.assertIsNone(tab.channels[0]["segment"])
-        self.assertIsNone(tab._tbl.cellWidget(0, editor_module.SEGMENT_COL))
+        self.assertIsNone(tab.auswahl_eintraege(0, editor_module.SEGMENT_COL))
+        self.assertEqual(tab.zelle_text(0, editor_module.ATTR_COL), "shutter")
 
     def test_hinweis_erscheint_und_verschwindet(self):
         from src.core.dimmer_segmente import HINWEIS_TEXT
@@ -145,12 +146,12 @@ class EditorTest(_DbFall):
         self.assertEqual(tab.segment_hinweis_text(), HINWEIS_TEXT)
         # Eine Zuordnung: der Fehlt-Hinweis geht, die Teil-Zuordnung wird
         # benannt (Review-Befund 3).
-        tab._tbl.cellWidget(0, col).setCurrentIndex(1)
+        tab.zelle_waehlen(0, col, 1)
         self.assertIn("Kanal 3 hat kein", tab.segment_hinweis_text())
-        tab._tbl.cellWidget(2, col).setCurrentIndex(2)
+        tab.zelle_waehlen(2, col, 2)
         self.assertFalse(tab.segment_hinweis_sichtbar())
-        tab._tbl.cellWidget(0, col).setCurrentIndex(0)
-        tab._tbl.cellWidget(2, col).setCurrentIndex(0)
+        tab.zelle_waehlen(0, col, 0)
+        tab.zelle_waehlen(2, col, 0)
         self.assertEqual(tab.segment_hinweis_text(), HINWEIS_TEXT)
 
     def test_kein_hinweis_ohne_eigene_weiss_achse(self):
@@ -169,8 +170,7 @@ class EditorTest(_DbFall):
         self.assertTrue(tab.vorschlag_uebernehmen())
         self.assertEqual([c.get("segment") for c in tab.channels][:4],
                          [0, None, 1, None])
-        self.assertEqual(tab._tbl.cellWidget(2, editor_module.SEGMENT_COL)
-                         .currentText(), "2")
+        self.assertEqual(tab.zelle_text(2, editor_module.SEGMENT_COL), "2")
         self.assertFalse(tab.segment_hinweis_sichtbar())
 
     def test_kein_eindeutiger_vorschlag_meldet_sich(self):
@@ -284,9 +284,15 @@ class _BeideEditoren(_DbFall):
 
     @staticmethod
     def _zuordnen(tab, col, d1, d2):
-        """Dimmer 1 (Zeile 0) und Dimmer 2 (Zeile 2) per Spalte setzen."""
-        tab._tbl.cellWidget(0, col).setCurrentIndex(0 if d1 is None else d1 + 1)
-        tab._tbl.cellWidget(2, col).setCurrentIndex(0 if d2 is None else d2 + 1)
+        """Dimmer 1 (Zeile 0) und Dimmer 2 (Zeile 2) per Spalte setzen.
+        FM-83: der Editor zeichnet die Auswahl (``zelle_waehlen``), der
+        Generator hat weiter Zellen-Kombis."""
+        for row, d in ((0, d1), (2, d2)):
+            k = 0 if d is None else d + 1
+            if hasattr(tab, "zelle_waehlen"):
+                tab.zelle_waehlen(row, col, k)
+            else:
+                tab._tbl.cellWidget(row, col).setCurrentIndex(k)
 
     @staticmethod
     def _zeile_waehlen(tab, row):

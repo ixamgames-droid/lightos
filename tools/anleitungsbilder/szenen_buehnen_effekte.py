@@ -903,9 +903,9 @@ def _b03(ui):
 def _n03(ui):
     matrix_speichern_starten(ui)
     beleg_lauf(ui)
-    # Variante „Welle": dieselbe Matrix, Algorithmus Wave, Ursprung Mitte.
+    # Variante „Welle" (Schluessel Wave, FM-85): dieselbe Matrix, Ursprung Mitte.
     m = _mx(ui)
-    _combo_text(m._algo_combo, "Wave")
+    _combo_text(m._algo_combo, "Welle")
     ui.pump(0.2)
     _combo_daten(m._param_widgets["origin"], "center")
     knopf(m, "💾 Speichern").click()

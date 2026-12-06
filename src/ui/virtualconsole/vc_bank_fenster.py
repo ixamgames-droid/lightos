@@ -25,15 +25,23 @@ Die Lage des Fensters merkt sich ``popout_lage`` je Bank
 (``vc_bank_lagen`` in ``ui_prefs.json``) — Arbeitsplatz-Einstellung, kein
 Show-Inhalt: dieselbe Show auf einem Laptop mit einem Bildschirm soll nicht
 nach einem zweiten Bildschirm verlangen.
+
+Schritt 5 (frei blaettern): das Fenster hat eigene Knoepfe ◀/▶ und zeigt
+damit eine andere Bank als oben — dasselbe Fenster, derselbe Platz. Die
+bisherige Bank geht an ihren Platz auf der Flaeche zurueck, die neue zieht
+ein (``VCCanvas.bank_im_fenster_wechseln``). Baenke, die ein anderes Fenster
+zeigt, werden uebersprungen; an Bank 1/10 ist Schluss (wie oben). Das Pult
+folgt weiter nur der Seite oben.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QSize, Qt
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QFontMetrics, QPalette
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
 from src.ui.abbau import abbau_still
+from src.ui.weak_slots import weak_slot
 
 #: Hintergrund wie die Flaeche (``VCCanvas._bg``).
 _HINTERGRUND = "#0d1117"
@@ -71,7 +79,11 @@ class BankFlaeche(QWidget):
             rechts = max(rechts, g.right() + _RAND)
             unten = max(unten, g.bottom() + _RAND)
         self.setMinimumSize(QSize(rechts, unten))
-        self.resize(max(rechts, self.width()), max(unten, self.height()))
+        # Auf das Sichtfeld, nicht auf die alte Groesse: nach dem Blaettern
+        # (Schritt 5) bliebe sonst der Scrollweg der vorigen Bank stehen.
+        vp = self.parentWidget()
+        sicht = vp.size() if vp is not None else self.size()
+        self.resize(max(rechts, sicht.width()), max(unten, sicht.height()))
 
 
 class _BankScroll(QScrollArea):
@@ -97,7 +109,7 @@ class BankFenster(QWidget):
         self.bank = int(bank)
         self._lage_merker = None
         self._andocken_laeuft = False
-        self.setWindowTitle(f"Virtual Console — Bank {self.bank + 1}")
+        self._reihenfolge = None
         self.resize(1280, 800)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -107,11 +119,36 @@ class BankFenster(QWidget):
         leiste.setStyleSheet("background:#161b22;")
         ll = QHBoxLayout(leiste)
         ll.setContentsMargins(8, 4, 8, 4)
-        self.etikett = QLabel(f"Bank {self.bank + 1} — gelöst", leiste)
-        self.etikett.setStyleSheet("color:#e6edf3; font-weight:bold;")
-        ll.addWidget(self.etikett)
-        ll.addStretch(1)
         from .vc_style import touch_aktiv
+        # Schritt 5: eigene Blaettern-Knoepfe (wie oben: Touch 56x56 px).
+        kb, kh = (56, 56) if touch_aktiv() else (44, 28)
+        knopf_css = (
+            "QPushButton { background:#21262d; color:#58a6ff; border:1px solid"
+            " #30363d; border-radius:3px; font-size:12px; font-weight:bold; }"
+            "QPushButton:hover { background:#30363d; color:#e6edf3; }"
+            "QPushButton:disabled { color:#484f58; }")
+        self.knopf_zurueck = QPushButton("◀", leiste)
+        self.knopf_zurueck.setToolTip(
+            "Vorherige Bank in diesem Fenster (die Seite oben bleibt)")
+        self.knopf_vor = QPushButton("▶", leiste)
+        self.knopf_vor.setToolTip(
+            "Nächste Bank in diesem Fenster (die Seite oben bleibt)")
+        for k, schritt in ((self.knopf_zurueck, -1), (self.knopf_vor, 1)):
+            k.setFixedSize(kb, kh)
+            k.setStyleSheet(knopf_css)
+            k.clicked.connect(weak_slot(self._blaettern, schritt))
+        self.etikett = QLabel(leiste)
+        self.etikett.setStyleSheet("color:#e6edf3; font-weight:bold;")
+        # Feste Breite: ▶ bleibt beim Durchtippen unter dem Finger stehen.
+        f = self.etikett.font()
+        f.setBold(True)
+        breite = QFontMetrics(f).horizontalAdvance("Bank 10 — gelöst · leer")
+        self.etikett.setFixedWidth(breite + 16)
+        self.etikett.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ll.addWidget(self.knopf_zurueck)
+        ll.addWidget(self.etikett)
+        ll.addWidget(self.knopf_vor)
+        ll.addStretch(1)
         self.knopf_andocken = QPushButton("⇱ Andocken", leiste)
         self.knopf_andocken.setToolTip(
             "Bank zurück in die Virtual Console im Hauptfenster legen")
@@ -128,6 +165,49 @@ class BankFenster(QWidget):
         self.flaeche = BankFlaeche(self.bank)
         self.scroll.setWidget(self.flaeche)
         lay.addWidget(self.scroll)
+        self.anzeige_auffrischen()
+
+    # Schritt 5: frei blaettern --------------------------------------------
+
+    def _blaettern(self, schritt: int) -> None:
+        try:
+            self._canvas.bank_fenster_blaettern(self.bank, schritt)
+        except RuntimeError:
+            pass                       # Flaeche wird gerade abgebaut
+
+    def bank_wechseln(self, bank: int) -> None:
+        """Ab jetzt zeigt dieses Fenster Bank ``bank`` (die Widgets bringt
+        ``VCCanvas.bank_im_fenster_wechseln``). Die Lage gilt nun fuer die
+        neue Bank — beim naechsten Loesen dieser Bank geht das Fenster hier
+        auf, auch nach Bearbeiten (vorlaeufig angedockt, danach neu geloest)."""
+        self.bank = int(bank)
+        self.flaeche.bank_nummer = self.bank
+        self._reihenfolge = None        # Stapel-Reihenfolge neu erfassen
+        m = self._lage_merker
+        if m is not None:
+            try:
+                from .popout_lage import BankAblage
+                m.ablage_wechseln(BankAblage(self.bank))
+            except Exception as e:
+                print(f"[VC] Lage fuer Bank {self.bank + 1} nicht uebernommen: {e}")
+        # Neue Bank oben links zeigen (ihre Widgets liegen woanders).
+        self.scroll.horizontalScrollBar().setValue(0)
+        self.scroll.verticalScrollBar().setValue(0)
+        self.anzeige_auffrischen()
+
+    def anzeige_auffrischen(self) -> None:
+        """Titel, Etikett (mit „leer") und Knoepfe ◀/▶ zur gezeigten Bank."""
+        self.setWindowTitle(f"Virtual Console — Bank {self.bank + 1}")
+        leer = "" if self.widgets() else " · leer"
+        self.etikett.setText(f"Bank {self.bank + 1} — gelöst{leer}")
+        cv = self._canvas
+        try:
+            self.knopf_zurueck.setEnabled(
+                cv.naechste_freie_bank(self.bank, -1) is not None)
+            self.knopf_vor.setEnabled(
+                cv.naechste_freie_bank(self.bank, 1) is not None)
+        except (RuntimeError, AttributeError):
+            pass
 
     # Lage merken (wie das Popout, aber je Bank) ---------------------------
 

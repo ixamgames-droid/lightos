@@ -115,6 +115,10 @@ Sobald ein Wert im Programmer steht, zeigt die Kopfleiste ganz oben
 „● Programmer *n*“: So viele Werte (Gerät × Kanal) hält der Programmer gerade, im
 Bild 8 Dimmerwerte.
 
+Nach dem Laden einer Show und nach einem Neustart ist der Programmer immer leer, auch
+bei einer wiederhergestellten Sicherung. So geht keine Lampe ungewollt an. Was bleiben
+soll, speicherst du als Szene, Snap oder Cue.
+
 ## 4. Farbe: Reiter Color
 
 ![Reiter Color mit acht PARs](img/04_color.png)
@@ -142,7 +146,9 @@ Moving Heads. Hier wählst du **Spot 1** und **Spot 2**. Im Reiter stehen:
   Programmer. Zurücknehmen lassen sie sich deshalb nur über **Bearbeiten →
   Rückgängig** (**Strg+Z**), nicht mit dem Knopf **Rückgängig** im Programmer.
 - **Pan/Tilt-Speed:** mit dem Regler **Speed**, falls das Gerät so einen Kanal hat.
-- **Position-Tool (XY-Pad)**: ein aufklappbares Pad zum Ziehen.
+- **Position-Tool (XY-Pad)**: ein aufklappbares Pad zum Ziehen. Punkt und
+  Anzeige **P:/T:** zeigen die aktuellen Pan/Tilt-Werte im Programmer, auch
+  nach einem Befehl in der Befehlszeile oder nach Rückgängig/Wiederholen.
 - Die Regler **Pan** und **Tilt**.
 
 Mit Moving Heads in der Auswahl erscheinen außerdem die Reiter **Mapping** und
@@ -183,8 +189,12 @@ Der offene Reiter bleibt beim Wechsel der Auswahl stehen, solange es ihn noch gi
 3. Die Palette erscheint als Kachel **(3)**. Ein Klick darauf überträgt ihre Werte
    auf die aktuelle Auswahl. Ist nichts gewählt, passiert nichts außer dem Hinweis
    „Keine Geräte ausgewählt“. Rechtsklick auf die Kachel öffnet ein Menü mit
-   **Anwenden**, **Überschreiben (Programmer)**, **In Ordner verschieben…** und
-   **Löschen**.
+   **Anwenden**, **Überschreiben (Programmer)**, **Umbenennen…**,
+   **In Ordner verschieben…** und **Löschen**.
+
+Gibt es den Namen in diesem Reiter schon, hängt LightOS eine Zahl an („Rot (2)“) und
+sagt das oben neben dem Knopf. Lange Namen enden auf der Kachel mit „…“, der volle Name
+steht im Tooltip.
 
 Beim Aufzeichnen ohne Auswahl nimmt LightOS den ganzen Programmer-Inhalt.
 
@@ -200,6 +210,12 @@ Damit findest du Geräte auf der Bühne wieder:
    Pan/Tilt in die Mitte (Tastenkürzel **H**).
 2. **Abdunkeln** dimmt alle *nicht* gewählten Geräte auf etwa 30 %
    (Tastenkürzel **Umschalt+H**).
+
+   Steht der Cursor in einem Eingabefeld (zum Beispiel in der Befehlszeile),
+   gehen Buchstaben und die Leertaste in das Feld. **H**, **Umschalt+H** und
+   die Leertaste (GO) lösen dort nichts aus. In der Befehlszeile ergänzt
+   **Tab** das angefangene Wort (`hig` wird zu `highlight`, `cl` zu `clear`),
+   der Cursor bleibt im Feld. **Umschalt+Tab** verlässt das Feld.
 3. In der **Lampen-Vorschau** leuchten die gewählten Wash-Lampen weiß.
 
 Beide Knöpfe schreiben echte Werte in den Programmer — nicht nur vorübergehend. Die

@@ -31,6 +31,7 @@ from PySide6.QtGui import (QPainter, QColor, QBrush, QPen, QFont, QPolygonF,
                             QPaintEngine)
 from src.core.app_state import (
     get_state, get_channels_for_patched, pixel_ring_segments, viz_model_for,
+    matrix_form_for,
     unapply_pan_tilt_orientation)
 from src.core.color_utils import visual_intensity, visual_rgb
 from src.core.stage.coords import world3d_to_live
@@ -77,6 +78,16 @@ LISTE_TOUCH_AB_BREITE = 1000
 ZOOM_REGLER_BREITE = 200
 ZOOM_REGLER_MIN = 80
 ZOOM_RAND = 10
+#: VIZ-116: unter dieser Viewport-Groesse (px) blendet sich die Minimap von
+#: selbst aus — sie laege sonst mitten ueber den Geraeten (900x600-Fenster).
+#: Der Schalter „Karte“ bleibt dabei unberuehrt; wird die Flaeche wieder
+#: groesser, kommt sie zurueck.
+MINIKARTE_AB_BREITE = 560
+MINIKARTE_AB_HOEHE = 400
+#: VIZ-116: die Zoom-Leiste belegt hoechstens diesen Anteil der Breite; danach
+#: wird sie kompakt (Regler kuerzer, dann ohne Titel/Regler) — vorher lag sie
+#: im kleinen Fenster in voller Laenge ueber der Buehne.
+ZOOM_LEISTE_ANTEIL = 0.6
 
 
 # ── Pan/Tilt-Winkel (EINE Quelle fuer 2D-Glyph, Info-Box UND 3D-Visualizer) ──
@@ -456,6 +467,74 @@ _C_FX_TEXT = QColor(210, 230, 255)
 _C_DUNKEL = QColor(18, 18, 22)
 
 
+#: VIZ-116: hoechstens so viele Zellen je Achse im 2D-Matrix-Symbol (ein
+#: 64x32-Vorhang bleibt sonst ein grauer Fleck).
+MATRIX_GLYPH_MAX_ZELLEN = 16
+#: VIZ-116: hoechstens so viele Punkte im Kranz eines Rings.
+MATRIX_GLYPH_MAX_RING = 48
+
+
+def matrix_glyph_raster(matrix_form: dict) -> tuple[str, int, int]:
+    """VIZ-116: ``(bauform, spalten, zeilen)`` des 2D-Symbols einer Matrix.
+    Ohne Assistenten-Angaben das Bestands-Panel 4x4; sonst das echte Raster,
+    je Achse auf :data:`MATRIX_GLYPH_MAX_ZELLEN` gekappt (Ring: Punkte im
+    Kranz, gekappt auf :data:`MATRIX_GLYPH_MAX_RING`). Reine Funktion."""
+    mf = matrix_form if isinstance(matrix_form, dict) else {}
+    bau = str(mf.get("bauform") or "panel")
+    try:
+        sp, ze = int(mf.get("spalten") or 0), int(mf.get("zeilen") or 0)
+    except (TypeError, ValueError):
+        sp = ze = 0
+    if sp <= 0 or ze <= 0:
+        return (bau, 4, 4) if bau != "ring" else (bau, 12, 1)
+    if bau == "ring":
+        return bau, min(sp * ze, MATRIX_GLYPH_MAX_RING), 1
+    return (bau, min(sp, MATRIX_GLYPH_MAX_ZELLEN),
+            min(ze, MATRIX_GLYPH_MAX_ZELLEN))
+
+
+def _matrix_glyph(painter, _kx, size: float, farbe, matrix_form: dict) -> None:
+    """VIZ-116: Matrix-Symbol nach Bauform — Kranz fuer Ringe, sonst ein
+    Raster im Seitenverhaeltnis der Flaeche (bzw. des Rasters)."""
+    bau, sp, ze = matrix_glyph_raster(matrix_form)
+    _br, _bk = _pinsel(farbe)
+    if bau == "ring":
+        painter.setBrush(QBrush(QColor("#161616")))
+        painter.setPen(QPen(QColor("#555"), 1.5))
+        painter.drawEllipse(QRectF(-size*0.55, -size*0.55, size*1.1, size*1.1))
+        painter.setBrush(QBrush(QColor("#0d1117")))
+        painter.drawEllipse(QRectF(-size*0.28, -size*0.28, size*0.56, size*0.56))
+        painter.setPen(Qt.PenStyle.NoPen)
+        for dx, dy, r in _mini.ring_offsets(sp, size*0.42, size*0.09):
+            _form(painter, _kx, "e", (dx - r, dy - r, r*2, r*2),
+                  brush=_br, brush_key=_bk)
+        return
+    mf = matrix_form if isinstance(matrix_form, dict) else {}
+    try:
+        bw, bh = float(mf.get("breiteM") or 0), float(mf.get("hoeheM") or 0)
+    except (TypeError, ValueError):
+        bw = bh = 0.0
+    seite = (bw / bh) if (bw > 0 and bh > 0) else (sp / ze)
+    seite = max(0.2, min(5.0, seite))
+    box = size * 1.1
+    w, h = (box, box / seite) if seite >= 1 else (box * seite, box)
+    w, h = max(w, size*0.3), max(h, size*0.3)
+    painter.setBrush(QBrush(QColor("#161616")))
+    painter.setPen(QPen(QColor("#555"), 1.5))
+    painter.drawRoundedRect(QRectF(-w/2, -h/2, w, h), 3, 3)
+    innen_w, innen_h = w - size*0.12, h - size*0.12
+    sx, sy = innen_w / sp, innen_h / ze
+    cw, ch = sx * 0.72, sy * 0.72
+    painter.setPen(Qt.PenStyle.NoPen)
+    for r in range(ze):
+        for c in range(sp):
+            cx = -innen_w/2 + sx*(c + 0.5)
+            cy = -innen_h/2 + sy*(r + 0.5)
+            _form(painter, _kx, "rr", (cx - cw/2, cy - ch/2, cw, ch,
+                                       min(1.5, cw/3), min(1.5, ch/3)),
+                  brush=_br, brush_key=_bk)
+
+
 class FixtureRenderer:
     """Zeichnet ein Fixture je nach Typ unterscheidbar."""
 
@@ -468,7 +547,8 @@ class FixtureRenderer:
              zoom: float = 1.0, pan_range_deg: float = 540.0,
              tilt_range_deg: float = 270.0, pan_zero_dmx: float = 128.0,
              tilt_zero_dmx: float = 128.0, lod: int = 0,
-             ring_segments: int = 0, einrasten=None, ist_name: bool = False):
+             ring_segments: int = 0, einrasten=None, ist_name: bool = False,
+             matrix_form: dict | None = None):
         # ist_name (DEMO-9): ``label`` ist der Geraetename aus dem Patch (siehe
         # ``buehnen_beschriftung``) und steht dann OHNE Typ-Praefix da — sonst
         # ist ``label`` die Nummer und bekommt den Praefix ("MH 9").
@@ -595,25 +675,14 @@ class FixtureRenderer:
             label_prefix = "MOVBAR"
 
         elif ft == "matrix":
-            # FM-13: Pixel-Panel — quadratisches Gehaeuse mit kleinem Zell-Raster
-            # (schematisch in der Fixture-Farbe; Per-Pixel-Farbe zeigt das 3D).
-            painter.setBrush(QBrush(QColor("#161616")))
-            painter.setPen(QPen(QColor("#555"), 1.5))
-            painter.drawRoundedRect(QRectF(-size*0.55, -size*0.55, size*1.1, size*1.1), 4, 4)
-            n = 4
-            inner = size * 0.9
-            step = inner / n
-            cw = step * 0.7
-            x0 = -inner/2 + step*0.5
-            lit = intensity > 12
-            painter.setPen(Qt.PenStyle.NoPen)
-            _br, _bk = _pinsel(color if lit else QColor("#3a3a44"))
-            for r in range(n):
-                for c in range(n):
-                    cx = x0 + c*step
-                    cy = x0 + r*step
-                    _form(painter, _kx, "rr", (cx - cw/2, cy - cw/2, cw, cw, 1.5, 1.5),
-                          brush=_br, brush_key=_bk)
+            # FM-13: Pixel-Panel — Gehaeuse mit kleinem Zell-Raster (schematisch
+            # in der Fixture-Farbe; Per-Pixel-Farbe zeigt das 3D).
+            # VIZ-116: Bauform und Raster aus dem Assistenten-Profil
+            # (``matrix_form`` = ``app_state.matrix_form_for``, dieselbe Quelle
+            # wie das 3D) — ein Ring ist ein Kranz, ein Vorhang 16x8 ein
+            # breites Raster. Ohne Angaben: das Bestands-Panel 4x4.
+            _matrix_glyph(painter, _kx, size, color if intensity > 12
+                          else QColor("#3a3a44"), matrix_form or {})
             label_prefix = "MTX"
 
         elif ft == "pixel_head":
@@ -1003,6 +1072,29 @@ def buehnen_label_waehlen(sb: dict, lod: int, screen_gap: float) -> tuple[str, b
     return sb["label"], sb["ist_name"]
 
 
+def abstaende_unter(positionen: dict, fids) -> dict:
+    """VIZ-116 (6): Welt-Abstand jedes Geraets in ``fids`` zum naechsten
+    ANDEREN Geraet aus ``fids`` -> {fid: abstand}; ohne Partner 1e9.
+
+    Ausgewaehlte/hervorgehobene Geraete zeigen immer ihr volles Label. Liegen
+    zwei davon dicht beieinander (Rahmen ueber eine Reihe, Spider auf einem
+    PAR), liefen ihre Namen ineinander („SPIDER14 1" ueber „ZQ01424 1"). Der
+    Abstand zu den uebrigen Nachbarn zaehlt hier bewusst nicht: die zeigen
+    nur die kurze Nummer oder gar nichts."""
+    pts = [(f, positionen[f]) for f in fids if f in positionen]
+    out: dict = {}
+    for fid, (x, y) in pts:
+        best = 1e9
+        for ofid, (ox, oy) in pts:
+            if ofid == fid:
+                continue
+            d = ((x - ox) ** 2 + (y - oy) ** 2) ** 0.5
+            if d < best:
+                best = d
+        out[fid] = best
+    return out
+
+
 def _lod_for_screen_gap(screen_gap: float) -> int:
     """UI-26/QOL: Bildschirm-Abstand zum naechsten Nachbarn -> Label-Detailgrad.
     0 = volles Label + Intensity% + FX-Badge, 1 = nur Kurz-Label, 2 = kein Text.
@@ -1062,6 +1154,50 @@ def _grid_positions(n: int, world_w: float, world_h: float,
         r, c = divmod(i, cols)
         out.append((margin + c * step_x, margin + r * step_y))
     return out
+
+
+def _plaetze_neben_rig(n: int, belegt: list, world_w: float, world_h: float,
+                       step: float = 90.0, margin: float = 60.0
+                       ) -> list[tuple[float, float]]:
+    """VIZ-116: n neue Geraete neben ein bestehendes Rig legen — eine Reihe,
+    mittig unter dessen Mitte, eine Schrittweite unter dem untersten Geraet.
+    Ist dort kein Platz mehr (Weltrand), rutscht die Reihe nach oben, bis kein
+    Platz ein vorhandenes Geraet trifft. Alles bleibt innerhalb
+    ``[margin, world-margin]``. Reine Funktion -> testbar."""
+    if n <= 0:
+        return []
+    if not belegt:
+        return _grid_positions(n, world_w, world_h, step, margin)
+    xs = [float(p[0]) for p in belegt]
+    ys = [float(p[1]) for p in belegt]
+    usable_w = max(1.0, world_w - 2.0 * margin)
+    cols = max(1, min(n, int(usable_w // step) + 1))
+    mitte = (min(xs) + max(xs)) / 2.0
+
+    def reihe(y0: float) -> list[tuple[float, float]]:
+        out = []
+        for i in range(n):
+            r, c = divmod(i, cols)
+            im = min(cols, n - r * cols)
+            x = mitte + (c - (im - 1) / 2.0) * step
+            x = max(margin, min(world_w - margin, x))
+            y = max(margin, min(world_h - margin, y0 + r * step))
+            out.append((x, y))
+        return out
+
+    def frei(pl) -> bool:
+        return all(abs(px - bx) >= step / 2 or abs(py - by) >= step / 2
+                   for px, py in pl for bx, by in zip(xs, ys))
+
+    y0 = max(ys) + step
+    for _ in range(int(world_h // step) + 2):
+        kandidat = reihe(y0)
+        if frei(kandidat):
+            return kandidat
+        y0 -= step
+        if y0 < margin:
+            break
+    return _grid_positions(n, world_w, world_h, step, margin)
 
 
 def _compute_fit_zoom(bbox_w: float, bbox_h: float, view_w: float, view_h: float,
@@ -1565,6 +1701,11 @@ class StageCanvas(QWidget):
     # Pixel; Zoom 4 auf 1200x800 waeren ~61 MB) — dann wie bisher direkt.
     BG_CACHE_MAX_PIXEL = 6_000_000
 
+    def buehnen_rechteck(self) -> QRectF:
+        """Der Rahmen „BÜHNE“ in Weltkoordinaten (VIZ-116: EINE Stelle fuer
+        Zeichnen und Einpassen)."""
+        return QRectF(self.world_w*0.15, 20, self.world_w*0.7, 60)
+
     def _zeichne_hintergrund(self, painter: QPainter, tscale: float,
                              flaechen: bool = True, texte: bool = True) -> None:
         """Hintergrund, Raster, Buehne, Publikum — Painter ist bereits mit dem
@@ -1572,7 +1713,7 @@ class StageCanvas(QWidget):
         den Cache darf: die zwei Beschriftungen bekommen auf dem Widget
         Subpixel-Glaettung, in einem Bild nur Graustufen — sie werden deshalb
         immer direkt gezeichnet (liegen ueber ihrer Flaeche, nichts darueber)."""
-        stage_rect = QRectF(self.world_w*0.15, 20, self.world_w*0.7, 60)
+        stage_rect = self.buehnen_rechteck()
         aud_rect = QRectF(self.world_w*0.1, self.world_h - 60, self.world_w*0.8, 40)
         if not flaechen:
             self._zeichne_bereichstexte(painter, tscale, stage_rect, aud_rect)
@@ -1945,6 +2086,10 @@ class StageCanvas(QWidget):
         except Exception:
             fixtures = []
         if not fixtures:
+            # UI-145: nach „Neue Show" (leerer Patch) blieben hier die Punkte
+            # der alten Show stehen — die Minimap (liest ``_positions``) zeigte
+            # sie weiter, und das Einpassen zoomte auf sie (247 %).
+            self._positions = {}
             return
         self._positions = {}
         # 1) gespeicherte 2D-Positionen
@@ -1975,8 +2120,16 @@ class StageCanvas(QWidget):
         #    bleiben unangetastet und persistieren wie bisher.
         missing = [f for f in fixtures if f.fid not in self._positions]
         if missing:
-            for f, (px, py) in zip(missing, _grid_positions(len(missing),
-                                                            self.world_w, self.world_h)):
+            # VIZ-116: steht schon ein Rig, kommen neue Geraete (z. B. eine
+            # frisch gepatchte Matrix) UNTER dessen Mitte statt in die Ecke
+            # oben links, wo sie halb ausserhalb des Ausschnitts lagen.
+            if self._positions:
+                plaetze = _plaetze_neben_rig(len(missing),
+                                             list(self._positions.values()),
+                                             self.world_w, self.world_h)
+            else:
+                plaetze = _grid_positions(len(missing), self.world_w, self.world_h)
+            for f, (px, py) in zip(missing, plaetze):
                 self._positions[f.fid] = (px, py)
         # zurueckschreiben -> persistiert mit der Show
         for fid, (x, y) in self._positions.items():
@@ -2425,6 +2578,14 @@ class StageCanvas(QWidget):
                 sb["ring"] = pixel_ring_segments(fixture)
             except Exception:
                 sb["ring"] = 0
+        # VIZ-116: Bauform/Raster einer Assistenten-Matrix fuers 2D-Symbol —
+        # dieselbe Quelle wie das 3D-Modell (VIZ-114).
+        sb["mform"] = {}
+        if sb["render_type"] == "matrix":
+            try:
+                sb["mform"] = matrix_form_for(fixture)
+            except Exception:
+                sb["mform"] = {}
         sb["pr"] = float(getattr(fixture, "pan_range_deg", 540) or 540)
         sb["tr"] = float(getattr(fixture, "tilt_range_deg", 270) or 270)
         # VIZ-55: effektiver Nullpunkt (inkl. Einmess-Versatz), dieselbe Quelle
@@ -2706,6 +2867,19 @@ class StageCanvas(QWidget):
         vorab = self._effekt_vorab(running)  # VIZ-70: Effekt-Zuordnung je Bild
         animiert = False
         info_box_data = None  # (fixture, color, intensity, pan, tilt, effects, x, y)
+        # VIZ-116 (6): Abstand der immer voll beschrifteten Geraete untereinander.
+        _vorn = set(self._selected_fids) | set(self._teil_fids) | set(self._highlight_fids)
+        # Zwischengespeichert: bei Strg+A ueber ein grosses Rig waere das je
+        # Bild O(n^2); neu gerechnet nur, wenn Auswahl oder deren Lage wechselt.
+        _vorn_gap: dict = {}
+        if len(_vorn) > 1:
+            _schl = tuple(sorted((f, self._positions.get(f)) for f in _vorn))
+            _cache = getattr(self, "_vorn_gap_cache", None)
+            if _cache is not None and _cache[0] == _schl:
+                _vorn_gap = _cache[1]
+            else:
+                _vorn_gap = abstaende_unter(self._positions, _vorn)
+                self._vorn_gap_cache = (_schl, _vorn_gap)
 
         lese = self._wert_leser()
         fp_map, self._tick_fp = self._tick_fp, None
@@ -2754,7 +2928,10 @@ class StageCanvas(QWidget):
             if (fixture.fid in self._selected_fids or _teil
                     or fixture.fid in self._highlight_fids):
                 _lod = 0
-                _gap = 1e9      # der Nutzer will genau dieses Geraet lesen
+                # Der Nutzer will genau dieses Geraet lesen — den Namen aber nur,
+                # wenn er nicht in den eines ebenfalls ausgewaehlten Nachbarn
+                # laeuft (VIZ-116); sonst Nummer wie bei den uebrigen.
+                _gap = _vorn_gap.get(fixture.fid, 1e9) * self.zoom
             # DEMO-9: LOD 1 -> Nummer; LOD 0 -> Name nur, wenn er neben den
             # Nachbarn passt, sonst Kuerzel + Nummer.
             label, _ist_name = buehnen_label_waehlen(sb, _lod, _gap)
@@ -2770,7 +2947,7 @@ class StageCanvas(QWidget):
                 pan_range_deg=_pr, tilt_range_deg=_tr,
                 pan_zero_dmx=_pz, tilt_zero_dmx=_tz,
                 lod=_lod, ring_segments=_ring, einrasten=_einr,
-                ist_name=_ist_name,
+                ist_name=_ist_name, matrix_form=sb.get("mform"),
             )
             # Info-Box für genau ein selektiertes Fixture vorbereiten
             if fixture.fid in self._selected_fids and len(self._selected_fids) == 1:
@@ -3423,6 +3600,24 @@ class LiveView(QWidget):
         self._btn_view3d.setChecked(on)
         if on:
             if self._viz3d is None:
+                # VIZ-115: ohne WebGL riss der native Teil die ganze App mit
+                # (Segfault). Vorher per Kindprozess pruefen; „aus" -> 2D bleibt,
+                # verstaendliche Meldung statt Absturz.
+                try:
+                    from src.ui.visualizer.webgl_probe import vor_3d_start
+                    _ent = vor_3d_start()
+                except Exception as e:
+                    print(f"[live_view] WebGL-Probe nicht verfuegbar: {e}")
+                    _ent = None
+                if _ent is not None and not _ent.erlaubt:
+                    self._melde_3d_gesperrt(_ent.meldung)
+                    self._set_view_3d(False)
+                    return
+                if _ent is not None and _ent.meldung:
+                    try:
+                        self._set_status(_ent.meldung, 8.0)
+                    except Exception:
+                        pass
                 try:
                     from src.ui.visualizer.visualizer_view import Visualizer3DView
                     # show_popout_button=True: nur die eingebettete View bietet das
@@ -3451,8 +3646,9 @@ class LiveView(QWidget):
                     pass
             self._view_stack.setCurrentWidget(self._page2d)
             try:
-                # UI-122: nur zurueck, wenn der Schalter „Karte“ sie zeigen will.
-                self._minimap.setVisible(self._btn_minimap.isChecked())
+                # UI-122: nur zurueck, wenn der Schalter „Karte“ sie zeigen will
+                # (VIZ-116: und die Flaeche gross genug ist).
+                self._minimap.setVisible(self._minimap_soll())
             except Exception:
                 pass
             # 2D-Canvas neu aus dem State laden -> spiegelt im 3D vorgenommene
@@ -3461,6 +3657,18 @@ class LiveView(QWidget):
                 self._canvas._reload_positions_safe()
             except Exception:
                 pass
+
+    def _melde_3d_gesperrt(self, text: str) -> None:
+        """VIZ-115: 3D gesperrt -> Statuszeile + Hinweis am 3D-Knopf."""
+        print(f"[live_view] {text}")
+        try:
+            self._set_status(text, 15.0)
+        except Exception:
+            pass
+        try:
+            self._btn_view3d.setToolTip(text)
+        except Exception:
+            pass
 
     # ── VIZ-POPOUT: 3D-Ansicht ausklinken / andocken ────────────────────────
     def _build_popout_banner(self) -> QFrame:
@@ -4277,20 +4485,38 @@ class LiveView(QWidget):
                         scroll.verticalScrollBar().setValue(int(cy - ziel_h / 2))
                         break
                 return
-        kandidaten = [(_compute_fit_zoom(bbw, bbh, vw - 2 * ZOOM_RAND, vh - beschr), vw, vh)]
-        if frei_h < vh and frei_h >= 0.4 * vh:     # ueber den Overlays
-            kandidaten.append((_compute_fit_zoom(bbw, bbh, vw - 2 * ZOOM_RAND,
-                                                 frei_h - beschr), vw, frei_h))
-        if frei_w < vw and frei_w >= 0.4 * vw:     # links neben den Overlays
-            kandidaten.append((_compute_fit_zoom(bbw, bbh, frei_w - ZOOM_RAND,
-                                                 vh - beschr), frei_w, vh))
-        if len(kandidaten) > 1:
-            kandidaten = kandidaten[1:]  # ohne Overlays nur, wenn kein Teil reicht
-        z, ziel_w, ziel_h = max(kandidaten, key=lambda k: k[0])
+        def _wahl(bbw, bbh):
+            kandidaten = [(_compute_fit_zoom(bbw, bbh, vw - 2 * ZOOM_RAND, vh - beschr), vw, vh)]
+            if frei_h < vh and frei_h >= 0.4 * vh:     # ueber den Overlays
+                kandidaten.append((_compute_fit_zoom(bbw, bbh, vw - 2 * ZOOM_RAND,
+                                                     frei_h - beschr), vw, frei_h))
+            if frei_w < vw and frei_w >= 0.4 * vw:     # links neben den Overlays
+                kandidaten.append((_compute_fit_zoom(bbw, bbh, frei_w - ZOOM_RAND,
+                                                     vh - beschr), frei_w, vh))
+            if len(kandidaten) > 1:
+                kandidaten = kandidaten[1:]  # ohne Overlays nur, wenn kein Teil reicht
+            return max(kandidaten, key=lambda k: k[0])
+
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        z, ziel_w, ziel_h = _wahl(bbw, bbh)
+        # VIZ-116: schneidet der Ausschnitt den Rahmen „BÜHNE“ nur an (er lief
+        # rechts ueber den Rand), wird der ganze Rahmen mit eingepasst. Liegt
+        # er ganz ausserhalb (kleines Rig weit vorn), bleibt es beim Rig.
+        try:
+            br = canvas.buehnen_rechteck()
+            sicht = QRectF((x0 + x1) / 2 - ziel_w / (2 * z),
+                           (y0 + y1) / 2 - ziel_h / (2 * z),
+                           ziel_w / z, ziel_h / z)
+            if sicht.intersects(br) and not sicht.contains(br):
+                x0, x1 = min(x0 - rand, br.left()), max(x1 + rand, br.right())
+                y0, y1 = min(y0 - rand, br.top()), max(y1 + rand, br.bottom())
+                z, ziel_w, ziel_h = _wahl(x1 - x0, y1 - y0)
+        except (RuntimeError, AttributeError):
+            pass
         self._zoom_slider.setValue(int(round(z * 100)))   # -> _on_zoom_changed: Canvas-Zoom + Label
         # Fixture-Bbox-Mitte in den freien Teil des Sichtfelds zentrieren
-        cx = (min(xs) + max(xs)) / 2 * canvas.zoom
-        cy = (min(ys) + max(ys)) / 2 * canvas.zoom
+        cx = (x0 + x1) / 2 * canvas.zoom
+        cy = (y0 + y1) / 2 * canvas.zoom
         scroll.horizontalScrollBar().setValue(int(cx - ziel_w / 2))
         scroll.verticalScrollBar().setValue(int(cy - ziel_h / 2))
 
@@ -4354,10 +4580,28 @@ class LiveView(QWidget):
 
     # ── Minimap positionieren ─────────────────────────────────────────────────
 
+    def _minimap_passt(self) -> bool:
+        """VIZ-116: ist die 2D-Flaeche gross genug fuer die Minimap?"""
+        vp = self._scroll.viewport()
+        return (vp.width() >= MINIKARTE_AB_BREITE
+                and vp.height() >= MINIKARTE_AB_HOEHE)
+
+    def _minimap_soll(self) -> bool:
+        """VIZ-116: Schalter „Karte“ an UND genug Platz."""
+        return bool(self._btn_minimap.isChecked()) and self._minimap_passt()
+
     def _position_minimap(self):
         """Positioniert die Minimap unten rechts im Viewport."""
         vp = self._scroll.viewport()
         mm = self._minimap
+        # VIZ-116: nur in der 2D-Ansicht nachfuehren (3D blendet sie selbst aus).
+        try:
+            if self._view_stack.currentWidget() is self._page2d:
+                soll = self._minimap_soll()
+                if mm.isHidden() == soll:
+                    mm.setVisible(soll)
+        except (RuntimeError, AttributeError):
+            pass
         mm.move(vp.width() - mm.width() - 10,
                 vp.height() - mm.height() - 10)
         mm.raise_()
@@ -4370,7 +4614,10 @@ class LiveView(QWidget):
             return
         vp = self._scroll.viewport()
         zo = self._zoom_overlay
-        self._zoom_overlay_kompakt(vp.width() - 2 * ZOOM_RAND)
+        # VIZ-116: hoechstens ZOOM_LEISTE_ANTEIL der Breite (s. Konstante).
+        self._zoom_overlay_kompakt(int(min(vp.width() - 2 * ZOOM_RAND,
+                                           vp.width() * ZOOM_LEISTE_ANTEIL)),
+                                   vp.width() - 2 * ZOOM_RAND)
         zo.adjustSize()
         x = vp.width() - zo.width() - ZOOM_RAND
         if self._minimap.isHidden():
@@ -4380,7 +4627,7 @@ class LiveView(QWidget):
         zo.move(max(4, x), max(4, y))
         zo.raise_()
 
-    def _zoom_overlay_kompakt(self, platz: int) -> None:
+    def _zoom_overlay_kompakt(self, platz: int, platz_knoepfe: int | None = None) -> None:
         """UI-122 (D-08): das Zoom-Overlay passt sich der Breite an.
 
         Bei 250 % ragte es 73 px aus der Flaeche, „+“ und „⤢“ fehlten. Jetzt
@@ -4412,7 +4659,10 @@ class LiveView(QWidget):
             # UI-141: der Klapp-Knopf kommt vor Prozent, Titel und Regler —
             # nur wenn selbst −, + und ⤢ kaum Platz haben, faellt er weg.
             klapp_b = max(klapp.sizeHint().width(), klapp.minimumWidth()) + sp
-            klapp.setVisible(platz >= knoepfe + klapp_b)
+            # VIZ-116: der Klapp-Knopf misst an der vollen Breite — gerade im
+            # kleinen Fenster soll die Leiste einklappbar bleiben.
+            klapp_platz = platz if platz_knoepfe is None else max(platz, platz_knoepfe)
+            klapp.setVisible(klapp_platz >= knoepfe + klapp_b)
             if klapp.isVisibleTo(self._zoom_overlay):
                 knoepfe += klapp_b
         prozent_b = max(self._lbl_zoom.sizeHint().width(), 44) + sp
@@ -4460,7 +4710,7 @@ class LiveView(QWidget):
         """UI-122 (D-08): Schalter -> Sichtbarkeit von Spalten und Minimap."""
         self._left_panel.setVisible(self._btn_spalte_links.isChecked())
         self._right_panel.setVisible(self._btn_spalte_rechts.isChecked())
-        self._minimap.setVisible(self._btn_minimap.isChecked())
+        self._minimap.setVisible(self._minimap_soll())
 
     def _on_spalten_schalter(self, _checked: bool = False) -> None:
         self._spalten_anwenden()
@@ -4661,7 +4911,11 @@ class LiveView(QWidget):
             self, "Gruppe erstellen",
             f"Name der neuen Gruppe ({len(self._canvas._selected_fids)} Fixture(s)):"
         )
-        if not ok or not name.strip():
+        if not ok:
+            return
+        if not name.strip():
+            # FM-84: leerer Name mit OK — nicht still nichts tun.
+            self._set_status("Keine Gruppe erstellt: bitte einen Namen eingeben")
             return
         gid = self.create_group_from_selection(name)
         if gid is not None:

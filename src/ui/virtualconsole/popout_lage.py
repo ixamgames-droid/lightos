@@ -753,6 +753,19 @@ class LageMerker(QObject):
         except RuntimeError:
             pass
 
+    def ablage_wechseln(self, ablage) -> None:
+        """VCB-45 Schritt 5: das Fenster zeigt jetzt eine andere Bank. Der
+        jetzige Platz bleibt fuer die bisherige Ablage gemerkt und gilt ab
+        sofort auch fuer die neue — es ist dasselbe Fenster am selben Platz.
+        Ohne das wuerde die neue Bank erst nach der naechsten Bewegung etwas
+        merken (``sichern`` schreibt nur Aenderungen)."""
+        self.sichern()
+        wert = self._gemerkt()
+        self._ablage = ablage
+        if ablage is not None and wert is not None:
+            self._zuletzt = wert
+            ablage.speichere(wert)
+
     def sichern(self) -> None:
         """Aktuellen Stand sofort schreiben (sofern er sich geaendert hat)."""
         try:

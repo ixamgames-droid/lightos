@@ -16,7 +16,7 @@ from src.core.pixel_order import (ELEMENT_ROTATIONS, PIXEL_ORDERS,
                                   PIXEL_ORDER_LABELS,
                                   normalize_element_rotation,
                                   normalize_pixel_order)
-from src.core.app_state import (get_state, AppState, color_head_count,
+from src.core.app_state import (get_state, AppState, _geraet_geaendert_text, color_head_count,
                                  get_channels_for_patched, viz_model_for)
 from src.core.database import fixture_db as fdb
 from src.core.database.models import PatchedFixture
@@ -170,6 +170,55 @@ def _dmx_mitte_spin() -> QDoubleSpinBox:
     return sp
 
 
+class _AdressSpin(QSpinBox):
+    """FM-83 Nr. 3: DMX-Startadresse, die beim Tippen nichts verschluckt.
+
+    Vorher stand das Maximum direkt auf der hoechsten Startadresse
+    (``512 - Kanaele + 1``): bei 506 verwarf der Validator die dritte Ziffer
+    von „510“ still, aus 510 wurde 51 — und daraus ein Adresskonflikt. Jetzt
+    nimmt das Feld bis 999 an; die echte Grenze (``obergrenze``) meldet der
+    Dialog und klemmt beim Verlassen des Feldes bzw. beim Speichern sichtbar.
+    Die Pfeile gehen nie ueber die Grenze."""
+
+    EINGABE_MAX = 999
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._ober = 512
+        self.setRange(1, self.EINGABE_MAX)
+        self.editingFinished.connect(self.klemmen)
+
+    def setze_obergrenze(self, n: int) -> None:
+        self._ober = max(1, min(512, int(n)))
+
+    def obergrenze(self) -> int:
+        return self._ober
+
+    def maximum(self) -> int:
+        """Fuer Python-Aufrufer (Ziffernblock im Touch-Modus: „Bereich 1 …
+        N“, Taste „Max“) die ECHTE Grenze — nicht die Tipp-Grenze 999. Der
+        Qt-Validator liest das C++-Maximum und laesst weiter bis 999 zu."""
+        return self._ober
+
+    def zu_gross(self) -> bool:
+        return self.value() > self._ober
+
+    def klemmen(self) -> None:
+        if self.zu_gross():
+            self._geklemmt = True
+            self.setValue(self._ober)
+
+    def geklemmt_abholen(self) -> bool:
+        """Wurde seit der letzten Abfrage auf die Grenze geklemmt?"""
+        war = getattr(self, "_geklemmt", False)
+        self._geklemmt = False
+        return war
+
+    def stepBy(self, steps: int) -> None:
+        super().stepBy(steps)
+        self.klemmen()
+
+
 class PatchFixtureEditDialog(QDialog):
     """Dialog zum Bearbeiten eines gepatchten Geraets."""
 
@@ -225,8 +274,7 @@ class PatchFixtureEditDialog(QDialog):
         self._spin_universe.valueChanged.connect(self._validate)
         form.addRow("Universum:", self._spin_universe)
 
-        self._spin_address = QSpinBox()
-        self._spin_address.setRange(1, 512)
+        self._spin_address = _AdressSpin()
         self._spin_address.setValue(max(1, min(512, int(self._fixture.address))))
         self._spin_address.valueChanged.connect(self._validate)
         form.addRow("DMX-Adresse:", self._spin_address)
@@ -666,9 +714,25 @@ class PatchFixtureEditDialog(QDialog):
         self._lbl_channels.setText(str(ch_count))
 
         max_start = max(1, 512 - ch_count + 1)
-        self._spin_address.setMaximum(max_start)
-        if self._spin_address.value() > max_start:
-            self._spin_address.setValue(max_start)
+        self._spin_address.setze_obergrenze(max_start)
+        hinweis = ""
+        if self._spin_address.zu_gross():
+            # FM-83: beim Tippen nicht klemmen (sonst verschwindet die
+            # Ziffer), sondern sagen, wo die Grenze liegt; ausserhalb des
+            # Feldes (Moduswechsel, Feld verlassen) sichtbar klemmen.
+            if not self._spin_address.hasFocus():
+                self._spin_address.blockSignals(True)
+                self._spin_address.klemmen()
+                self._spin_address.blockSignals(False)
+            else:
+                self._lbl_warn.setText(
+                    f"DMX-Adresse höchstens {max_start} ({ch_count} Kanäle, das "
+                    f"Universum endet bei 512) — wird beim Verlassen des Feldes "
+                    f"begrenzt.")
+                return
+        if self._spin_address.geklemmt_abholen():
+            hinweis = (f"DMX-Adresse auf höchstens {max_start} begrenzt "
+                       f"({ch_count} Kanäle, das Universum endet bei 512). ")
 
         # Netzwerk-Laser belegen keinen DMX-Adressraum -> kein Konflikt.
         if self._network_protocol_selected():
@@ -683,15 +747,17 @@ class PatchFixtureEditDialog(QDialog):
         )
         if conflicts:
             self._lbl_warn.setText(
-                "Adresskonflikt mit FID: " + ", ".join(str(fid) for fid in sorted(conflicts))
+                hinweis + "Adresskonflikt mit FID: "
+                + ", ".join(str(fid) for fid in sorted(conflicts))
             )
         else:
-            self._lbl_warn.setText("")
+            self._lbl_warn.setText(hinweis.strip())
 
     def _on_accept(self):
         mode_name, ch_count = self._selected_mode_and_channels()
         label = (self._edit_label.text() or "").strip() or self._fixture.label
         universe = self._spin_universe.value()
+        self._spin_address.klemmen()            # FM-83: nie ueber 512 hinaus
         address = self._spin_address.value()
 
         network = self._network_protocol_selected()
@@ -1167,17 +1233,9 @@ class PatchView(QWidget):
 
     def _open_matrix_assistent(self):
         """FM-80: LED-Matrix-Assistent mit „gleich patchen“."""
-        from src.ui.widgets.led_matrix_assistent import LedMatrixAssistent
-        dlg = LedMatrixAssistent(self, state=self._state)
-        with dialog_hilfe.offen(dlg):
-            if dlg.exec() and dlg.saved_id is not None:
-                self._refresh_table()
-                if dlg.gespeichert_meldung:
-                    try:
-                        self.window().statusBar().showMessage(
-                            dlg.gespeichert_meldung, 6000)
-                    except Exception:
-                        pass
+        from src.ui.widgets.led_matrix_assistent import assistent_oeffnen
+        assistent_oeffnen(self, state=self._state,
+                          nach_speichern=lambda _pid: self._refresh_table())
 
     def _fid_at_row(self, row: int) -> int | None:
         """FID der angezeigten Zeile (aus den Item-Daten, nicht positionsbasiert)."""
@@ -1298,8 +1356,8 @@ class PatchView(QWidget):
                 # Feldaenderung und ggf. Neuaufbau = EIN Rueckgaengig-Schritt.
                 try:
                     from src.core.undo import get_undo_stack
-                    schritt = get_undo_stack().gruppe(
-                        f"Fixture ~{getattr(fixture, 'label', '')}")
+                    schritt = get_undo_stack().gruppe(_geraet_geaendert_text(
+                        getattr(fixture, 'label', '')))
                 except Exception:
                     schritt = nullcontext()
                 with schritt:

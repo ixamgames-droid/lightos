@@ -264,6 +264,8 @@ Reiter **Art-Net**:
    andere Universen bleiben unverändert.
 4. **Ziel-IP / Broadcast:** — die Adresse des Nodes (hier `192.0.2.50`) oder
    `255.255.255.255` für alle im Netz. Leer bedeutet ebenfalls `255.255.255.255`.
+   Eine unvollständige oder falsche Adresse (`abc`, `999.1.1`) nimmt **Übernehmen** nicht
+   an; der Status sagt dann *Nicht übernommen: … keine gültige IP-Adresse*.
 5. **Art-Net Startuniversum:** — die Art-Net-Universumsnummer, die der Node erwartet.
    Vorbelegt ist LightOS-Universum minus 1: Universum 2 sendet also auf Art-Net-Universum
    `1`, Universum 1 auf `0`.
@@ -284,7 +286,8 @@ Reiter **sACN (E1.31)**:
 3. **Multicast (239.255.0.x)** — Standard. Jeder sACN-Empfänger im Netz, der dieses
    Universum hört, bekommt die Daten.
 4. **Unicast Ziel-IP:** — nur wenn der Haken bei Multicast **aus** ist: die Adresse eines
-   einzelnen Empfängers. Leer bleibt es Multicast.
+   einzelnen Empfängers. Leer bleibt es Multicast. Eine unvollständige oder falsche
+   Adresse (`abc`, `999.1.1`) nimmt **Übernehmen** nicht an und sagt es im Status.
 5. **Übernehmen** — richtet den Ausgang ein und speichert ihn; Status zum Beispiel
    `Aktiv · Multicast (239.255.0.x) · Universum 1 (gespeichert)`.
 
@@ -309,6 +312,20 @@ großen Matrix wechseln gleichzeitig.
    sie lägen sonst mit im Strom und verschöben die Pixel.
 4. In WLED unter *Sync Interfaces* nichts weiter einstellen: DDP läuft dort
    immer im Modus „Multi RGB“ auf UDP-Port 4048.
+
+**Schneller mit den Knöpfen unter der Tabelle:**
+
+- **WLED suchen** fragt das Netz nach WLED-Geräten (mDNS) und zeigt jedes mit
+  Name, IP und LED-Zahl. Die gewählte IP kommt in die markierte Zeile, die
+  Ausgabe-Art wird „DDP (WLED)“; ohne markierte Zeile entsteht eine neue. Die
+  Suche läuft im Hintergrund und gibt nach höchstens 10 Sekunden auf. Findet
+  sie nichts (Netz ohne Multicast), die IP von Hand in „Patch“ eintragen —
+  beim nächsten „WLED suchen“ wird sie mitgefragt.
+- **Matrix verteilen…** wählt eine gepatchte Matrix aus dem
+  LED-Matrix-Assistenten und eine WLED-IP und trägt je Teil Universum,
+  „DDP (WLED)“, IP und Offset ein (Vorschau im Fenster).
+
+Beides ändert nur die Tabelle — übernommen wird erst mit **Speichern**.
 
 Pixel-Controller mit vielen Universen (Advatek PixLite, ENTTEC Octo, Falcon)
 bekommen ihre Universen wie gewohnt per **Art-Net** oder **sACN**, je
@@ -346,13 +363,30 @@ Jede Zeile ist ein Universum: **#** (1–32), **Name** (frei wählbar) und:
    Start den Adapter, der gerade an ihrem Port steckt. Waren die Ports genau dann
    vertauscht, steht in der Spalte **Dongle** die Nummer des anderen Adapters — dann
    **Dongle neu zuordnen** und **Speichern**.
-4. **+ Universum hinzufügen** — neue Zeile (höchstens 32). **Löschen** entfernt die
-   markierten Zeilen aus der Tabelle; wirksam wird das erst mit **Speichern**.
+4. **+ Universum hinzufügen** — neue Zeile (höchstens 32) mit der kleinsten noch freien
+   Nummer: Nach dem Löschen von U1 bekommt die neue Zeile also wieder die 1, nicht eine
+   zweite 2. **Löschen** entfernt die markierten Zeilen aus der Tabelle; wirksam wird das
+   erst mit **Speichern**. Sind auf dem Universum noch Geräte gepatcht, fragt LightOS
+   vorher nach und nennt die Anzahl (Voreinstellung *Nein*).
 5. **Speichern** — schreibt `universes.json` (im LightOS-Datenordner) und wendet die Konfiguration
-   **sofort** an, ohne Neustart. Zur Bestätigung zeigt LightOS den Pfad der Datei.
+   **sofort** an, ohne Neustart. Zur Bestätigung nennt LightOS die Zahl der Universen und den
+   Pfad der Datei.
+
+Wer den Dialog mit ungespeicherten Änderungen in diesem Reiter schließt (**Schließen**,
+Esc oder das Fenster-X), wird gefragt: **Speichern**, **Verwerfen** oder **Zurück**
+(Voreinstellung, auch mit Esc). Dieselbe Frage kommt vor **Übernehmen** bzw.
+**Verbinden** in den Reitern Enttec, uDMX, Art-Net und sACN, denn danach lädt die Tabelle
+neu aus der Datei: **Zurück** übernimmt dann nichts, **Verwerfen** übernimmt und lässt die
+ungespeicherten Zeilen fallen, **Speichern** speichert erst die Tabelle.
 
 Beim Speichern prüft LightOS die Tabelle und meldet sich, wenn
 
+- in einer Zeile **Art-Net**, **sACN** oder **DDP (WLED)** unter **Patch** keine gültige
+  IP-Adresse steht (*Ungültige IP-Adresse — nicht gespeichert*, mit Zeilennummer). Leer ist
+  erlaubt (Art-Net = an alle, sACN = Multicast).
+- **eine Nummer doppelt** vorkommt (*Doppelte Universumsnummer — nicht gespeichert*). Dann
+  wird **nichts** gespeichert, sonst überschriebe eine Zeile die andere und ein Ausgang
+  ginge verloren. Eine **#** ändern und erneut speichern.
 - eine **#** außerhalb von 1–32 liegt (*Universumsnummer angepasst*),
 - eine Zahl unter **Ext. Universum** nicht zum Ausgabetyp passt (*Externe Universumsnummer angepasst*),
 - **zwei Zeilen am selben Ziel** landen (*Zwei Universen auf demselben Ziel*). Das führt

@@ -244,11 +244,21 @@ Sektion **Patchen** → Tab **Fixture-Gruppen**.
 5. Das Raster — hier steht die LED-Leiste als **ganzes Gerät** in der ersten Zelle.
 6. Das Panel „Rastergröße".
 
-> ⚠️ **Speichern nicht vergessen — und zwar bevor du etwas anderes anklickst.**
+> ⚠️ **Speichern nicht vergessen.**
 > Platzierungen und Rastergröße stehen zunächst nur im Editor; erst „Speichern" schreibt sie
-> in die Gruppe. Ungespeichertes verwirft LightOS **ohne Rückfrage**, sobald du eine andere
-> Gruppe wählst, „+ Neu", „Umbenennen", „Ordner…", „⧉ Matrizen zusammenlegen…" oder
-> „Bearbeiten…" (mit OK) benutzt oder sich der Patch ändert.
+> in die Gruppe. Wählst du mit ungespeicherten Änderungen eine andere Gruppe, einen anderen
+> Reiter oder eine andere Sektion, benutzt „+ Neu", „⧉ Matrizen zusammenlegen…" oder
+> „Bearbeiten…" oder schließt du die Show oder LightOS, fragt LightOS nach:
+> Speichern, Verwerfen oder Zurück (Voreinstellung, auch Esc). „Umbenennen" und
+> „Ordner…" gelten sofort und lassen das Raster stehen, ebenso eine Änderung am Patch.
+> Das Speichern der Show nimmt den ungespeicherten Stand im Editor **nicht** mit.
+
+**Rückgängig im Editor:** „↶ Rückgängig" und „↷ Wiederholen" über dem Raster, oder Strg+Z und
+Strg+Y (auch Strg+Umschalt+Z), solange du im Editor arbeitest (ein Klick ins Raster genügt).
+Das gilt für Zellen und Rastergröße, bis zu 50 Schritte je Gruppe, auch über „Speichern"
+hinaus. Mehrere schnelle Änderungen am selben Größenfeld zählen als ein Schritt. Beim
+Gruppenwechsel beginnt der Verlauf neu. Das Rückgängig der Show bleibt davon getrennt: im
+Editor nimmt Strg+Z nie etwas am Patch zurück.
 
 ---
 

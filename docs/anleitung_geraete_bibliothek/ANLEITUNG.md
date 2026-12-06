@@ -158,7 +158,8 @@ Tabelle „DMX-Kanäle“ oder „DMX chart“.
    **Default** ist der Grundwert, **Highlight** der Wert beim Hervorheben.
 4. **Attribut** — was der Kanal tut: `intensity` (Dimmer), `color_r/g/b/w`, `pan`,
    `tilt`, `shutter` (Strobe/Shutter) … Erst das Attribut macht aus dem Kanal einen
-   Regler im Programmer. Gibt es kein passendes, nimm `raw`.
+   Regler im Programmer. Gibt es kein passendes, nimm `raw`. Ein Klick auf die
+   Zelle klappt die Liste auf; mit der Tastatur geht das über Leertaste oder `F2`.
 5. **+ Kanal** — hängt einen Kanal an. **- Kanal** löscht die markierte Zeile,
    **Hoch**/**Runter** verschieben sie.
 6. **+ Modus** — legt einen weiteren Modus an (**- Modus** löscht den aktuellen).
@@ -205,6 +206,11 @@ betroffenen Geräte und fragt vorher nach.
 So nimmst du ein Profil auf einen anderen Rechner mit oder gibst es weiter. Ein
 exportiertes Profil trägt als Herkunft „eigenes Profil“ und `geprueft: false`.
 
+**Eigene Profile in der Show:** Benutzt der Patch eigene Profile (z. B. aus dem
+LED-Matrix-Assistenten), speichert die Show sie mit. Fehlt so ein Profil beim Laden in
+der Bibliothek, legt LightOS es als eigenes Profil an und nennt es im Ladehinweis. Steht
+Hersteller + Modell schon in der Bibliothek, bleibt sie unverändert.
+
 ### Eine LED-Matrix mit dem Assistenten anlegen
 
 Für eine eigene LED-Matrix (Panel, Vorhang, Pixel-Leiste …) musst du keine hundert
@@ -216,7 +222,8 @@ Kanäle von Hand eintragen. Öffne **Patchen → Patch → LED-Matrix…** (oder
   3D-Ansicht baut daraus das Modell in echter Größe (siehe
   [3D-Bühne → LED-Matrizen in ihrer Bauform](../anleitung_3d_visualizer_2026/ANLEITUNG_3D_BUEHNE.md#led-matrizen-in-ihrer-bauform)).
   Beim **Ring** ist die Breite der Außendurchmesser und die Höhe die Breite des
-  Pixel-Bands, bei der **Säule** die Breite der Durchmesser.
+  Pixel-Bands (die Felder heißen dann **Durchmesser** und **Bandbreite**, die Vorschau
+  zeigt einen Kranz), bei der **Säule** die Breite der Durchmesser.
 - **Breite** und **Höhe** in Pixeln (z. B. 20 × 40) und die **Fläche** in cm
   (z. B. 30 × 50). Daraus zeigt der Assistent den **Pixelabstand** (hier 15 × 12,5 mm).
 - **Kanalformat je Pixel** — RGB, GRB, BGR, RGBW oder GRBW, so wie dein
@@ -253,7 +260,11 @@ Universum gewählt (oder das Patchen abgewählt) ist. Eine Matrix hat darum höc
 **Später ändern:** **Datenbank → Fixture-Profil bearbeiten...**, das Profil wählen und
 **Im Matrix-Assistenten…** drücken. **Profil aktualisieren** ändert dasselbe Profil;
 sind Teile davon gepatcht und ändern sich Modi oder Kanalzahlen, nennt der Assistent
-die betroffenen Geräte vorher. Änderst du das Profil dagegen im Fixture-Editor oder
+die betroffenen Geräte vorher. Änderst du nur **Verdrahtung** oder **Startecke**,
+übernehmen die schon gepatchten Teile nach dem **Ja** die neue Pixel-Reihenfolge und
+Montage, und ihre Kopf-Gruppen sowie die Gruppe „… · Matrix“ werden neu aufgebaut
+(eigene Änderungen an diesen Gruppen gehen dabei verloren). Die Rückfrage sagt das
+vorher; im Patch nimmt ein **Rückgängig** alles in einem Schritt zurück. Änderst du das Profil dagegen im Fixture-Editor oder
 -Generator, bleibt die Bauform, aber der Assistent bietet das Profil nicht mehr an —
 er würde deine Handänderungen sonst überschreiben.
 

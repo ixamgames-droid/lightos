@@ -243,7 +243,9 @@ def banner_zusammenfassung(issues) -> tuple[str, str] | None:
     warnungen = sum(1 for i in issues if getattr(i, "severity", "") == "warn")
     if fehler or warnungen:
         zeichen, farbe = ("!", BANNER_FEHLER) if fehler else ("*", BANNER_WARNUNG)
-        return f" {zeichen} {fehler + warnungen} Issues ", farbe
+        # FM-83 Nr. 5: Deutsch und in der richtigen Zahl (vorher „1 Issues“).
+        n = fehler + warnungen
+        return f" {zeichen} {n} {'Problem' if n == 1 else 'Probleme'} ", farbe
     hinweise = sum(1 for i in issues if getattr(i, "severity", "") == "info"
                    and not getattr(i, "auto_fixed", False))
     if hinweise:

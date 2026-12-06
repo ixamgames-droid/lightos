@@ -13,6 +13,8 @@ Datenbank -> „LED-Matrix-Assistent…“, „Fixture-Profil bearbeiten…“ -
 """
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
@@ -29,6 +31,11 @@ VORSCHAU_ZELLEN_MAX = 4096
 TEIL_FARBEN = ("#2f6f9f", "#7a4f9f", "#2f8f6f", "#9f6f2f", "#8f2f4f", "#4f6f2f")
 
 
+#: FM-83: so viele Textzeilen hat der Meldungsbereich fest (die laengste
+#: Meldung — Info mit Patch-Angabe — braucht bei Mindestbreite vier).
+MELDUNG_ZEILEN = 5
+
+
 def _touch() -> bool:
     try:
         from src.ui.touch_keyboard import is_touch_mode
@@ -40,6 +47,15 @@ def _touch() -> bool:
 def _ueberschreiben_fragen(parent, pid, name, folgen) -> bool:
     from src.ui.widgets.fixture_generator import ueberschreiben_fragen
     return ueberschreiben_fragen(parent, pid, name, folgen)
+
+
+def _state_oder_none():
+    """Der AppState der geladenen Show — ``None``, wenn es keinen gibt."""
+    try:
+        from src.core.app_state import get_state
+        return get_state()
+    except Exception:
+        return None
 
 
 def ist_matrix_profil(profil_id, eng=None) -> bool:
@@ -94,6 +110,9 @@ class MatrixVorschau(QWidget):
                            "Keine gültige Matrix")
                 return
             b, h = int(a.breite_px), int(a.hoehe_px)
+            if a.bauform == "ring" and self._zellen:
+                self._male_ring(p, b, h)
+                return
             # Seitenverhaeltnis aus der Flaeche, sonst quadratische Pixel.
             pb, ph = a.pixelabstand_mm()
             vb = (pb / ph) if pb > 0 and ph > 0 else 1.0
@@ -126,6 +145,41 @@ class MatrixVorschau(QWidget):
             p.drawRect(QRectF(x0, y0, zb * b, zh * h))
         finally:
             p.end()
+
+
+    def ring_platz(self, zeile: int, spalte: int, b: int, h: int):
+        """VIZ-116: Mitte und Radius einer Zelle in der Ring-Vorschau —
+        Spalte = Winkel (oben beginnend, im Uhrzeigersinn), Zeile = Kranz
+        (Zeile 0 aussen). ``(x, y, r)``."""
+        cx, cy = self.width() / 2.0, self.height() / 2.0
+        aussen = min(self.width(), self.height()) / 2.0 - 6
+        band = aussen * 0.45
+        schritt = band / max(1, h)
+        rad = aussen - schritt * (zeile + 0.5)
+        w = -math.pi / 2 + 2 * math.pi * (spalte + 0.5) / max(1, b)
+        r = max(2.0, min(schritt * 0.45, math.pi * rad / max(1, b) * 0.9))
+        return cx + math.cos(w) * rad, cy + math.sin(w) * rad, r
+
+    def _male_ring(self, p: QPainter, b: int, h: int) -> None:
+        """VIZ-116: Ring-Bauform als Kranz statt b bildhoher Streifen."""
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        schrift = QFont(self.font())
+        _x, _y, r0 = self.ring_platz(0, 0, b, h)
+        schrift.setPixelSize(max(6, int(r0 * 0.9)))
+        p.setFont(schrift)
+        mit_zahl = r0 >= 7
+        for (zeile, spalte), (nr, teil) in self._zellen.items():
+            x, y, r = self.ring_platz(zeile, spalte, b, h)
+            farbe = QColor(TEIL_FARBEN[teil % len(TEIL_FARBEN)])
+            if nr == 0:
+                farbe = QColor("#d29922")
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(farbe)
+            p.drawEllipse(QRectF(x - r, y - r, 2 * r, 2 * r))
+            if mit_zahl:
+                p.setPen(QColor("#ffffff"))
+                p.drawText(QRectF(x - r, y - r, 2 * r, 2 * r),
+                           Qt.AlignmentFlag.AlignCenter, str(nr + 1))
 
 
 class LedMatrixAssistent(QDialog):
@@ -222,6 +276,7 @@ class LedMatrixAssistent(QDialog):
         f.addRow("Fläche hoch:", self.sp_hoehe_cm)
         self.lbl_abstand = QLabel("")
         f.addRow("Pixelabstand:", self.lbl_abstand)
+        self._f_groesse = f                     # VIZ-116: Ring-Beschriftung
         links.addWidget(g_gr)
 
         g_k = QGroupBox("Kanäle und Verdrahtung")
@@ -251,13 +306,25 @@ class LedMatrixAssistent(QDialog):
         f.addRow("Zeilen je Universum:", self.sp_zeilen)
         links.addWidget(g_k)
 
+        # FM-83: Info und Fehler stehen in einem Bereich FESTER Hoehe. Vorher
+        # wuchs/schrumpfte er mit der Meldung (1 bis 4 Zeilen), und die
+        # Felder darueber rutschten um 10-20 px — ein Klick auf
+        # „Verdrahtung“ traf dann „Erstes Pixel“.
+        self.meldungsbereich = QWidget()
+        mb = QVBoxLayout(self.meldungsbereich)
+        mb.setContentsMargins(0, 0, 0, 0)
+        mb.setSpacing(0)
         self.lbl_info = QLabel("")
         self.lbl_info.setWordWrap(True)
-        links.addWidget(self.lbl_info)
+        mb.addWidget(self.lbl_info)
         self.lbl_fehler = QLabel("")
         self.lbl_fehler.setWordWrap(True)
         self.lbl_fehler.setStyleSheet("color: #ff7b72;")
-        links.addWidget(self.lbl_fehler)
+        mb.addWidget(self.lbl_fehler)
+        mb.addStretch(1)
+        self.meldungsbereich.setFixedHeight(
+            self.lbl_info.fontMetrics().lineSpacing() * MELDUNG_ZEILEN + 4)
+        links.addWidget(self.meldungsbereich)
 
         zeile = QHBoxLayout()
         self.chk_patchen = QCheckBox("Gleich patchen ab Universum")
@@ -332,6 +399,28 @@ class LedMatrixAssistent(QDialog):
         a = self.angaben()
         pb, ph = a.pixelabstand_mm()
         self.lbl_abstand.setText(f"{pb:g} × {ph:g} mm" if pb and ph else "—")
+        # VIZ-116: beim Ring ist „Breite“ der Aussendurchmesser (wie im 3D,
+        # matrix_formen.js) und „Höhe“ die Breite des Pixel-Bands — so heissen
+        # die Felder dann auch, und der Abstand gilt entlang des Rings.
+        ring = a.bauform == "ring"
+        for feld, normal, beim_ring in (
+                (self.sp_breite_cm, "Fläche breit:", "Durchmesser:"),
+                (self.sp_hoehe_cm, "Fläche hoch:", "Bandbreite:")):
+            fl = getattr(self, "_f_groesse", None)
+            lbl = fl.labelForField(feld) if fl is not None else None
+            if lbl is not None:
+                lbl.setText(beim_ring if ring else normal)
+        if ring and a.breite_px > 0 and a.breite_cm > 0:
+            # Wie matrix_formen.js: Band = min(Radius, Hoehe), die aeussere
+            # Pixelreihe liegt eine halbe Reihenbreite innerhalb des Rands.
+            d = float(a.breite_cm)
+            band = min(d / 2.0, float(a.hoehe_cm) if a.hoehe_cm > 0 else d / 2.0)
+            rad = max(0.0, d / 2.0 - 0.5 * band / max(1, int(a.hoehe_px)))
+            umfang = 2.0 * math.pi * rad
+            entlang = umfang * 10.0 / int(a.breite_px)
+            self.lbl_abstand.setText(
+                f"{entlang:.1f} mm entlang des Rings "
+                f"(Pixelkreis {umfang:.0f} cm)")
         fehler = a.fehler()
         if (not fehler and self._state is not None
                 and self.chk_patchen.isChecked()):
@@ -401,16 +490,34 @@ class LedMatrixAssistent(QDialog):
                     self._profil_id, _gepatchte_geraete(),
                     [(m["name"], m["channel_count"]) for m in payload["modes"]],
                     name_alt=self._name_alt, name_neu=(a.hersteller, a.modell))
+                # FM-82: geaenderte Verdrahtung/Startecke erreicht auch die
+                # schon gepatchten Teile — das sagt dieselbe Rueckfrage.
+                state = self._state if self._state is not None else _state_oder_none()
+                folgen = folgen + LM.teile_nachziehen_folgen(
+                    state, self._profil_id, a)
                 if not _ueberschreiben_fragen(
                         self, self._profil_id, f"{a.hersteller} {a.modell}", folgen):
                     return False
-                pid = fdb.update_user_profile(self._profil_id, payload)
-                try:
-                    from src.core.app_state import profil_geaendert
-                    profil_geaendert(pid)
-                except Exception:
-                    pass
+                from src.ui.dialog_hilfe import sanduhr
+                with sanduhr():       # FM-83: grosse Matrix = 2400 Kanaele
+                    pid = fdb.update_user_profile(self._profil_id, payload)
+                    try:
+                        from src.core.app_state import profil_geaendert
+                        profil_geaendert(pid)
+                    except Exception:
+                        pass
                 self.gespeichert_meldung = f"LED-Matrix „{a.modell}“ aktualisiert."
+                if state is not None:
+                    try:
+                        with sanduhr():
+                            n = LM.teile_nachziehen(state, int(pid), a)
+                    except Exception as e:
+                        n = 0
+                        QMessageBox.warning(
+                            self, TITEL, "Profil gespeichert, aber die gepatchten "
+                            f"Teile nicht nachgezogen:\n{e}")
+                    if n:
+                        self.gespeichert_meldung += f" {n} gepatchte(r) Teil(e) nachgezogen."
             else:
                 pid = fdb.create_user_profile(payload)
                 self.gespeichert_meldung = f"LED-Matrix „{a.modell}“ gespeichert."
@@ -433,10 +540,62 @@ class LedMatrixAssistent(QDialog):
                 QMessageBox.warning(
                     self, TITEL,
                     f"Profil gespeichert, aber nicht gepatcht:\n{e}")
+        elif self._profil_id is None:
+            # OUT-85 (5e): sagen, wie es weitergeht, statt still zu schliessen.
+            self.gespeichert_meldung += (
+                " Noch nicht gepatcht — im Patch-Reiter hinzufügen.")
         try:
             from src.core.sync import SyncEvent, get_sync
-            get_sync().emit(SyncEvent.REFRESH_ALL, None)
+            from src.ui.dialog_hilfe import sanduhr
+            with sanduhr():
+                get_sync().emit(SyncEvent.REFRESH_ALL, None)
         except Exception:
             pass
         self.accept()
         return True
+
+
+def assistent_oeffnen(parent, *, state=None, patchen_vorgabe: bool | None = None,
+                      nach_speichern=None) -> int | None:
+    """OUT-85 (5e): Assistent fuer ein NEUES Profil oeffnen, danach Rueckmeldung.
+
+    Aus Datenbank > LED-Matrix-Assistent schloss „In Bibliothek speichern“
+    ohne ein Wort und ohne „gleich patchen“, weil kein AppState mitkam. Jetzt
+    kommt er mit (``state``, sonst der geladene), ``patchen_vorgabe`` setzt den
+    Haken vor, und die Meldung (gespeichert, ggf. „n Gerät(e) gepatcht“) steht
+    in der Statusleiste des Fensters. Gibt die Profil-ID zurueck oder ``None``.
+    """
+    from src.ui import dialog_hilfe
+    if state is None:
+        state = _state_oder_none()
+    dlg = LedMatrixAssistent(parent, state=state)
+    if patchen_vorgabe is not None and state is not None:
+        dlg.chk_patchen.setChecked(bool(patchen_vorgabe))
+    with dialog_hilfe.offen(dlg):
+        if not dlg.exec() or dlg.saved_id is None:
+            return None
+        pid, meldung = int(dlg.saved_id), dlg.gespeichert_meldung
+    if nach_speichern is not None:
+        try:
+            nach_speichern(pid)
+        except Exception:
+            pass
+    meldung_zeigen(parent, meldung)
+    return pid
+
+
+def meldung_zeigen(parent, text: str, ms: int = 8000) -> bool:
+    """Meldung in der Statusleiste des Fensters von ``parent``; ohne
+    Statusleiste ein kurzer Hinweis-Dialog. ``True`` = gezeigt."""
+    if not text:
+        return False
+    fenster = parent.window() if parent is not None else None
+    leiste = getattr(fenster, "statusBar", None)
+    if callable(leiste):
+        try:
+            leiste().showMessage(text, ms)
+            return True
+        except Exception:
+            pass
+    QMessageBox.information(parent, TITEL, text)
+    return True

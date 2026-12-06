@@ -247,14 +247,14 @@ def _bild_editor(ui):
         raise SzenenFehler("FM-46-Hinweis bei einem einfachen PAR sichtbar")
     tbl = tab._tbl
     zeilen = vereinigung([rechteck(dlg, tbl.viewport())])
-    attr = tbl.cellWidget(0, 2)
+    attr = _zelle(dlg, tab, 0, 2)
     box = dlg.findChildren(QDialogButtonBox)[0]
     speichern = box.button(QDialogButtonBox.StandardButton.Save)
     return bild(ui, dlg, [
         (kopf, 1, "rechts"),
         (reiter_rechteck(dlg, dlg, "6-Kanal"), 2, "rechts"),
         (zeilen, 3, "rechts"),
-        (rechteck(dlg, attr), 4, "unten"),
+        (attr, 4, "unten"),
         (rechteck(dlg, knopf(tab, "+ Kanal")), 5, "unten"),
         (rechteck(dlg, knopf(dlg, "+ Modus")), 6, "unten"),
         (rechteck(dlg, speichern), 7, "oben"),
@@ -295,6 +295,15 @@ def _ganz_zeigen(ui, dlg, widget):
         raise SzenenFehler(f"{widget.text()!r} liegt nicht ganz im Rollbereich")
 
 
+def _zelle(dlg, tab, row, col):
+    """FM-83: Rechteck einer Tabellenzelle im Dialog. Attribut und
+    Weiß-Segment sind gezeichnete Auswahlzellen (kein Zellen-Widget mehr)."""
+    from PySide6.QtCore import QRect
+    tbl = tab._tbl
+    r = tbl.visualRect(tbl.model().index(row, col))
+    return QRect(tbl.viewport().mapTo(dlg, r.topLeft()), r.size())
+
+
 def _segment_zellen(tab):
     from src.core.dimmer_segmente import ist_dimmer
     return [i for i, ch in enumerate(tab.channels) if ist_dimmer(ch.get("attribute"))]
@@ -306,8 +315,8 @@ def _bild_segment_hinweis(ui):
         raise SzenenFehler("FM-46-Hinweis ist nicht sichtbar")
     tbl = tab._tbl
     zeilen = _segment_zellen(tab)
-    zelle = rechteck(dlg, tbl.cellWidget(zeilen[0], 5))
-    if tbl.cellWidget(zeilen[0], 5).currentText() != "—":
+    zelle = _zelle(dlg, tab, zeilen[0], 5)
+    if tab.zelle_text(zeilen[0], 5) != "—":
         raise SzenenFehler("Dimmer 1 hat schon ein Segment")
     _ganz_zeigen(ui, dlg, tab._btn_vorschlag)
     return bild(ui, dlg, [
@@ -326,14 +335,13 @@ def _bild_segment_gesetzt(ui):
     if tab.segment_hinweis_sichtbar():
         raise SzenenFehler(f"Hinweis nach dem Vorschlag noch sichtbar: "
                            f"{tab.segment_hinweis_text()!r}")
-    tbl = tab._tbl
     zeilen = _segment_zellen(tab)
-    werte = [tbl.cellWidget(r, 5).currentText() for r in zeilen]
+    werte = [tab.zelle_text(r, 5) for r in zeilen]
     if werte != ["1", "2"]:
         raise SzenenFehler(f"Vorschlag ergab {werte}, erwartet ['1', '2']")
     return bild(ui, dlg, [
-        (rechteck(dlg, tbl.cellWidget(zeilen[0], 5)), 1, "rechts"),
-        (rechteck(dlg, tbl.cellWidget(zeilen[1], 5)), 2, "rechts"),
+        (_zelle(dlg, tab, zeilen[0], 5), 1, "rechts"),
+        (_zelle(dlg, tab, zeilen[1], 5), 2, "rechts"),
     ], titel=dlg.windowTitle())
 
 
