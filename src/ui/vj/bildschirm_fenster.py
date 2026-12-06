@@ -96,6 +96,9 @@ class BildschirmFenster(QWidget):
         self.modus = "aus"
         #: Anschlussname des Zielmonitors (leer = keiner gewaehlt).
         self.ziel_name = ""
+        #: fid des Bildschirms, der denselben Monitor schon belegt (dann
+        #: wartet dieses Fenster), sonst None.
+        self.belegt_von: int | None = None
         self._letzte_nummer = -1
         self._letzt_schwarz: bool | None = None
         self._abo = None
@@ -362,15 +365,34 @@ class BildschirmSteuerung(QObject):
         self._fenster.pop(int(fid), None)
         if not self._fenster:
             self._laufen_lassen(False)
+        self._belegte_nachruecken()
         self.geaendert.emit()
+
+    def _belegte_nachruecken(self) -> None:
+        """Fenster, die auf einen belegten Monitor warten, neu platzieren —
+        ist der Monitor inzwischen frei, ruecken sie nach."""
+        for g in self.fenster_liste():
+            if g.modus == "wartet" and getattr(g, "belegt_von", None) is not None:
+                g.modus = "aus"
+                self._platzieren(g)
 
     def _platzieren(self, f: BildschirmFenster) -> None:
         name = self.monitor_von(f.fid)
         f.ziel_name = name
+        f.belegt_von = None
         info = wahl.ziel(name, self.schirme())
         if vollbild_erlaubt():
             if info is None:
                 f.warten()               # fehlt/Bedienschirm: verstecken
+                return
+            # Zwei Bildschirme auf demselben Monitor: das zweite Fenster legt
+            # sich nie ueber das erste, es wartet, bis der Monitor frei ist.
+            andere = wahl.belegt_von(name, f.fid, [
+                (g.fid, g.ziel_name) for g in self._fenster.values()
+                if g is not f and g.modus == "vollbild"])
+            if andere is not None:
+                f.belegt_von = andere
+                f.warten()
                 return
             screen = self._qscreen(info)
             if screen is None:
@@ -389,6 +411,11 @@ class BildschirmSteuerung(QObject):
         f = self._fenster.get(int(fid))
         if f is None:
             return "aus"
+        andere = getattr(f, "belegt_von", None)
+        if f.modus == "wartet" and andere is not None:
+            fx = self._fixture(andere)
+            wer = getattr(fx, "label", "") or f"Gerät {andere}"
+            return f"Monitor belegt von {wer} — wartet"
         return {"vollbild": "Vollbild", "probelauf": "Probelauf-Fenster",
                 "wartet": "wartet auf Monitor"}.get(f.modus, f.modus)
 
@@ -477,6 +504,7 @@ class BildschirmSteuerung(QObject):
                 f.schliessen()
             elif self.monitor_von(fid) != f.ziel_name:
                 self._platzieren(f)
+        self._belegte_nachruecken()
 
     # ── Abbau ────────────────────────────────────────────────────────────────
     def schliessen(self) -> None:

@@ -1975,6 +1975,8 @@ class AppState:
             )
             s.commit()
         self._reload_patch_cache()
+        if "bildschirm_angaben" in values:
+            self._all_white_bildschirm_auffrischen(fid)
         self._emit("patch_changed")
 
         if undoable:
@@ -5302,6 +5304,28 @@ class AppState:
             self._all_white_map = None
             return 0
         return len(self._all_white_map)
+
+    def _all_white_bildschirm_auffrischen(self, fid: int) -> None:
+        """VJ-1: Weiss-Grenze eines Bildschirms bei AKTIVEM „Alles Weiss“
+        geaendert — seinen Eintrag sofort neu bauen (nicht erst beim naechsten
+        Einschalten). Nur Bildschirme, die schon in der Schicht stehen (also
+        nicht von einer gebundenen Funktion gedeckt); die Freigabe nimmt die
+        Schicht weiterhin ganz weg und stellt so den Vorzustand her. Die
+        Schicht wird als neues dict ersetzt, nie in place geaendert (Render-
+        Thread liest sie ohne Sperre)."""
+        weiss = getattr(self, "_all_white_map", None)
+        if not weiss or int(fid) not in weiss:
+            return
+        try:
+            from src.core.vj.bildschirm_profil import ist_bildschirm, weiss_attrs_fuer
+            fx = next((f for f in self.get_patched_fixtures() if int(f.fid) == int(fid)), None)
+            if fx is None or not ist_bildschirm(fx):
+                return
+            neu = dict(weiss)
+            neu[int(fid)] = weiss_attrs_fuer(fx)
+            self._all_white_map = neu
+        except Exception as e:
+            print(f"[AppState] all_white auffrischen error: {e}")
 
     def clear_remote_input(self):
         """WEB-01: Die von Web/OSC ueber ``set_input_channel`` gesetzten Einzel-
