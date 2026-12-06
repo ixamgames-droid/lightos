@@ -2613,6 +2613,11 @@ class OutputManager:
             if _nur_rechnen is not None:
                 # OUT-71: nur das Bild ausrechnen, nichts senden und die Anzeige
                 # nicht anfassen (fuer einen einzelnen Ausgang, der gleich geht).
+                # VJ-1 (Pruefung): ein Bildschirm-Universum bekommt KEIN
+                # Schlussbild — die Aufrufer (``_haengend_abbauen``) senden
+                # jedes ausgerechnete Bild an ihre Geraete.
+                if bild_sperre and univ_num in bild_sperre:
+                    continue
                 _nur_rechnen[univ_num] = data
                 continue
             self._display_frame[univ_num] = data

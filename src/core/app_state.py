@@ -2532,6 +2532,19 @@ class AppState:
                         for _u, _s in _m.items():
                             _union[_u] = _union.get(_u, frozenset()) | frozenset(_s)
                     self._push_laser_estop_mask(target_active=True, target_addrs=_union)
+            # VJ-1 (Pruefung): Bildschirm-Universen VOR dem Veroeffentlichen
+            # des Plans sperren (alt ∪ neu) — sonst kann zwischen Plan und
+            # Sperre unten ein Frame mit Bildschirmwerten an einen Ausgang
+            # gehen (neu gepatcht) bzw. ein alter Bildschirm-Frame (entfernt).
+            try:
+                _om_bu = getattr(self.output_manager, "bildschirm_universen", None)
+                _setze_bu = getattr(self.output_manager,
+                                    "setze_bildschirm_universen", None)
+                if _om_bu is not None and _setze_bu is not None:
+                    from src.core.vj.bildschirm_profil import bildschirm_universen
+                    _setze_bu(set(_om_bu()) | set(bildschirm_universen(plan_patch)))
+            except Exception as e:
+                print(f"[AppState] pre-set bildschirm universen error: {e}")
             with self._get_plan_lock():
                 # OUT-62 (Review): die zum Plan gehoerende Maske SOFORT merken —
                 # wirft unten etwas, bezoege sich der naechste Uebergang sonst

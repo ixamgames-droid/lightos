@@ -208,6 +208,22 @@ class ManagerTest(_MitAttrappen):
         self.assertFalse(om.sendet_wirklich(BU))
         self.assertEqual(om.ausgabe_status(), [])
 
+    def test_schlussbild_bei_haengendem_thread_sendet_nichts(self):
+        """Pruefung: auch der Notweg ``_haengend_abbauen`` (Ausgabe-Thread
+        haengt beim Beenden) rechnet ein Schlussbild und sendet es an
+        Art-Net/sACN und prozessisolierte Enttec/uDMX — nie aufs
+        Bildschirm-Universum."""
+        om = self._manager()
+        reg = self._je_universum(om)
+        for u in (LAMPE, BU):
+            om._enttec_outputs[u].process_isolated = True
+        om.setze_bildschirm_universen({BU})
+        om._haengend_abbauen(schlussbild=True)
+        for dev in reg[BU]:
+            self.assertEqual(self.pakete(dev), 0, type(dev).__name__)
+        self.assertGreater(self.pakete(reg[LAMPE][2]), 0, "Kontrolle Art-Net")
+        self.assertGreater(self.pakete(reg[LAMPE][0]), 0, "Kontrolle Enttec")
+
     def test_lade_fenster_haelt_die_sperre(self):
         """Beim Show-Laden ist der Patch kurz leer — die Sperre vom
         Ladebeginn gilt weiter, das eingefrorene Bild traegt Bildschirmwerte."""
@@ -282,6 +298,41 @@ class ShowKonfigTest(_MitAttrappen):
                 self.assertEqual(len(self.gebaut), 1, name)
                 om.remove_output(BU)
                 om.remove_output(LAMPE)
+
+    def test_sperre_steht_schon_beim_veroeffentlichen_des_plans(self):
+        """Pruefung: zwischen Plan-Tausch und Sperre darf kein Frame mit
+        Bildschirmwerten an einen Ausgang gehen — beim Patchen (neu) wie
+        beim Entfernen (alter Bildschirm-Frame)."""
+        om = self.state.output_manager
+        self.state.apply_output_config(self._konfig(WEGE["ArtNet"]))
+        gesehen: list = []
+        orig = self.state._get_plan_lock
+
+        class _Spion:
+            def __init__(s, lock):
+                s.lock = lock
+
+            def __enter__(s):
+                return s.lock.__enter__()
+
+            def __exit__(s, *a):
+                r = s.lock.__exit__(*a)
+                patch = getattr(self.state, "_plan_patch", None) or ()
+                hat = any(BP.ist_bildschirm(f) for f in patch)
+                gesehen.append((hat, BU in om.bildschirm_universen()))
+                return r
+
+        self.state._get_plan_lock = lambda: _Spion(orig())
+        self.addCleanup(lambda: setattr(self.state, "_get_plan_lock", orig))
+        fid = BP.bildschirm_patchen(self.state, 2, 2, universum=BU, engine=self.eng)
+        self.assertIn((True, True), gesehen)
+        self.assertNotIn((True, False), gesehen, "Plan mit Bildschirm ohne Sperre")
+        gesehen.clear()
+        self.state.remove_fixture(fid)
+        self.assertTrue(gesehen, "Vorbedingung: Plan neu gebaut")
+        self.assertEqual(gesehen[0], (False, True),
+                         "Sperre faellt erst nach dem Plan-Tausch")
+        self.assertNotIn(BU, om.bildschirm_universen())
 
 
 if __name__ == "__main__":
