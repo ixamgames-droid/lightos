@@ -1,0 +1,26 @@
+{
+  "anleitung": "colorfade_vc",
+  "werkzeug": "tools/anleitungsbilder.py",
+  "stand": "498a7c21",
+  "schrift": "Roboto Condensed",
+  "qt": "6.11.1",
+  "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py colorfade_vc'.",
+  "bilder": [
+    {
+      "datei": "01_algorithmus_color_fade.png",
+      "szene": "01_algorithmus_color_fade",
+      "titel": "Matrix-Editor: Algorithmus „Farbüberblendung“",
+      "groesse": [
+        1036,
+        516
+      ],
+      "marken": [
+        {
+          "nummer": 1,
+          "beschriftung": "Algorithmus: Farbüberblendung"
+        }
+      ],
+      "md5": "748fca99b0d45ff9b0f0f37dc1194547"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "anleitung": "vc_widgets",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "62a8aa7f",
+  "stand": "498a7c21",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py vc_widgets'.",
@@ -102,6 +102,17 @@
       ],
       "marken": [],
       "md5": "88612fa121a20add9f414a7e88a7804d"
+    },
+    {
+      "datei": "editor_matrix.png",
+      "szene": "editor_matrix",
+      "titel": "RGB-Matrix-Editor mit Algorithmus „Farbüberblendung“",
+      "groesse": [
+        1036,
+        516
+      ],
+      "marken": [],
+      "md5": "fc3842c10ea6230b5001b1bdd1791541"
     }
   ]
 }
