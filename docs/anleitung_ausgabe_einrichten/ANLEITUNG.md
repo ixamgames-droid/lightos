@@ -627,14 +627,18 @@ Menü **Ausgabe → Bildschirme (VJ)…** zeigt je Bildschirm eine Zeile:
   Raster (1 × 1 bis 4 × 4 Bereiche) ins nächste freie Bildschirm-Universum.
 - **Monitor** wählt den Ausgang nach seinem Anschlussnamen, etwa `HDMI-1`.
   Der Bedienschirm steht nicht in der Liste – dort läuft nie eine Ausgabe.
+  Wählst du für zwei Bildschirme denselben Monitor, zeigt der Dialog eine
+  Warnung. Auf dem Monitor erscheint dann nur der zuerst eingeschaltete
+  Bildschirm. Der zweite wartet („Monitor belegt“) und erscheint, sobald der
+  erste aus ist.
 - **Ausgabe an** öffnet das Ausgabefenster dieses Bildschirms randlos im
   Vollbild auf seinem Monitor. Jeder Bildschirm hat sein eigenes Fenster;
   mehrere können gleichzeitig laufen, jeder lässt sich einzeln ausschalten.
   **Alle Ausgaben an/aus** schaltet alle auf einmal.
 - **Weiß-Grenze** legt fest, wie hell **Alles Weiß** diesen Bildschirm
   höchstens macht (Standard 100 %). Ein Beamer, der ins Publikum strahlt,
-  kann so gedrosselt mitleuchten. Eine geänderte Grenze gilt beim nächsten
-  Drücken von **Alles Weiß**.
+  kann so gedrosselt mitleuchten. Eine geänderte Grenze wirkt sofort, auch
+  während **Alles Weiß** gerade an ist.
 - **Texte…** bearbeitet die 16 Textplätze, die der Kanal „Text“ eines
   Bereichs auswählt.
 

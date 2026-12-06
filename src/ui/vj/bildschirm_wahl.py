@@ -72,3 +72,46 @@ def status_text(wunsch: str, schirme) -> str:
                 return f"{name} ist der Bedienschirm — dort keine Ausgabe"
             return f"{name} angeschlossen"
     return f"{name} fehlt — Ausgabe versteckt, bis er wieder da ist"
+
+
+# ── Doppelt belegte Monitore (VJ-1, Rest aus Teil 6) ─────────────────────────
+
+def belegt_von(name: str, fid: int, belegung) -> int | None:
+    """Welcher ANDERE Bildschirm zeigt schon auf Monitor ``name``?
+
+    ``belegung`` — Paare ``(fid, monitorname)`` der Fenster, die gerade im
+    Vollbild stehen. Ergebnis die fid des ersten anderen oder ``None``. Ein
+    zweites Fenster legt sich so nie ueber das erste: es wartet, bis der
+    Monitor frei ist."""
+    name = str(name or "").strip()
+    if not name:
+        return None
+    for andere, monitor in belegung or ():
+        if int(andere) != int(fid) and str(monitor or "").strip() == name:
+            return int(andere)
+    return None
+
+
+def doppelt_belegt(zuordnung) -> dict[str, list]:
+    """Monitore, die mehreren Bildschirmen zugewiesen sind.
+
+    ``zuordnung`` — Paare ``(schluessel, monitorname)`` (z. B. Beschriftung).
+    Ergebnis ``{monitor: [schluessel, …]}`` nur fuer Monitore mit mehr als
+    einem Bildschirm; leere Namen zaehlen nicht."""
+    je: dict[str, list] = {}
+    for schluessel, monitor in zuordnung or ():
+        name = str(monitor or "").strip()
+        if name:
+            je.setdefault(name, []).append(schluessel)
+    return {m: l for m, l in je.items() if len(l) > 1}
+
+
+def doppelt_warnung(zuordnung) -> str:
+    """Kurze Warnung fuer den Dialog; leer, wenn kein Monitor doppelt ist."""
+    doppelt = doppelt_belegt(zuordnung)
+    if not doppelt:
+        return ""
+    teile = [f"{m} ({', '.join(str(x) for x in l)})" for m, l in doppelt.items()]
+    return ("Achtung: mehrere Bildschirme auf demselben Monitor — "
+            + "; ".join(teile)
+            + ". Es zeigt nur der zuerst eingeschaltete, die anderen warten.")

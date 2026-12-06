@@ -52,6 +52,12 @@ class BildschirmDialog(QDialog):
         lay.addLayout(self._raster)
         self._leer = QLabel("Noch kein Bildschirm gepatcht.")
         lay.addWidget(self._leer)
+        #: Warnung, wenn zwei Bildschirme demselben Monitor zugewiesen sind.
+        self._warnung = QLabel("")
+        self._warnung.setWordWrap(True)
+        self._warnung.setStyleSheet("color: #e0a000; font-weight: bold;")
+        self._warnung.setVisible(False)
+        lay.addWidget(self._warnung)
 
         neu = QHBoxLayout()
         neu.addWidget(QLabel("Neuer Bildschirm, Bereiche:"))
@@ -153,9 +159,22 @@ class BildschirmDialog(QDialog):
                 self._raster.addWidget(w, zeile, spalte)
             self._zeilen[fid] = {"combo": combo, "an": an, "grenze": grenze,
                                  "zustand": zustand, "texte": texte}
+        self._warnung_auffrischen()
         self._touch_groessen(self)
         if self._fokus_fid in self._zeilen:
             self._zeilen[self._fokus_fid]["combo"].setFocus()
+
+    def warnung(self) -> str:
+        """Text der Doppelt-Warnung (leer = keine)."""
+        return self._warnung.text() if self._warnung.isVisibleTo(self) else ""
+
+    def _warnung_auffrischen(self) -> None:
+        from src.core.vj.bildschirm_profil import angaben_aus_json, ist_bildschirm
+        paare = [(f.label, angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "").monitor)
+                 for f in self._state.get_patched_fixtures() if ist_bildschirm(f)]
+        text = wahl.doppelt_warnung(paare)
+        self._warnung.setText(text)
+        self._warnung.setVisible(bool(text))
 
     def zeile(self, fid: int) -> dict | None:
         return self._zeilen.get(int(fid))
@@ -179,6 +198,7 @@ class BildschirmDialog(QDialog):
             an.blockSignals(False)
             z["zustand"].setText(self._zustand_text(
                 fid, z["combo"].currentData() or "", schirme))
+        self._warnung_auffrischen()
 
     # ── Aenderungen ──────────────────────────────────────────────────────────
     def _angaben(self, fid: int):
@@ -201,6 +221,7 @@ class BildschirmDialog(QDialog):
         if self._steuerung is not None:
             self._steuerung.patch_abgleichen()
         self._status_auffrischen()
+        self._warnung_auffrischen()
 
     def _grenze_gesetzt(self, fid: int, wert: int) -> None:
         self._speichern(fid, weiss_grenze=int(wert))
