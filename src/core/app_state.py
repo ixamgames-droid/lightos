@@ -691,6 +691,10 @@ class AppState:
         # Der Renderer steigt dann sofort aus; die Dauer wird beim Auftauen
         # gebraucht, um die Show-Zeit-Anker nachzuziehen (ENG-33).
         self._freeze_since: float | None = None
+        # VJ-1d: Bildschirm-Ausgabe (Renderer je gepatchtem Bildschirm). Erst
+        # angelegt, wenn ein Bildschirm gepatcht ist; Threads laufen erst,
+        # wenn Fenster/Vorschau ``starten()`` rufen. Abbau: vj_beenden().
+        self.vj_ausgabe = None
         # F-26: Feature-Dimmer-Master pro Slot (stabile Slider-ID -> FeatureDimmer).
         # Effekt-unabhaengiger Helligkeits-/Feature-Master, s. Render-Schritt 4b².
         # STAB-13: _fd_lock schuetzt feature_dimmers gegen den lock-freien Renderer
@@ -2578,6 +2582,8 @@ class AppState:
                 setze_bu(bildschirm_universen(plan_patch))
         except Exception as e:
             print(f"[AppState] set bildschirm universen error: {e}")
+        # VJ-1d: Renderer der Bildschirme nachziehen (neu/weg/geaendert).
+        self._vj_patch_melden(plan_patch)
         # LAS-24: Laser ohne Dimmer/Farbe — bei GM 0 Betriebsart auf „aus“.
         try:
             setze_aus = getattr(self.output_manager, "set_gm_laser_aus_mask", None)
@@ -5070,6 +5076,38 @@ class AppState:
             if remote is None:
                 remote = self._remote_input_channels = {}
             remote.setdefault(universe, set()).add(channel)
+
+    # ── VJ-1d: Bildschirm-Ausgabe (Lebenszyklus) ──────────────────────────────
+
+    def _vj_patch_melden(self, fixtures) -> None:
+        """Patch -> Renderer. Legt die Ausgabe erst an, wenn ein Bildschirm
+        gepatcht ist; danach meldet sie jeden Patch (auch ``alle weg``)."""
+        try:
+            from src.core.vj.bildschirm_profil import ist_bildschirm
+            if getattr(self, "vj_ausgabe", None) is None:
+                if not any(ist_bildschirm(f) for f in fixtures or ()):
+                    return
+                from src.core.vj.ausgabe import VjAusgabe
+                self.vj_ausgabe = VjAusgabe(self)
+            self.vj_ausgabe.aktualisieren(fixtures)
+        except Exception as e:
+            print(f"[AppState] vj patch error: {e}")
+
+    def vj_show_wechsel(self) -> None:
+        """Show-Wechsel (``show_file._reset_state``): neue Generation, Text-
+        Cache leeren, jeder Bildschirm sofort schwarz — eine fid der neuen
+        Show zeigt nie ein Bild der alten."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is not None:
+            ausgabe.show_wechsel()
+
+    def vj_beenden(self, timeout: float = 1.0) -> bool:
+        """Renderer anhalten (join mit Timeout), Blackout-Abo abmelden.
+        Beim Schliessen VOR ``output_manager.stop``. Idempotent."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is None:
+            return True
+        return ausgabe.beenden(timeout)
 
     def is_frozen(self) -> bool:
         """True, solange der globale Freeze den Output haelt."""

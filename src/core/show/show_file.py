@@ -2364,6 +2364,12 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
         _matrix_media.videos_stoppen()
     except Exception as e:
         print(f"[show_file] reset matrix-video error: {e}")
+    # VJ-1d: Bildschirme bekommen eine neue Show-Generation (sofort schwarz,
+    # Text-Cache leer) — eine fid der neuen Show zeigt nie ein altes Bild.
+    try:
+        state.vj_show_wechsel()
+    except Exception as e:
+        print(f"[show_file] reset vj error: {e}")
     # VCB-43: ebenso gehaltene globale Blackouts — die Taste, die sie hielt,
     # gibt es nach dem Wechsel nicht mehr. Der Schalter bleibt, wie er ist.
     try:

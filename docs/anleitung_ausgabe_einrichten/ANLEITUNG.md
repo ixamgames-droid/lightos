@@ -613,6 +613,11 @@ nicht im letzten Bild beim Beenden.
   „virtuell (Bildschirm)“. Das ist keine Störung.
 - Lampen und Bildschirme teilen sich nie ein Universum. Beim Patchen eines
   Bildschirms schlägt LightOS das höchste freie Universum vor (von 32 abwärts).
+- **BLACKOUT** und **Grand Master** machen auch den Bildschirm dunkel – auch
+  dann, wenn noch kein Ausgang läuft. Nach dem BLACKOUT zeigt jeder Bereich
+  wieder denselben Inhalt, er läuft im Takt weiter statt neu zu starten.
+- Die Farbe eines Bereichs färbt das Bild nur ein. Hell wird ein Bereich nur
+  über seinen Dimmer und den Master-Dimmer.
 
 ## Netzwerk-Falle bei Art-Net und sACN
 

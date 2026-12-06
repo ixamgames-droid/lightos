@@ -32,6 +32,8 @@ import re
 import zlib
 from typing import Any, Callable, Optional
 
+from src.core.vj import kanaele as _vj_kanaele
+
 
 class VisualizerTarget:
     """Duenner Handle fuer ein Render-Ziel (Fenster oder Live-View-Spiegel).
@@ -737,28 +739,10 @@ def _build_fixture_payload(fixture, attrs: dict[str, int],
 _MULTIHEAD_BASES = ("color_r", "pan", "tilt")
 
 
-def _attr_layout(address: int, channels) -> tuple[tuple, int, int]:
-    """VIZ-77: welche Frame-Bytes ein Geraet liest — ``((attr_key, index), …)``
-    plus der Ausschnitt ``[lo, hi)``, den diese Indizes ueberspannen.
-
-    Dieselbe Vergabe wie ``VisualizerService._collect_attrs`` (Kopf 0 =
-    ``attr``, Kopf N = ``attr#N``; Kanaele ausserhalb 1..512 fallen weg) —
-    beide nutzen diese Funktion, damit sie nicht auseinanderlaufen."""
-    layout = []
-    seen: dict[str, int] = {}
-    for ch in channels:
-        dmx_addr = address + ch.channel_number - 1
-        if 1 <= dmx_addr <= 512:
-            a = ch.attribute
-            h = seen.get(a, 0)
-            seen[a] = h + 1
-            layout.append((a if h == 0 else f"{a}#{h}", dmx_addr - 1))
-    if not layout:
-        return (), 0, 0
-    idx = [i for _k, i in layout]
-    lo = min(idx)
-    hi = max(idx) + 1
-    return tuple((k, i - lo) for k, i in layout), lo, hi
+# VIZ-77 / VJ-1d: welche Frame-Bytes ein Geraet liest — EINE Quelle mit dem
+# Bildschirm-Renderer (``src/core/vj/kanaele.attr_layout``). Kopf 0 = ``attr``,
+# Kopf N = ``attr#N``; Kanaele ausserhalb 1..512 fallen weg.
+_attr_layout = _vj_kanaele.attr_layout
 
 
 # VIZ-77: diese State-Events aendern nachweislich KEINE Eingabe des Payloads.
@@ -974,7 +958,7 @@ class VisualizerService:
         channels = get_channels_for_patched(fixture)
         layout, lo, _hi = _attr_layout(fixture.address, channels)
         if frame is not None:
-            return {k: frame[lo + i] for k, i in layout}
+            return _vj_kanaele.werte_aus_frame(frame, layout, lo)
         return {k: universe.get_channel(lo + i + 1) for k, i in layout}
 
     def _frame_bytes(self, u) -> Optional[bytes]:
@@ -987,13 +971,8 @@ class VisualizerService:
             frame = om.get_display_frame(u)
             if frame is not None:
                 return frame
-        get_all = getattr(self._state.universes[u], "get_all", None)
-        if get_all is None:
-            return None
-        try:
-            return get_all()
-        except Exception:
-            return None
+        frame, _roh = _vj_kanaele.anzeige_frame(None, self._state.universes[u], u)
+        return frame
 
     def _build_snapshot(self) -> dict[int, dict[str, object]]:
         """Baut den Payload fuer JEDES aktuell platzierte, gepatchte Fixture.

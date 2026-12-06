@@ -159,6 +159,14 @@ laufendem Renderer im Median nicht messbar, Ausreisser bleiben unter 3 ms
 Vollbild ist offscreen nicht messbar — das folgt mit Xephyr bzw. am Geraet
 (VJ-1e/VJ-1h).
 
+**Compositor (VJ-1d, `src/core/vj/bild.py`):** 2x2 bei 640 x 360 mit Tunnel,
+Ringe, Partikel und Verlauf, je Bereich Einfaerbung, Dimmer, Master und
+Strobe-Gatter — Median 9,8 ms (p95 11,7 ms); mit Laufschrift in allen vier
+Bereichen Median 11,8 ms (p95 13,8 ms). Gemessen unter Last (Load ~4 auf
+4 Kernen); Budget bei 30 fps 33 ms. Den Unterschied zu den 5 ms oben machen
+die vier verschiedenen Inhalte (Partikel und Tunnel sind die teuersten) und
+die Einfaerbung je Bereich.
+
 **Offen fuer Windows (Rechner B/D):** dieselbe Messung auf Windows ARM64 und
 Windows x64, dazu ein Lauf mit Vollbild auf einem zweiten Monitor
 (`LIGHTOS_ECHTE_AUSGABE=1 ... --anzeigen --vollbild`).

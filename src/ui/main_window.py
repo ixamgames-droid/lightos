@@ -4760,6 +4760,13 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[MainWindow] audio capture shutdown error: {e}")
 
+        # VJ-1d: Bildschirm-Renderer VOR dem OutputManager anhalten (join) und
+        # ihr Blackout-Abo abmelden — sonst rechnet ein Thread weiter, waehrend
+        # der Ausgang abgebaut wird.
+        try:
+            self._state.vj_beenden()
+        except Exception as e:
+            print(f"[MainWindow] vj shutdown error: {e}")
         # OUT-71: vor dem Schliessen EIN sicheres Schlussbild (alles dunkel,
         # Laser auf ihre Aus-Werte) — Adapter mit eigenem Prozessor halten
         # sonst das letzte Bild, ein laufender Laser bliebe an.

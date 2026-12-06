@@ -618,6 +618,11 @@ either.
   universe. That is not a fault.
 - Fixtures and screens never share a universe. When you patch a screen, LightOS
   suggests the highest free universe (counting down from 32).
+- **BLACKOUT** and the **Grand Master** darken the screen too – even before an
+  output is running. After a BLACKOUT every area shows the same content again;
+  it keeps running in time instead of starting over.
+- An area's colour only tints the picture. An area only gets brighter through
+  its dimmer and the master dimmer.
 
 ## Network pitfall with Art-Net and sACN
 
