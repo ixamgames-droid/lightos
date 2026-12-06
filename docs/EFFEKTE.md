@@ -131,11 +131,11 @@ Raster der Programmer-Auswahl** (eine gespeicherte nur über **Auswahl
 **Parametern** (z. B. Chase: Achse, Bewegung, Schweif), eine **ColorSequence**
 beliebiger Länge statt fixem C1/C2/C3, sichtbar gehaltene **Lücken** im Raster
 und **Live-Steuerung** einzelner Parameter über die virtuelle Konsole / MIDI.
-Die Algorithmen sind: **Plain, Chase, Wipe, Wave, Gradient, Rainbow, Fill,
-Random, Color Fade, Strobe, Schachbrett, Radar, Spirale, Sine Plasma, Windrad,
-Atmen (Puls), Feuer, Regen** (gespeicherte Schlüssel). Der Editor zeigt seit FM-85 deutsche
-Namen: Einfarbig, Wischen, Welle, Farbverlauf, Regenbogen, Füllen, Zufall, Farbüberblendung,
-Plasma (Sinus).
+Die Algorithmen heißen im Editor (seit FM-85 deutsch): **Einfarbig, Chase, Wischen, Welle,
+Farbverlauf, Regenbogen, Füllen, Zufall, Farbüberblendung, Strobe, Schachbrett, Radar, Spirale,
+Plasma (Sinus), Windrad, Atmen (Puls), Feuer, Regen**, dazu **Bild/Video**. In der Show-Datei
+stehen weiter die englischen Schlüssel (`Plain`, `Wipe`, `Wave`, `Gradient`, `Rainbow`, `Fill`,
+`Random`, `Color Fade`, `Sine Plasma`); ältere Shows laden unverändert.
 Vollständige Referenz: **[MATRIX_LIVE.md](MATRIX_LIVE.md)**.
 
 ![Farb-Matrix läuft](tutorial_matrix/gif/farb_matrix.gif)

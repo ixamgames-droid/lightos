@@ -53,13 +53,13 @@ Im Auswahlfeld (Klappliste) **Algorithmus** stehen u. a.: **Einfarbig** (volle F
 **Füllen** (Schritt für Schritt), **Zufall**, **Farbüberblendung** (Crossfade),
 **Strobe**, **Schachbrett**, **Radar**, **Spirale**, **Plasma (Sinus)**, **Windrad**,
 **Atmen (Puls)**, **Feuer**, **Regen** und **Bild/Video**. (Seit FM-85 deutsch beschriftet; in
-der Show-Datei stehen weiter die alten Schlüssel wie „Plain" oder „Sine Plasma", ältere Shows
+der Show-Datei stehen weiter die alten Schlüssel wie `Plain` oder `Sine Plasma`, ältere Shows
 laden unverändert.) Die meisten Algorithmen nutzen 1–3 Farben (C1/C2/C3)
 bzw. eine **Color Sequence**; manche (z. B. **Regenbogen**) nutzen **keine** Farbfelder und erzeugen
 ihre Farben selbst — dort blendet der Editor die Farbauswahl aus.
 
 > **Hinweis:** „Komet" und „Ripple" sind **keine eigenen Algorithmen mehr** — ein Komet ist
-> jetzt ein **Chase** mit Schweif (Regler „Schweif (%)"), ein Ripple ist eine **Wave** mit
+> jetzt ein **Chase** mit Schweif (Regler „Schweif (%)"), ein Ripple ist eine **Welle** mit
 > Ursprung *radial*. Alte Shows mit diesen Namen laden weiterhin (Legacy-Migration).
 
 - **„Farbe pro Runde wechseln" (color_cycle)** — nur bei Algorithmus **Chase**, in der Gruppe

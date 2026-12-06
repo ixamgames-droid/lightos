@@ -74,7 +74,7 @@ Die Fader **Dim 1/2/3** regeln die Helligkeit der jeweiligen Cueliste.
   diese Farbe **zur Live-Sequenz hinzufügen**.
 - **Reihe 3:** **Live-Chase** (Start/Stop) · **Leeren** · **Farbe -/+** (wählt nur den
   markierten Eintrag der Folge; am Ausgang ändert sich dadurch nichts).
-- Der Live-Chase ist ein **Color Fade**: alle PAR und Spider blenden **gemeinsam** durch
+- Der Live-Chase ist eine Matrix mit dem Algorithmus **Farbüberblendung**: alle PAR und Spider blenden **gemeinsam** durch
   die Folge (kein Lauflicht). Ab Werk stehen schon **Grün/Weiß/Blau** drin; angetippte
   Farben kommen hinten dazu.
 - Eine eigene Anzeige der Farbfolge gibt es auf Bank 7 nicht; die Folge siehst du im

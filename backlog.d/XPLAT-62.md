@@ -1,7 +1,7 @@
 ID: XPLAT-62
 Prioritaet: P2
 Status: teils
-Status-Notiz: UI-149 gemergt (03.12.), Setup-Bau unter Windows wieder gruen; naechster Schritt: Zweig auf main bringen, Gate, einreihen; Teil 1 (.deb) gebaut und lokal geprueft; offen: Workflow-Lauf, frisches Mint, AppImage, Release
+Status-Notiz: Teil 1 (.deb-Paket, Bauskript, CI-Workflow) gemergt mit #1334 (06.12.); offen: echter Workflow-Lauf in CI, Test auf frischem Linux Mint, AppImage, Release-Anhang
 Titel: Linux-Installation wie ein normales Programm: .deb-Paket fuer Mint/Ubuntu/Debian, AppImage fuer andere Distributionen
 
 **Herkunft:** Entscheidung des Projektinhabers vom 22.11.2026 (DOC-68: am Ende ein richtiger Installer). Heute gibt es unter Linux nur `install.py` aus dem Quellcode und die udev-Regel `packaging/linux/60-lightos-udmx.rules`.
