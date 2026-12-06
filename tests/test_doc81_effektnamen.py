@@ -164,7 +164,7 @@ def test_anleitungen_nennen_keine_alten_matrix_effektnamen():
     assert len(dateien) > 50
     fehler = []
     for pfad in dateien:
-        erlaubt, _grund = AUSNAHMEN.get(os.path.relpath(pfad, DOCS), (None, ""))
+        erlaubt, _grund = AUSNAHMEN.get(os.path.relpath(pfad, DOCS).replace(os.sep, "/"), (None, ""))
         for nr, name, neu in funde(_lies(pfad), alt):
             if erlaubt is not None and (not erlaubt or name in erlaubt):
                 continue
