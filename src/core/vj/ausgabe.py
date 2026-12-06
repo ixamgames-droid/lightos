@@ -111,6 +111,13 @@ class VjAusgabe:
         # Loslassen nimmt nur zurueck, was DIESER Halter gesetzt hat.
         self._schwarz_halter: dict = {}
         self.aktiv = False
+        # VJ-1g: wer die Renderer laufen lassen will — "fenster" (Ausgabefenster,
+        # BildschirmSteuerung) und je 3D-Seite ein Vorschau-Halter. Die Threads
+        # stehen erst, wenn der letzte Halter loslaesst.
+        self._laeufer: set = set()
+        # Nach ``beenden`` startet niemand mehr Threads (die 3D-Vorschau
+        # koennte beim App-Ende noch einen Takt bekommen).
+        self._beendet = False
         self._abo = None
         self._abonnieren()
 
@@ -287,12 +294,30 @@ class VjAusgabe:
         return gen
 
     # ── Lebenszyklus ─────────────────────────────────────────────────────────
-    def starten(self) -> None:
+    def starten(self, halter="fenster") -> None:
+        """Renderer laufen lassen (idempotent). ``halter`` = wer sie braucht."""
+        with self._lock:
+            if self._beendet:
+                return
+            self._laeufer.add(halter)
         self.aktiv = True
         for r in self.renderer_liste():
             r.starten()
 
-    def stoppen(self, timeout: float = 1.0) -> bool:
+    def haelt_laufen(self, halter) -> bool:
+        with self._lock:
+            return halter in self._laeufer
+
+    def stoppen(self, timeout: float = 1.0, halter="fenster") -> bool:
+        """``halter`` laesst los; die Threads halten erst an, wenn niemand
+        mehr sie braucht (``halter=None``: alle loslassen, sofort anhalten)."""
+        with self._lock:
+            if halter is None:
+                self._laeufer.clear()
+            else:
+                self._laeufer.discard(halter)
+            if self._laeufer:
+                return True
         self.aktiv = False
         ok = True
         for r in self.renderer_liste():
@@ -301,7 +326,9 @@ class VjAusgabe:
 
     def beenden(self, timeout: float = 1.0) -> bool:
         """Renderer anhalten (join) und das Blackout-Abo abmelden."""
-        ok = self.stoppen(timeout)
+        with self._lock:
+            self._beendet = True
+        ok = self.stoppen(timeout, halter=None)
         om, abo = self._om, self._abo
         if om is not None and abo is not None:
             try:

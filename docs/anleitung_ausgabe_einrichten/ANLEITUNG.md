@@ -646,6 +646,10 @@ springt **nie** auf den Bedienschirm. Ist er wieder da, erscheint sie wieder.
 Fehlt der gewählte Monitor schon beim Einschalten, bleibt die Ausgabe
 versteckt, bis er angeschlossen wird.
 
+Das Bild jedes Bildschirms ist auch in der 3D-Ansicht zu sehen, verkleinert
+und auch bei ausgeschalteter Ausgabe (siehe
+[3D-Visualizer → Bildschirme und Beamer im 3D](../anleitung_3d_visualizer_2026/ANLEITUNG_3D_BUEHNE.md#bildschirme-und-beamer-im-3d)).
+
 > Ohne echte Ausgabe (Probelauf, z. B. aus einer Entwickler-Shell gestartet)
 > geht kein Fenster ins Vollbild. Es erscheint ein kleines Fenster mit
 > „PROBELAUF“ im Titel auf dem Bedienschirm.

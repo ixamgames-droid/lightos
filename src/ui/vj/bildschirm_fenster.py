@@ -400,11 +400,12 @@ class BildschirmSteuerung(QObject):
                 self._versorger = MaskenVersorger(ausgabe.text_masken, self)
                 self._versorger_masken = ausgabe.text_masken
             self._versorger.starten()
-            if not ausgabe.aktiv:
-                ausgabe.starten()
+            # VJ-1g: immer als Halter "fenster" anmelden — laeuft die Ausgabe
+            # schon fuer die 3D-Vorschau, gehoert sie danach beiden.
+            ausgabe.starten()
         else:
             self._versorger_aus()
-            if ausgabe is not None and ausgabe.aktiv:
+            if ausgabe is not None:
                 ausgabe.stoppen()
 
     def _versorger_aus(self) -> None:

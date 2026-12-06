@@ -493,6 +493,18 @@ def matrix_glyph_raster(matrix_form: dict) -> tuple[str, int, int]:
             min(ze, MATRIX_GLYPH_MAX_ZELLEN))
 
 
+def bildschirm_glyph_form(fixture) -> dict:
+    """VJ-1g: Raster und Masse eines Bildschirms fuers 2D-Symbol (dieselbe
+    Quelle wie die 3D-Szene: Modus + Bildschirm-Angaben)."""
+    from src.core.vj import bildschirm_profil as BP
+    from src.core.vj.kanaele import raster_aus_modus
+    z, s = raster_aus_modus(getattr(fixture, "mode_name", ""),
+                            getattr(fixture, "channel_count", None))
+    a = BP.angaben_aus_json(getattr(fixture, "bildschirm_angaben", "") or "")
+    return {"bauform": "panel", "spalten": s, "zeilen": z,
+            "breiteM": a.breite_m, "hoeheM": a.hoehe_m}
+
+
 def _matrix_glyph(painter, _kx, size: float, farbe, matrix_form: dict) -> None:
     """VIZ-116: Matrix-Symbol nach Bauform — Kranz fuer Ringe, sonst ein
     Raster im Seitenverhaeltnis der Flaeche (bzw. des Rasters)."""
@@ -673,6 +685,15 @@ class FixtureRenderer:
                 painter.setPen(QPen(color, 1.5))
                 painter.drawLine(QPointF(cx, 0), QPointF(bx, by))
             label_prefix = "MOVBAR"
+
+        elif ft == "screen":
+            # VJ-1g: Bildschirm/Beamer — Rechteck im Seitenverhaeltnis der
+            # Bildflaeche mit N x M Bereichs-Zellen (``matrix_form`` traegt
+            # hier ``bildschirm_glyph_form``: Raster + Masse). Schematisch in
+            # der Farbe von Bereich 1; das Bild selbst zeigt die 3D-Vorschau.
+            _matrix_glyph(painter, _kx, size, color if intensity > 12
+                          else QColor("#3a3a44"), matrix_form or {})
+            label_prefix = "SCR"
 
         elif ft == "matrix":
             # FM-13: Pixel-Panel — Gehaeuse mit kleinem Zell-Raster (schematisch
@@ -2584,6 +2605,11 @@ class StageCanvas(QWidget):
         if sb["render_type"] == "matrix":
             try:
                 sb["mform"] = matrix_form_for(fixture)
+            except Exception:
+                sb["mform"] = {}
+        elif sb["render_type"] == "screen":
+            try:
+                sb["mform"] = bildschirm_glyph_form(fixture)
             except Exception:
                 sb["mform"] = {}
         sb["pr"] = float(getattr(fixture, "pan_range_deg", 540) or 540)

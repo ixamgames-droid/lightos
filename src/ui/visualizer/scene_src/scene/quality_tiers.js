@@ -30,6 +30,10 @@
 // fixtures/matrix_formen.js). Alle Pixel eines Matrix-Teils sind EIN
 // InstancedMesh; die Stufe spart nur Dreiecke je Pixel, nie Pixel.
 //
+// VJ-1g: `screenB`/`screenH`/`screenHz` = Groesse und Takt des Bildschirm-
+// Bilds in der Vorschau (fixtures/screen.js). Auch das setzt Python
+// (quality_tiers.py, VORSCHAU; bildschirm_vorschau.py verkleinert und sendet).
+//
 // `pushHz` liest JS nicht selbst — den Takt setzt Python
 // (src/ui/visualizer/quality_tiers.py, PUSH_HZ). Er steht hier, damit die
 // Tabelle vollstaendig an einer Stelle lesbar ist;
@@ -43,17 +47,20 @@ export const TIER_PROFILES = Object.freeze({
     pushHz: 15, pixelRatioCap: 1.25, shadowCap: 8, realLights: 4, softShadows: false,
     dynamicResolution: 'always', goboProjektion: false,
     kegelKante: false, strahlSchatten: 0, matrixPunktEcken: 6,
+    screenB: 64, screenH: 36, screenHz: 6,
   }),
   high: Object.freeze({
     pushHz: 30, pixelRatioCap: 2, shadowCap: 8, realLights: 8, softShadows: true,
     dynamicResolution: 'slow', goboProjektion: true,
     kegelKante: true, strahlSchatten: 0, matrixPunktEcken: 12,
+    screenB: 128, screenH: 72, screenHz: 10,
   }),
   max: Object.freeze({
     // pixelRatioCap null = kein Deckel, volle devicePixelRatio.
     pushHz: 44, pixelRatioCap: null, shadowCap: 16, realLights: 16, softShadows: true,
     dynamicResolution: 'never', goboProjektion: true,
     kegelKante: true, strahlSchatten: 8, matrixPunktEcken: 16,
+    screenB: 160, screenH: 90, screenHz: 15,
   }),
 });
 
