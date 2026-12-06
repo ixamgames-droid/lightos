@@ -37,7 +37,9 @@ import time
 _WURZEL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _WURZEL not in sys.path:
     sys.path.insert(0, _WURZEL)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # tools/ fuer _werkzeug_sandbox, auch beim Import aus Tests
 
+import _werkzeug_sandbox  # noqa: F401,E402  (TOOL-27: eigene Sandbox, vor jedem src-Import)
 from src.core.vj import inhalte, katalog          # noqa: E402
 
 GROESSEN = ((640, 360), (960, 540))
