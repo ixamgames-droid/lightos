@@ -64,7 +64,7 @@ LightOS works with a **draft**: changes first land only in the draft and create 
 | **Spalten** (columns) | Grid width (1–64). |
 | **Reihen** (rows) | Grid height (1–32). |
 
-Next to it is the **„Vorschau"** (preview) group with the live LED grid: each cell is a pixel showing the current effect (red in the screenshot, because „Farbüberblendung" (colour fade) is currently on the red color). **Gaps** in the fixture grid are deliberately drawn empty with a dotted border and a diagonal line – this way you can tell a genuinely dark LED from an unoccupied cell.
+Next to it is the **„Vorschau"** (preview) group with the live LED grid: each cell is a pixel showing the current effect (red in the screenshot, because „Farbüberblendung" (color fade) is currently on the red color). **Gaps** in the fixture grid are deliberately drawn empty with a dotted border and a diagonal line – this way you can tell a genuinely dark LED from an unoccupied cell.
 
 #### Group „Tempo & Blende" (tempo & fade)
 
@@ -113,7 +113,7 @@ The algorithm determines the pattern. Many movement variants are now **parameter
 | **Regenbogen** (rainbow) | A rainbow; generates its own colors (no color choice). | Bewegung (linear/radial/center_out/outside_in), Spread, Sättigung (saturation), Helligkeit (brightness) |
 | **Füllen** (fill) | Fills up the group step by step. | Füll-Modus (fill mode) (per style), Reihenfolge (order), Tempo, Fade, Halte-Zeit (hold time), Loop-Modus (loop mode) |
 | **Zufall** (random) | A random effect; the parameters depend on the style. | Modus (mode), aktive Fixtures (active fixtures), Rate, Auswahl (selection) (all/row/col), Wiederholschutz (repeat protection), Strobe-Rate |
-| **Farbüberblendung** (colour fade) | Crossfade through the whole color sequence (disabled colors are skipped). | Halte-Zeit, Ping-Pong |
+| **Farbüberblendung** (color fade) | Crossfade through the whole color sequence (disabled colors are skipped). | Halte-Zeit, Ping-Pong |
 | **Strobe** | The whole field flashes on/off (tempo = Geschwindigkeit). | – |
 | **Schachbrett** (checkerboard) | Neighboring cells alternate between color A/B (e.g. red-blue or red-off). | Kachelgröße (tile size), „Pro Beat umschalten" (switch every beat) (alternating flash) |
 

@@ -81,7 +81,9 @@ def namen() -> tuple[dict[str, str], set[str]]:
         oberflaeche.add(zeigt)
         kandidaten = {wert, mitglied.capitalize()}
         if wert.isascii() and " " in wert and "(" not in wert:
-            kandidaten |= {wert.replace(" ", ""), wert.replace(" ", "-")}
+            # auch mit geschuetztem Bindestrich (U+2011), wie in den APC-Texten
+            kandidaten |= {wert.replace(" ", ""), wert.replace(" ", "-"),
+                           wert.replace(" ", "\u2011")}
             # „Color Fade“ -> auch „ColorFade“, „Colorfade“
             kandidaten.add(wert.replace(" ", "").capitalize())
         for k in kandidaten:
@@ -152,6 +154,8 @@ def test_waechter_erkennt_alten_namen():
     probe = "Text.\n\nStelle **Algorithmus** auf **Wave** und `Plain` bleibt.\n\nWave ohne Kontext.\n"
     assert [(n, w) for n, w, _ in funde(probe, alt)] == [(3, "Wave")]
     assert not funde("Algorithmus **Welle**, gespeichert als `Wave`.", alt)
+    # geschuetzter Bindestrich (U+2011) wird ebenfalls erkannt
+    assert [w for _, w, _ in funde("Algorithmus **Color\u2011Fade**.", alt)] == ["Color\u2011Fade"]
 
 
 def test_anleitungen_nennen_keine_alten_matrix_effektnamen():
