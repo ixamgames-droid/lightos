@@ -1,6 +1,6 @@
 # RGB-Matrix-Editor
 
-> Der große Editor, in dem du Matrix-/Pixel-Effekte (Lauflicht, Welle, Regenbogen, Color Fade …) für eine Gruppe von Geräten anlegst, einstellst und live ausprobierst.
+> Der große Editor, in dem du Matrix-/Pixel-Effekte (Lauflicht, Welle, Regenbogen, Farbüberblendung …) für eine Gruppe von Geräten anlegst, einstellst und live ausprobierst.
 
 ![RGB-Matrix-Editor](img/editor_matrix.png)
 
@@ -62,7 +62,7 @@ LightOS arbeitet mit einem **Entwurf (Draft)**: Änderungen landen zuerst nur im
 | **Spalten** | Raster-Breite (1–64). |
 | **Reihen** | Raster-Höhe (1–32). |
 
-Daneben liegt die Gruppe **„Vorschau"** mit dem Live-LED-Raster: Jede Zelle ist ein Pixel, das den aktuellen Effekt zeigt (im Screenshot rot, weil „Color Fade" gerade auf der roten Farbe steht). **Lücken** im Geräte-Grid werden bewusst leer mit gepunktetem Rahmen und Schräge gezeichnet – so unterscheidest du eine echte dunkle LED von einer unbelegten Zelle.
+Daneben liegt die Gruppe **„Vorschau"** mit dem Live-LED-Raster: Jede Zelle ist ein Pixel, das den aktuellen Effekt zeigt (im Screenshot rot, weil „Farbüberblendung" gerade auf der roten Farbe steht). **Lücken** im Geräte-Grid werden bewusst leer mit gepunktetem Rahmen und Schräge gezeichnet – so unterscheidest du eine echte dunkle LED von einer unbelegten Zelle.
 
 #### Gruppe „Tempo & Blende"
 
@@ -97,21 +97,21 @@ Zeigt – abhängig von Style und Algorithmus – entweder feste Farbknöpfe **C
 
 ## Algorithmen
 
-Der Algorithmus bestimmt das Muster. Viele Bewegungsvarianten sind heute **Parameter** statt eigener Algorithmen (z. B. ist „Chase Horizontal/Vertical/Diagonal" einfach Chase mit Parameter *Achse*). Alte Shows werden automatisch migriert.
+Der Algorithmus bestimmt das Muster. Viele Bewegungsvarianten sind heute **Parameter** statt eigener Algorithmen (z. B. ist „Chase Horizontal/Vertical/Diagonal" einfach Chase mit Parameter *Achse*). Alte Shows werden automatisch migriert. Die Klappliste zeigt seit FM-85 deutsche Namen; in der Show-Datei steht weiter der englische Schlüssel (z. B. `Wave` für **Welle**), ältere Shows laden unverändert.
 
 ### Grund-Algorithmen (mit Parametern)
 
 | Algorithmus | Was er macht | Wichtige Parameter |
 |---|---|---|
-| **Plain** | Volle Fläche in C1 (Standfarbe). | – |
+| **Einfarbig** | Volle Fläche in C1 (Standfarbe). | – |
 | **Chase** | Lauflicht. | Achse (H/V/Diag), Bewegung (normal/bounce/center_out/outside_in), Läufer-Anzahl & -Breite, **Schweif (%)** (räumlicher Nachfaden hinter dem Läufer), Farbe pro Runde wechseln, Invertieren |
-| **Wipe** | Wischt C1 über Hintergrund C2. | Achse, Bewegung, Kanten-Fade |
-| **Wave** | Welle mit wählbarem Ursprung. | Ursprung (links/rechts/oben/unten/Mitte/radial), Dichte, Breite |
-| **Gradient** | Scrollender Farbverlauf über die Color-Sequence. | Achse, Verlauf (smooth/Bänder) |
-| **Rainbow** | Regenbogen, erzeugt eigene Farben (keine Farbwahl). | Bewegung (linear/radial/center_out/outside_in), Spread, Sättigung, Helligkeit |
-| **Fill** | Füllt die Gruppe Schritt für Schritt auf. | Füll-Modus (je Style), Reihenfolge, Tempo, Fade, Halte-Zeit, Loop-Modus |
-| **Random** | Zufallseffekt; Parameter richten sich nach dem Style. | Modus, aktive Fixtures, Rate, Auswahl (all/row/col), Wiederholschutz, Strobe-Rate |
-| **Color Fade** | Crossfade durch die ganze Color-Sequence (deaktivierte Farben übersprungen). | Halte-Zeit, Ping-Pong |
+| **Wischen** | Wischt C1 über Hintergrund C2. | Achse, Bewegung, Kanten-Fade |
+| **Welle** | Welle mit wählbarem Ursprung. | Ursprung (links/rechts/oben/unten/Mitte/radial), Dichte, Breite |
+| **Farbverlauf** | Scrollender Farbverlauf über die Color-Sequence. | Achse, Verlauf (smooth/Bänder) |
+| **Regenbogen** | Regenbogen, erzeugt eigene Farben (keine Farbwahl). | Bewegung (linear/radial/center_out/outside_in), Spread, Sättigung, Helligkeit |
+| **Füllen** | Füllt die Gruppe Schritt für Schritt auf. | Füll-Modus (je Style), Reihenfolge, Tempo, Fade, Halte-Zeit, Loop-Modus |
+| **Zufall** | Zufallseffekt; Parameter richten sich nach dem Style. | Modus, aktive Fixtures, Rate, Auswahl (all/row/col), Wiederholschutz, Strobe-Rate |
+| **Farbüberblendung** | Crossfade durch die ganze Color-Sequence (deaktivierte Farben übersprungen). | Halte-Zeit, Ping-Pong |
 | **Strobe** | Ganzes Feld blitzt an/aus (Tempo = Geschwindigkeit). | – |
 | **Schachbrett** | Benachbarte Zellen abwechselnd Farbe A/B (z. B. rot-blau oder rot-aus). | Kachelgröße, „Pro Beat umschalten" (Wechsellicht) |
 
@@ -121,7 +121,7 @@ Der Algorithmus bestimmt das Muster. Viele Bewegungsvarianten sind heute **Param
 |---|---|---|
 | **Radar** | Rotierender Radarstrahl in C1. | Strahlbreite, Schweif, Invertieren |
 | **Spirale** | Rotierender Spiralarm. | Windungen, Armbreite, Invertieren |
-| **Sine Plasma** | Weiches Sinus-Plasma zwischen C1 und C2. | – |
+| **Plasma (Sinus)** | Weiches Sinus-Plasma zwischen C1 und C2. | – |
 | **Windrad** | Rotierende Segmente abwechselnd C1/C2. | Segmente, Invertieren |
 | **Atmen (Puls)** | Ganzes Feld pulsiert sanft in C1. | – |
 | **Feuer** | Flackernder Flammen-Look C1 → C2. | – |
@@ -144,9 +144,9 @@ Der **Style** ist eine **Kanalmaske**: Je Style werden nur die passenden Kanäle
 
 Wie viele Farbfelder erscheinen, hängt vom Algorithmus ab – es werden nur die Farben gezeigt, die der Effekt wirklich auswertet:
 
-- **Feste Farbknöpfe C1…Cn:** für Algorithmen mit fester Farbzahl – z. B. Plain = 1, Wipe/Wave/Sine Plasma/Windrad = 2.
-- **Color-Sequence-Editor:** für Algorithmen, die die **ganze, beliebig lange Farbliste** nutzen – Gradient, Color Fade, Fill, Random, Schachbrett. Hier kannst du Farben hinzufügen, entfernen, umsortieren und einzeln **aktiv/inaktiv** schalten. Deaktivierte Farben bleiben erhalten, werden aber von Fade-/Sequence-Effekten übersprungen (gut für Live-Umschalten).
-- **Keine Farbe (0):** z. B. Rainbow erzeugt seine Farben selbst – dann ist die Farbgruppe ausgeblendet.
+- **Feste Farbknöpfe C1…Cn:** für Algorithmen mit fester Farbzahl – z. B. Einfarbig = 1, Wischen/Welle/Plasma (Sinus)/Windrad = 2.
+- **Color-Sequence-Editor:** für Algorithmen, die die **ganze, beliebig lange Farbliste** nutzen – Farbverlauf, Farbüberblendung, Füllen, Zufall, Schachbrett. Hier kannst du Farben hinzufügen, entfernen, umsortieren und einzeln **aktiv/inaktiv** schalten. Deaktivierte Farben bleiben erhalten, werden aber von Fade-/Sequence-Effekten übersprungen (gut für Live-Umschalten).
+- **Keine Farbe (0):** z. B. Regenbogen erzeugt seine Farben selbst – dann ist die Farbgruppe ausgeblendet.
 
 Sonderfall: **Chase mit „Farbe pro Runde wechseln"** schaltet auf die Multi-Color-Sequence um, damit der Läufer durch mehrere Farben laufen kann.
 
@@ -182,7 +182,7 @@ Verfügbare **Live-Aktionen** (auf Buttons/MIDI legbar): Farbe +/−, +Farbe, Fa
 
 - **Speichern nicht vergessen:** Editor-Änderungen sind erst nach **💾 Speichern** in der laufenden Funktion. Start/Stop wirken nur auf den gespeicherten Stand. (Die Grid-Zuweisung ist die einzige Ausnahme – sie greift sofort.)
 - **„Style = Dimmer/Shutter" schaltet Farbe ab.** Wer Farben programmieren will, braucht Style **RGB** oder **RGBW**.
-- **Keine Farbfelder sichtbar?** Entweder erzeugt der Algorithmus eigene Farben (Rainbow) oder der Style ist Dimmer/Shutter.
+- **Keine Farbfelder sichtbar?** Entweder erzeugt der Algorithmus eigene Farben (Regenbogen) oder der Style ist Dimmer/Shutter.
 - **Reine Farb-Ebene gewünscht?** Lass die Matrix den Dimmer nicht selbst treiben und steuere die Helligkeit über einen separaten Fader/Dimmer-Effekt – Farbe und Dimmer sind getrennte Kanäle, die beiden nehmen sich nichts weg.
 - **Lücken sind gewollt:** Eine leere, gepunktete Zelle in der Vorschau ist kein Fehler, sondern eine unbelegte Grid-Position.
 - **Tote Regler gibt es nicht:** Es erscheinen nur Parameter, die im aktuellen Algorithmus/Style/Modus auch wirken (z. B. Strobe-Rate nur im Strobe-Modus, Läufer-Anzahl/Schweif (%) nur bei Chase-Bewegung „normal").

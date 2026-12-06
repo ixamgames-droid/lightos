@@ -292,7 +292,7 @@ Du kannst dir das Live‑Bauen überall selbst einrichten — ein „Baukasten" 
 Farb‑Pads + Fadern, gebunden an eine Color‑Fade‑Funktion:
 
 1. **Funktion anlegen:** *Geräte & Funktionen → RGB Matrix → Neu*, Algorithmus
-   **„Color Fade"**, deine Strahler als Grid. Merke dir die Funktions‑ID.
+   **„Farbüberblendung"**, deine Strahler als Grid. Merke dir die Funktions‑ID.
 2. **Farb‑Pads:** In der Virtual Console Farb‑Kacheln anlegen → Rechtsklick →
    *Einstellungen* → **Ziel = „Effekt (Farbe hinzufügen)"** und **Effekt‑ID** =
    die Funktions‑ID. Jeder Druck hängt die Farbe an die Chase‑Liste an.
