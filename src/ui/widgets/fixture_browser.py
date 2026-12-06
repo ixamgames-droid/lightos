@@ -35,6 +35,7 @@ _TYP_NAMEN = {
     "matrix":      "Matrix",
     "smoke":       "Nebel",
     "hazer":       "Hazer",
+    "screen":      "Bildschirm",
     "other":       "Sonstiges",
 }
 

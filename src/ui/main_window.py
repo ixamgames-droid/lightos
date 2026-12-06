@@ -2286,8 +2286,11 @@ class MainWindow(QMainWindow):
         # sogar sichtbar, nur als LEERE Anzeige, was schlimmer ist als die
         # unvollstaendige. Im Zweifel die bestehende Auskunft, nicht keine.
         try:
+            # VJ-1: ein Bildschirm-Universum hat absichtlich keinen Ausgang.
+            ist_bild = getattr(om, "ist_bildschirm_universum", None)
             ohne = [u for u in self._universen_mit_geraeten()
-                    if not om.sendet_wirklich(u)]
+                    if not om.sendet_wirklich(u)
+                    and not (callable(ist_bild) and ist_bild(u))]
         except Exception:
             ohne = []
         from src.ui.ausgabe_label import ausgabe_label

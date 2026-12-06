@@ -55,5 +55,12 @@
 - **Tempo-Buses (immer gültig)**: ``, `A`, `B`, `C`, `D`, `Global`, `default`, `global` (weitere via `ensure_bus` möglich — offener Satz)
 - **Kurven (env_curve)**: `ease_in`, `ease_out`, `linear`, `scurve`, `snap`
 
+## Bildschirm (VJ)
+- **fixture_type** `screen` · Patchen: `src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten)`
+- **Modi**: `1x1`, `1x2`, `2x1`, `2x2`, `2x3`, `3x3`, `4x4` · Kanal 1: intensity (Master, Default 0)
+- **Kanäle je Bereich**: `color_r`, `color_g`, `color_b`, `intensity`, `strobe`, `vj_inhalt`, `vj_text`, `vj_textart`, `vj_tempo`
+- **Textarten** (`vj_textart`, je 8): `mitte`, `lauf`, `puls`, `blinken`
+- **Inhalte** (`vj_inhalt`, DMX-Bereich): `schwarz` 0–7, `vollfarbe` 8–15, `verlauf` 16–23, `tunnel` 24–31, `ringe` 32–39, `partikel` 40–47, `spektrum` 48–55, `medien` 56–63, `matrix_chase` 64–71, `matrix_wipe` 72–79, `matrix_wave` 80–87, `matrix_gradient` 88–95, `matrix_rainbow` 96–103, `matrix_fill` 104–111, `matrix_random` 112–119, `matrix_colorfade` 120–127, `matrix_strobe` 128–135, `matrix_schachbrett` 136–143, `matrix_radar` 144–151, `matrix_spirale` 152–159, `matrix_plasma` 160–167, `matrix_windrad` 168–175, `matrix_atmen` 176–183, `matrix_feuer` 184–191, `matrix_regen` 192–199
+
 ## Fixtures
 - _Die Fixture-Bibliothek ist maschinenabhaengig und NICHT Teil dieses Manifests. Zur Laufzeit abfragen: fixture_db.get_all_manufacturers() -> FixtureProfile.short_name/.modes[].channels[]. Patch via state.add_fixture(PatchedFixture(...))._

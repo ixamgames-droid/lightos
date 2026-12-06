@@ -33,6 +33,7 @@ ART_SENDET_NICHT = "sendet_nicht"
 ART_VERBINDET = "verbindet"
 ART_ROHWERTE = "rohwerte"
 ART_GEHT_RAUS = "geht_raus"
+ART_BILDSCHIRM = "bildschirm"   # VJ-1
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,17 @@ def aussage(universum: int, wege, gesendet: bool, angelegt: bool = True) -> Auss
                        f"Universum {universum}: Rohwerte (noch kein Frame gesendet)",
                        STIL_NEUTRAL)
     return Aussage(ART_GEHT_RAUS, f"Universum {universum} geht raus", STIL_OK)
+
+
+def bildschirm_aussage(universum: int) -> Aussage:
+    """VJ-1: ein Bildschirm-Universum geht nie auf ein Kabel — gewollt."""
+    return Aussage(
+        ART_BILDSCHIRM,
+        f"Universum {universum}: virtuell (Bildschirm) — wird nicht gesendet",
+        STIL_NEUTRAL,
+        "In diesem Universum liegt ein Bildschirm. Seine Werte steuern das "
+        "Bild auf dem Monitor/Beamer; über DMX, Art-Net, sACN oder DDP geht "
+        "hier nie etwas hinaus.")
 
 
 def weg_text(eintrag: dict) -> str:

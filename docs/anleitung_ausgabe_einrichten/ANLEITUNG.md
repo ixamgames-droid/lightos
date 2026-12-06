@@ -598,6 +598,22 @@ dort eine andere Adresse – er hört sonst weiter auf die alte.
 > was er zuletzt bekam. Laser gehören deshalb an einen eigenen, erreichbaren
 > Schalter am Gerät.
 
+## 10. Bildschirm-Universen gehen nie hinaus
+
+Ein Bildschirm oder Beamer (Gerätetyp „Bildschirm“) liegt in einem eigenen
+**Bildschirm-Universum**. Seine Kanäle steuern das Bild auf dem Monitor, nicht
+ein DMX-Gerät. Deshalb sendet LightOS ein Universum mit einem Bildschirm darin
+auf **keinem** Ausgang – weder über ENTTEC, uDMX, Art-Net, sACN noch DDP, auch
+nicht im letzten Bild beim Beenden.
+
+- Steht für dieses Universum trotzdem ein Ausgang im Reiter **Universen**
+  (etwa aus einer älteren Einstellung), wird er nicht benutzt. Ein neuer Ausgang
+  lässt sich dort gar nicht erst einrichten.
+- Statusleiste und **DMX Monitor** zeigen für dieses Universum
+  „virtuell (Bildschirm)“. Das ist keine Störung.
+- Lampen und Bildschirme teilen sich nie ein Universum. Beim Patchen eines
+  Bildschirms schlägt LightOS das höchste freie Universum vor (von 32 abwärts).
+
 ## Netzwerk-Falle bei Art-Net und sACN
 
 Der Rechner muss **im selben Netz** wie der Node liegen. Hat der Node `192.0.2.50`,

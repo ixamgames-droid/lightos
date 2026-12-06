@@ -3496,5 +3496,263 @@
     "scurve",
     "snap"
   ],
+  "bildschirm": {
+    "fixture_type": "screen",
+    "patch": "src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten)",
+    "modes": [
+      "1x1",
+      "1x2",
+      "2x1",
+      "2x2",
+      "2x3",
+      "3x3",
+      "4x4"
+    ],
+    "kanal_1": "intensity (Master, Default 0)",
+    "kanaele_je_bereich": [
+      "color_r",
+      "color_g",
+      "color_b",
+      "intensity",
+      "strobe",
+      "vj_inhalt",
+      "vj_text",
+      "vj_textart",
+      "vj_tempo"
+    ],
+    "textarten": [
+      "mitte",
+      "lauf",
+      "puls",
+      "blinken"
+    ],
+    "inhalte": [
+      {
+        "id": 0,
+        "key": "schwarz",
+        "name": "Schwarz",
+        "dmx": [
+          0,
+          7
+        ]
+      },
+      {
+        "id": 1,
+        "key": "vollfarbe",
+        "name": "Vollfarbe",
+        "dmx": [
+          8,
+          15
+        ]
+      },
+      {
+        "id": 2,
+        "key": "verlauf",
+        "name": "Farbverlauf",
+        "dmx": [
+          16,
+          23
+        ]
+      },
+      {
+        "id": 3,
+        "key": "tunnel",
+        "name": "Tunnel",
+        "dmx": [
+          24,
+          31
+        ]
+      },
+      {
+        "id": 4,
+        "key": "ringe",
+        "name": "Pulsierende Ringe",
+        "dmx": [
+          32,
+          39
+        ]
+      },
+      {
+        "id": 5,
+        "key": "partikel",
+        "name": "Partikel",
+        "dmx": [
+          40,
+          47
+        ]
+      },
+      {
+        "id": 6,
+        "key": "spektrum",
+        "name": "Spektrum-Balken",
+        "dmx": [
+          48,
+          55
+        ]
+      },
+      {
+        "id": 7,
+        "key": "medien",
+        "name": "Bild/GIF/Video",
+        "dmx": [
+          56,
+          63
+        ]
+      },
+      {
+        "id": 8,
+        "key": "matrix_chase",
+        "name": "Matrix: Lauflicht",
+        "dmx": [
+          64,
+          71
+        ]
+      },
+      {
+        "id": 9,
+        "key": "matrix_wipe",
+        "name": "Matrix: Wisch",
+        "dmx": [
+          72,
+          79
+        ]
+      },
+      {
+        "id": 10,
+        "key": "matrix_wave",
+        "name": "Matrix: Welle",
+        "dmx": [
+          80,
+          87
+        ]
+      },
+      {
+        "id": 11,
+        "key": "matrix_gradient",
+        "name": "Matrix: Verlauf",
+        "dmx": [
+          88,
+          95
+        ]
+      },
+      {
+        "id": 12,
+        "key": "matrix_rainbow",
+        "name": "Matrix: Regenbogen",
+        "dmx": [
+          96,
+          103
+        ]
+      },
+      {
+        "id": 13,
+        "key": "matrix_fill",
+        "name": "Matrix: Fuellen",
+        "dmx": [
+          104,
+          111
+        ]
+      },
+      {
+        "id": 14,
+        "key": "matrix_random",
+        "name": "Matrix: Zufall",
+        "dmx": [
+          112,
+          119
+        ]
+      },
+      {
+        "id": 15,
+        "key": "matrix_colorfade",
+        "name": "Matrix: Farbwechsel",
+        "dmx": [
+          120,
+          127
+        ]
+      },
+      {
+        "id": 16,
+        "key": "matrix_strobe",
+        "name": "Matrix: Strobe",
+        "dmx": [
+          128,
+          135
+        ]
+      },
+      {
+        "id": 17,
+        "key": "matrix_schachbrett",
+        "name": "Matrix: Schachbrett",
+        "dmx": [
+          136,
+          143
+        ]
+      },
+      {
+        "id": 18,
+        "key": "matrix_radar",
+        "name": "Matrix: Radar",
+        "dmx": [
+          144,
+          151
+        ]
+      },
+      {
+        "id": 19,
+        "key": "matrix_spirale",
+        "name": "Matrix: Spirale",
+        "dmx": [
+          152,
+          159
+        ]
+      },
+      {
+        "id": 20,
+        "key": "matrix_plasma",
+        "name": "Matrix: Plasma",
+        "dmx": [
+          160,
+          167
+        ]
+      },
+      {
+        "id": 21,
+        "key": "matrix_windrad",
+        "name": "Matrix: Windrad",
+        "dmx": [
+          168,
+          175
+        ]
+      },
+      {
+        "id": 22,
+        "key": "matrix_atmen",
+        "name": "Matrix: Atmen",
+        "dmx": [
+          176,
+          183
+        ]
+      },
+      {
+        "id": 23,
+        "key": "matrix_feuer",
+        "name": "Matrix: Feuer",
+        "dmx": [
+          184,
+          191
+        ]
+      },
+      {
+        "id": 24,
+        "key": "matrix_regen",
+        "name": "Matrix: Regen",
+        "dmx": [
+          192,
+          199
+        ]
+      }
+    ]
+  },
   "fixtures_note": "Die Fixture-Bibliothek ist maschinenabhaengig und NICHT Teil dieses Manifests. Zur Laufzeit abfragen: fixture_db.get_all_manufacturers() -> FixtureProfile.short_name/.modes[].channels[]. Patch via state.add_fixture(PatchedFixture(...))."
 }

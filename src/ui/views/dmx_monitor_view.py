@@ -447,6 +447,9 @@ class DmxMonitorView(QWidget):
             a = monitor_ausgang.aussage(univ, [], gesendet, angelegt=False)
         elif om is None or not getattr(om, "sendet_wirklich", None):
             a = monitor_ausgang.KEINE
+        elif (callable(getattr(om, "ist_bildschirm_universum", None))
+              and om.ist_bildschirm_universum(univ)):
+            a = monitor_ausgang.bildschirm_aussage(univ)      # VJ-1
         elif not om.sendet_wirklich(univ):
             # ★ OUT-56: „hat dieses Universum einen Ausgang?“ beantwortet
             # weiter genau EINE Funktion — dieselbe wie in der Statusleiste.

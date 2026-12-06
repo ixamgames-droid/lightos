@@ -34,6 +34,7 @@ TYPE_COLORS = {
     "matrix":      "#3a2e0a",   # FM-13: Pixel-Panel (gold-orange, wie das Icon)
     "smoke":       "#2e2e2e",
     "hazer":       "#263030",
+    "screen":      "#0a2e3a",   # VJ-1: Bildschirm / Beamer
     "other":       "#222233",
 }
 

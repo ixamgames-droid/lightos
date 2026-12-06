@@ -2020,6 +2020,8 @@ class AppState:
             "fixture_type": f.fixture_type,
             "protocol": getattr(f, "protocol", "dmx") or "dmx",
             "net_host": getattr(f, "net_host", "") or "",
+            # VJ-1: ohne dies verliert Loeschen+Undo Monitor, Texte, Groesse.
+            "bildschirm_angaben": getattr(f, "bildschirm_angaben", "") or "",
         }
 
     def _restore_fixture_dict(self, d: dict):
@@ -2057,6 +2059,7 @@ class AppState:
             fixture_type=d.get("fixture_type", "other"),
             protocol=d.get("protocol", "dmx") or "dmx",
             net_host=d.get("net_host", "") or "",
+            bildschirm_angaben=d.get("bildschirm_angaben", "") or "",
         )
         return self.add_fixture(f, undoable=False)
 
@@ -2565,6 +2568,16 @@ class AppState:
                 {u: frozenset(s) for u, s in gm_mask.items()})
         except Exception as e:
             print(f"[AppState] set gm mask error: {e}")
+        # VJ-1: Bildschirm-Universen melden — der OutputManager sendet sie auf
+        # KEINEM Ausgabeweg (auch nicht, wenn die Ausgangs-Konfiguration dort
+        # Art-Net/sACN/DMX anlegt). Nur Anzeige/Bildschirm lesen sie.
+        try:
+            setze_bu = getattr(self.output_manager, "setze_bildschirm_universen", None)
+            if setze_bu is not None:
+                from src.core.vj.bildschirm_profil import bildschirm_universen
+                setze_bu(bildschirm_universen(plan_patch))
+        except Exception as e:
+            print(f"[AppState] set bildschirm universen error: {e}")
         # LAS-24: Laser ohne Dimmer/Farbe — bei GM 0 Betriebsart auf „aus“.
         try:
             setze_aus = getattr(self.output_manager, "set_gm_laser_aus_mask", None)
@@ -5586,6 +5599,11 @@ class AppState:
                 continue
             entry = fix_index.get(fidi)
             if not entry:
+                continue
+            if (getattr(entry[0], "fixture_type", "") or "") == "screen":
+                # VJ-1: beim Bildschirm ist die Farbe eine EINFAERBUNG, kein
+                # Licht. Alt-Shows laden mit implicit_brightness=True — ohne
+                # diese Zeile ginge der Bereich beim Farbe-Setzen auf voll.
                 continue
             univ = entry[0].universe
             touched = func_touched.get(univ, ())

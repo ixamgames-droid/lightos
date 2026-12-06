@@ -104,6 +104,25 @@ def _efx_params() -> list:
         return []
 
 
+def _bildschirm() -> dict:
+    """VJ-1: Bildschirm als Fixture — Modi, Kanaele je Bereich, Inhalte."""
+    try:
+        from src.core.vj import bildschirm_profil as BP
+        from src.core.vj.katalog import INHALTE, dmx_bereich
+    except Exception:
+        return {}
+    return {
+        "fixture_type": BP.TYP,
+        "patch": "src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten)",
+        "modes": [BP.modus_name(z, sp) for z, sp in BP.RASTER],
+        "kanal_1": "intensity (Master, Default 0)",
+        "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
+        "textarten": [n for n, _t in BP.TEXTARTEN],
+        "inhalte": [{"id": i.id, "key": i.schluessel, "name": i.name,
+                     "dmx": list(dmx_bereich(i.id))} for i in INHALTE],
+    }
+
+
 def build_manifest() -> dict:
     """Baut das deterministische Manifest-Dict (alles sortiert → diff-stabil)."""
     c = get_capabilities()
@@ -145,6 +164,7 @@ def build_manifest() -> dict:
         "cue_stack_modes": S(c.cue_stack_modes),
         "tempo_buses_always_valid": S(c.tempo_bus_always_valid),
         "curve_names": S(c.curve_names),
+        "bildschirm": _bildschirm(),
         "fixtures_note": "Die Fixture-Bibliothek ist maschinenabhaengig und NICHT "
                          "Teil dieses Manifests. Zur Laufzeit abfragen: "
                          "fixture_db.get_all_manufacturers() -> FixtureProfile."
@@ -219,6 +239,18 @@ def render_markdown(man: dict | None = None) -> str:
              "(weitere via `ensure_bus` möglich — offener Satz)")
     L.append(f"- **Kurven (env_curve)**: {_md_list(man['curve_names'])}")
     L.append("")
+    bs = man.get("bildschirm") or {}
+    if bs:
+        L.append("## Bildschirm (VJ)")
+        L.append(f"- **fixture_type** `{bs.get('fixture_type')}` · Patchen: "
+                 f"`{bs.get('patch')}`")
+        L.append(f"- **Modi**: {_md_list(bs.get('modes', []))} · Kanal 1: "
+                 f"{bs.get('kanal_1', '')}")
+        L.append(f"- **Kanäle je Bereich**: {_md_list(bs.get('kanaele_je_bereich', []))}")
+        L.append(f"- **Textarten** (`vj_textart`, je 8): {_md_list(bs.get('textarten', []))}")
+        L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
+            f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
+        L.append("")
     L.append("## Fixtures")
     L.append(f"- _{man.get('fixtures_note', '')}_")
     L.append("")
