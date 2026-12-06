@@ -90,7 +90,7 @@ Das GIF zeigt das Lauflicht im 3D-Visualizer; die Farbe kommt vom Knopf **Magent
 17–19 und 22–24 — zwei Läufer laufen spiegelgleich von der Mitte zu den Türmen. Die PARs
 außerhalb der Läufer stehen auf 0.
 
-**Variante Welle statt Lauflicht:** In derselben Matrix **Algorithmus:** **Wave** und
+**Variante Welle statt Lauflicht:** In derselben Matrix **Algorithmus:** **Welle** und
 **Ursprung:** **Mitte** wählen, wieder **💾 Speichern**. Statt harter Läufer laufen weiche
 Helligkeitsbänder; der Dimmer der 40 PARs ist dann spiegelgleich zur Mitte abgestuft
 (zum Beispiel 0, 1, 145, 238, 248, 171, 34 …).

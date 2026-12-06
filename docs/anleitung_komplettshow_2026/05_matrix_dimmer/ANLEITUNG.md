@@ -21,7 +21,7 @@ In dieser Anleitung lernst du, wie du in der Show `shows/Komplettshow_2026.lshow
 
 3. Lege nun die **Farbe als eigene Ebene** an. Klicke erneut auf **"+ Neu"** und stelle ein:
    - **Style** = `RGB`
-   - **Algorithmus** = `Plain` (Vollfläche)
+   - **Algorithmus** = **Einfarbig** (Vollfläche; in der Show-Datei `Plain`)
    - **Farbe** = `Rot`
    - **Spalten** = `8`
    - **Reihen** = `1`

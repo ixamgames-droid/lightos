@@ -110,7 +110,7 @@ selbst entsteht im Editor über den Button **„Aus Auswahl"**.
 
 ## 4. Matrix-Effekte
 
-Eine **RGB‑Matrix** legt ein Muster (Regenbogen, Gradient, Lauflicht …) über das
+Eine **RGB‑Matrix** legt ein Muster (Regenbogen, Farbverlauf, Lauflicht …) über das
 **Raster** einer Gruppe. Entscheidend ist der **Style** (Auswahl **`Style:`** im
 Editor) – er bestimmt **ganz allein**, **welche Kanäle** die Matrix anfasst:
 
@@ -130,7 +130,7 @@ Programmer). Links die Matrix‑Liste, rechts Einstellungen + **Vorschau**, unte
 
 ### 4.1 Reine Farb‑Matrix (Regenbogen)
 
-Algorithmus **Rainbow**, Style **RGB**, Raster **4×2**. Durch den RGB‑Style
+Algorithmus **Regenbogen**, Style **RGB**, Raster **4×2**. Durch den RGB‑Style
 setzt die Matrix **nur** R/G/B, der Dimmer bleibt, wo er ist.
 
 ![Farb‑Matrix‑Editor](web/m1_color_editor.png)
@@ -144,7 +144,7 @@ Grundzustand 100 %):
 
 ### 4.2 Reine Dimmer‑Matrix (Helligkeits‑Welle)
 
-Algorithmus **Wave**, Style **Dimmer**. Die Vorschau ist **grau** – es geht nur
+Algorithmus **Welle**, Style **Dimmer**. Die Vorschau ist **grau** – es geht nur
 um Helligkeit, **nicht** um Farbe.
 
 ![Dimmer‑Matrix‑Editor](web/m2_dimmer_editor.png)
