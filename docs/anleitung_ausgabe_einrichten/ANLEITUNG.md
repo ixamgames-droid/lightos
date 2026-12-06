@@ -650,6 +650,16 @@ versteckt, bis er angeschlossen wird.
 > geht kein Fenster ins Vollbild. Es erscheint ein kleines Fenster mit
 > „PROBELAUF“ im Titel auf dem Bedienschirm.
 
+### Bildschirm schwarz
+
+- **BLACKOUT** macht auch alle Bildschirme schwarz.
+- **Strg+Umschalt+B** (Menü **Ausgabe → Bildschirme schwarz (alle)**) macht
+  alle Bildschirme schwarz, ein zweites Mal wieder an. Lampen bleiben dabei
+  unberührt.
+- In der Virtuellen Konsole gibt es dafür die Tasten-Aktion
+  **Bildschirm schwarz (VJ)**: für alle Bildschirme oder einen, einrastend
+  oder nur gehalten (siehe [Button](../anleitung_vc_widgets/01_button.md)).
+
 Bei **BLACKOUT** zeichnet jedes Ausgabefenster sofort Schwarz – unabhängig
 davon, was der Bildschirm gerade zeigen würde.
 

@@ -38,12 +38,58 @@ from .renderer import FPS, Bild, Renderer
 #: So alt (s) darf das neueste Bild hoechstens sein, sonst schwarz.
 WATCHDOG_S = 1.0
 
+#: Ab diesem Pegel (0..1, ~ -54 dBFS) gilt der Eingang als „Musik“. Darunter
+#: zeigt „Spektrum“ die taktgetriebenen Balken statt normiertem Rauschen.
+AUDIO_MIN_PEGEL = 0.1
+
+
+def ziel_blackout_nullen(om, frame, universum: int):
+    """VJ-1 (Pruefung d): Ziel-Blackout (VCB-11) auch im Rohpuffer-Rueckfall —
+    der Rohpuffer kennt ihn nicht, der Display-Frame schon. Nullt dieselben
+    Adressen wie ``_send_all`` (Vereinigung aller Ziel-Tasten)."""
+    if frame is None or om is None:
+        return frame
+    union = getattr(om, "_ziel_blackout_union", None)
+    maske = union.get(universum) if union else None
+    if not maske:
+        return frame
+    buf = bytearray(frame)
+    n = len(buf)
+    for a in maske:
+        if 1 <= a <= n:
+            buf[a - 1] = 0
+    return bytes(buf)
+
+
+def audio_vom_detektor():
+    """``(spektrum, pegel)`` vom BeatDetector — nur, wenn es ihn schon gibt
+    (nie einen anlegen) und er Musik hoert. Sonst ``(None, pegel)``."""
+    try:
+        from src.core.audio import beat_detector as _bd
+    except Exception:
+        return None, 0.0
+    det = getattr(_bd, "_detector", None)
+    if det is None:
+        return None, 0.0
+    try:
+        pegel = float(det.get_volume_level())
+        if pegel < AUDIO_MIN_PEGEL:
+            return None, pegel
+        spek = np.asarray(det.get_spectrum(), np.float32)
+        if not spek.size or float(spek.max()) <= 0.0:
+            return None, pegel
+        return spek, pegel
+    except Exception:
+        return None, 0.0
+
 
 class VjAusgabe:
     def __init__(self, state=None, *, om=None, universen=None, takt=None,
                  uhr: Callable[[], float] | None = None, fps: float = FPS,
-                 ist_eingefroren: Callable[[], bool] | None = None):
+                 ist_eingefroren: Callable[[], bool] | None = None,
+                 audio: Callable | None = None):
         self._state = state
+        self._audio = audio
         self._om = om if om is not None else getattr(state, "output_manager", None)
         self._universen = universen
         self._uhr = uhr or time.monotonic
@@ -60,6 +106,10 @@ class VjAusgabe:
         self._renderer: dict[int, Renderer] = {}
         self._schwarz_global = False
         self._schwarz_fids: set[int] = set()
+        # VJ-1f: gehaltenes Schwarz je Halter (VC-Taste, Tastenkuerzel):
+        # slot -> None (alle Bildschirme) oder frozenset(fids). Wie VCB-43:
+        # Loslassen nimmt nur zurueck, was DIESER Halter gesetzt hat.
+        self._schwarz_halter: dict = {}
         self.aktiv = False
         self._abo = None
         self._abonnieren()
@@ -93,6 +143,38 @@ class VjAusgabe:
         for r in self.renderer_liste():
             r.wecken()
 
+    def halte_schwarz(self, slot, an: bool, fids=None) -> None:
+        """VJ-1f: Schwarz eines Halters (VC-Taste/Kuerzel) setzen oder
+        freigeben. ``fids`` leer/None = alle Bildschirme."""
+        ziel = None
+        if fids:
+            try:
+                ziel = frozenset(int(f) for f in fids)
+            except (TypeError, ValueError):
+                ziel = None          # unlesbar -> im Zweifel alle schwarz
+        with self._lock:
+            if an:
+                self._schwarz_halter[slot] = ziel
+            elif self._schwarz_halter.pop(slot, 0) == 0:
+                return
+        for r in self.renderer_liste():
+            r.wecken()
+
+    def haelt_schwarz(self, slot) -> bool:
+        with self._lock:
+            return slot in self._schwarz_halter
+
+    def schwarz_halter_loesen(self) -> None:
+        """Alle gehaltenen Schwarz freigeben (Show-Wechsel)."""
+        with self._lock:
+            self._schwarz_halter.clear()
+
+    def _gehalten(self, fid: int) -> bool:
+        for ziel in list(self._schwarz_halter.values()):
+            if ziel is None or fid in ziel:
+                return True
+        return False
+
     def blackout(self) -> bool:
         om = self._om
         if om is None:
@@ -105,7 +187,7 @@ class VjAusgabe:
 
     def ist_schwarz(self, fid: int) -> bool:
         return (self._schwarz_global or int(fid) in self._schwarz_fids
-                or self.blackout())
+                or self._gehalten(int(fid)) or self.blackout())
 
     # ── Eingaben fuer den Render-Thread ─────────────────────────────────────
     def _universum(self, u):
@@ -128,7 +210,18 @@ class VjAusgabe:
                 gm = float(getattr(self._om, "grand_master", 1.0))
             except (TypeError, ValueError):
                 gm = 1.0
+            frame = ziel_blackout_nullen(self._om, frame, plan.universum)
         return frame, self.ist_schwarz(plan.fid), gm
+
+    def audio(self):
+        """``(spektrum, pegel)`` fuer den Inhalt „Spektrum“ (Render-Thread).
+        ``spektrum=None`` = keine Musik -> der Inhalt laeuft taktgetrieben."""
+        if self._audio is not None:
+            try:
+                return self._audio()
+            except Exception:
+                return None, 0.0
+        return audio_vom_detektor()
 
     # ── Patch ────────────────────────────────────────────────────────────────
     def renderer(self, fid: int) -> Renderer | None:
@@ -168,7 +261,8 @@ class VjAusgabe:
                 if r is None:
                     r = Renderer(plan, self.quelle, takt=self.takt,
                                  text_masken=self.text_masken, uhr=self._uhr,
-                                 fps=self.fps, generation=self.generation)
+                                 fps=self.fps, generation=self.generation,
+                                 audio=self.audio)
                     self._renderer[fid] = r
                     if self.aktiv:
                         start.append(r)
@@ -186,6 +280,7 @@ class VjAusgabe:
             self.generation += 1
             gen = self.generation
             self._schwarz_fids.clear()
+            self._schwarz_halter.clear()
         self.text_masken.leeren()
         for r in self.renderer_liste():
             r.show_wechsel(gen)

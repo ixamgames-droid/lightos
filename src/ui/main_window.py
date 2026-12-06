@@ -807,6 +807,11 @@ class StatusLeiste(QStatusBar):
                 pass
 
 
+#: VJ-1f: Tastenkuerzel und Halter von „Bildschirme schwarz (alle)“.
+VJ_SCHWARZ_KUERZEL = "Ctrl+Shift+B"
+VJ_SCHWARZ_SLOT = "kuerzel:bildschirm_schwarz"
+
+
 class MainWindow(QMainWindow):
     # UI-93: dieses Fenster verteilt Rueckgaengig/Wiederholen selbst (event());
     # eingebettete Ansichten schalten ihre eigenen Kuerzel dafuer ab.
@@ -1358,6 +1363,16 @@ class MainWindow(QMainWindow):
             "Bildschirme und Beamer als Geräte: Monitor wählen, Ausgabe je "
             "Bildschirm ein- oder ausschalten, Weiß-Grenze und Texte.")
         _act_vj.triggered.connect(lambda: self.vj_bildschirme_oeffnen())
+        # VJ-1f: Tastenkuerzel „alle Bildschirme schwarz“ (einrastend). Wirkt
+        # nur auf die Bildschirm-Ausgabe, nie auf DMX-Lampen.
+        self._act_vj_schwarz = om.addAction("Bildschirme schwarz (alle)")
+        self._act_vj_schwarz.setCheckable(True)
+        self._act_vj_schwarz.setShortcut(VJ_SCHWARZ_KUERZEL)
+        self._act_vj_schwarz.setToolTip(
+            "Alle Bildschirme und Beamer sofort schwarz, nochmal = wieder an. "
+            f"Kürzel {VJ_SCHWARZ_KUERZEL}. Lampen bleiben unberührt.")
+        self._act_vj_schwarz.triggered.connect(self.vj_schwarz_umschalten)
+        om.aboutToShow.connect(self._vj_schwarz_anzeige)
         self._act_interface_hinweis = om.addAction(
             "Hinweis bei neuem DMX-Interface")
         self._act_interface_hinweis.setCheckable(True)
@@ -4714,6 +4729,24 @@ class MainWindow(QMainWindow):
             from src.ui.vj.bildschirm_fenster import BildschirmSteuerung
             st = self._vj_steuerung = BildschirmSteuerung(self._state, self)
         return st
+
+    def vj_schwarz_umschalten(self, *_a) -> bool:
+        """VJ-1f: Kuerzel/Menue — alle Bildschirme schwarz an/aus (eigener
+        Halter, unabhaengig von VC-Tasten). Gibt den neuen Zustand."""
+        an = not self._state.vj_schwarz_gehalten(VJ_SCHWARZ_SLOT)
+        self._state.vj_schwarz_halten(VJ_SCHWARZ_SLOT, an)
+        self._vj_schwarz_anzeige()
+        try:
+            self.statusBar().showMessage(
+                "Bildschirme schwarz" if an else "Bildschirme wieder an", 3000)
+        except Exception:
+            pass
+        return an
+
+    def _vj_schwarz_anzeige(self) -> None:
+        act = getattr(self, "_act_vj_schwarz", None)
+        if act is not None:
+            act.setChecked(self._state.vj_schwarz_gehalten(VJ_SCHWARZ_SLOT))
 
     def vj_bildschirme_oeffnen(self, fid: int | None = None) -> None:
         from src.ui.vj.bildschirm_dialog import oeffnen
