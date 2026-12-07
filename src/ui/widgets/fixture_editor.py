@@ -14,8 +14,10 @@ from PySide6.QtCore import Qt, QSize, Signal
 from src.ui.widgets.dialog_groesse import (InhaltsRollbereich,
                                            beim_ersten_zeigen_anpassen,
                                            mindestzeilen_setzen)
+# FM-83: Attribut/Weiß-Segment als gezeichnete Auswahlzellen.
+from src.ui.widgets.auswahl_zellen import AUSWAHL_ROLLE, AuswahlDelegate
 from PySide6.QtGui import QBrush, QColor
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import select, delete
 from src.core.database.fixture_db import (als_bearbeitet_markieren, engine,
                                           segment_wert)
@@ -41,7 +43,7 @@ from src.core.dimmer_segmente import (HINWEIS_TEXT, SegmentZiele,
 
 FIXTURE_TYPES = [
     "dimmer", "par", "led_bar", "moving_head", "scanner",
-    "strobe", "laser", "matrix", "smoke", "hazer", "other",
+    "strobe", "laser", "matrix", "smoke", "hazer", "screen", "other",
 ]
 
 CHANNEL_ATTRS = [
@@ -56,10 +58,14 @@ CHANNEL_ATTRS = [
     "laser_draw", "laser_draw_mode", "laser_twist", "laser_twist_y",
     "laser_grating",
     "laser_scan_rate",
+    # VJ-1: Bildschirm (fixture_type "screen").
+    "vj_inhalt", "vj_text", "vj_textart", "vj_tempo", "vj_clip", "vj_overlay",
     "reset", "lamp", "raw",
 ]
 
 CHANNEL_COLS = ["#", "Name", "Attribut", "Default", "Highlight", "Weiß-Segment"]
+# FM-83: Spalte der Attribut-Auswahl.
+ATTR_COL = 2
 #: UI-100: Fenstertitel — so, wie die Anleitungen den Dialog nennen
 #: („Fixture-Editor“; vorher englisch „Fixture Editor“).
 TITEL = "Fixture-Editor"
@@ -67,6 +73,9 @@ TITEL = "Fixture-Editor"
 SEGMENT_COL = 5
 #: Anzeige fuer „keine Zuordnung" in der Segment-Auswahl.
 KEIN_SEGMENT = "—"
+#: Tooltip der Segment-Auswahl an einem Dimmer.
+SEGMENT_TIPP = ("Welches Weiß-Segment dimmt dieser Dimmer? "
+                "„—“ = keine Zuordnung.")
 #: UI-74: Hintergrund der gesperrten (grauen) Segment-Zellen. Fest der
 #: Fensterton des dunklen Themes (``bgMedium`` in assets/themes/dark.qss) —
 #: NICHT ``palette().window()``: Zeilen, die gebaut werden, bevor das Widget
@@ -317,6 +326,12 @@ class _ModeTab(QWidget):
                                   QAbstractItemView.EditTrigger.SelectedClicked)
         # FM-74: mindestens fuenf Kanaele sichtbar (vorher 40 px Tabelle).
         mindestzeilen_setzen(self._tbl)
+        # FM-83: Attribut und Weiß-Segment sind gezeichnete Auswahlzellen
+        # (auswahl_zellen.py) statt je Zeile ein QComboBox-Zellen-Widget —
+        # 2400 Kanaele einer grossen Matrix kosteten sonst 12-15 s.
+        self._auswahl = AuswahlDelegate(self._tbl, self)
+        self._tbl.setItemDelegateForColumn(ATTR_COL, self._auswahl)
+        self._tbl.setItemDelegateForColumn(SEGMENT_COL, self._auswahl)
         layout.addWidget(self._tbl, 1)
 
         btn_row = QHBoxLayout()
@@ -362,14 +377,16 @@ class _ModeTab(QWidget):
         return self._gesperrt
 
     def _zellen_sperren(self) -> None:
-        """UI-102: Kombis (Attribut, Weiß-Segment) und Textzellen sperren."""
+        """UI-102: Auswahlzellen (Attribut, Weiß-Segment) und Textzellen
+        sperren. FM-83: die Auswahlzellen sind gezeichnet — gesperrt heisst
+        ohne ``ItemIsEditable`` (grau, klappt nicht auf); die Stilvorlage
+        bekommt die Ansehen-Optik."""
         if not self._gesperrt:
             return
+        if not self._auswahl.vorlage.property(NUR_ANSEHEN_EIGENSCHAFT):
+            nur_ansehen_markieren(self._auswahl.vorlage)
         for r in range(self._tbl.rowCount()):
             for c in range(self._tbl.columnCount()):
-                w = self._tbl.cellWidget(r, c)
-                if w is not None:
-                    nur_ansehen_markieren(w)
                 it = self._tbl.item(r, c)
                 if it is not None:
                     it.setFlags(it.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -446,6 +463,63 @@ class _ModeTab(QWidget):
         self._sync_from_table()
         self._rebuild_rows()
 
+    # ── FM-83: Auswahlzellen (Attribut, Weiß-Segment) ───────────────────
+    #
+    # ★ Gezeichnet statt Zellen-Widget (``auswahl_zellen.py``): die Zelle
+    #   traegt den Text, der Delegate zeichnet sie als Auswahlliste und
+    #   oeffnet erst beim Klick EINE Kombi. Wer von aussen (Tests, Doku-
+    #   Bilder) eine Auswahl liest oder setzt, nimmt die Methoden hier —
+    #   ``cellWidget`` ist an diesen Zellen leer.
+    @staticmethod
+    def _auswahl_item(text: str) -> QTableWidgetItem:
+        it = QTableWidgetItem(text)
+        it.setData(AUSWAHL_ROLLE, True)
+        return it
+
+    def auswahl_eintraege(self, row: int, col: int) -> list[str] | None:
+        """Eintraege der Auswahlzelle ``(row, col)``; ``None``, wenn die
+        Zelle keine Auswahl ist (Weiß-Segment an einem Nicht-Dimmer)."""
+        if not 0 <= row < len(self.channels):
+            return None
+        ch = self.channels[row]
+        if col == ATTR_COL:
+            attr = str(ch.get("attribute", "raw") or "raw")
+            # Ein Attribut ausserhalb der Liste (z. B. aus einem Import)
+            # bleibt sichtbar und waehlbar, statt still als „intensity“ zu
+            # erscheinen (so zeigte es die alte Kombi).
+            return list(CHANNEL_ATTRS) + ([] if attr in CHANNEL_ATTRS else [attr])
+        if col == SEGMENT_COL and ist_dimmer(ch.get("attribute")):
+            n_weiss = sum(1 for c in self.channels
+                          if (c.get("attribute") or "").lower() == "color_w")
+            return segment_auswahl(n_weiss, ch.get("segment"))
+        return None
+
+    def auswahl_gewaehlt(self, row: int, col: int, index: int, text: str) -> None:
+        """Der Mensch hat in der Auswahlzelle gewaehlt (Delegate oder
+        :meth:`zelle_waehlen`)."""
+        if col == ATTR_COL:
+            self._set_attr(row, text)
+        elif col == SEGMENT_COL:
+            self._set_segment(row, index)
+
+    def zelle_text(self, row: int, col: int) -> str:
+        """Was die Zelle zeigt (bei Auswahlzellen der gewaehlte Eintrag)."""
+        it = self._tbl.item(row, col)
+        return it.text() if it is not None else ""
+
+    def zelle_waehlen(self, row: int, col: int, wert: int | str) -> None:
+        """Eintrag einer Auswahlzelle waehlen wie per Klick — ``wert`` als
+        Position oder Text. Gesperrte Zellen (Ansehen) bleiben unveraendert."""
+        eintraege = self.auswahl_eintraege(row, col)
+        it = self._tbl.item(row, col)
+        if not eintraege or it is None \
+                or not it.flags() & Qt.ItemFlag.ItemIsEditable:
+            return
+        index = wert if isinstance(wert, int) else eintraege.index(wert)
+        if not 0 <= index < len(eintraege) or eintraege[index] == it.text():
+            return
+        self.auswahl_gewaehlt(row, col, index, eintraege[index])
+
     def _rebuild_rows(self):
         self._tbl.blockSignals(True)
         self._tbl.setRowCount(len(self.channels))
@@ -456,14 +530,9 @@ class _ModeTab(QWidget):
             self._tbl.setItem(i, 0, it_num)
             # Name
             self._tbl.setItem(i, 1, QTableWidgetItem(ch["name"]))
-            # Attribute (ComboBox)
-            cb = QComboBox()
-            for a in CHANNEL_ATTRS:
-                cb.addItem(a)
-            cb.setCurrentText(ch.get("attribute", "raw"))
-            cb.currentTextChanged.connect(
-                lambda txt, row=i: self._set_attr(row, txt))
-            self._tbl.setCellWidget(i, 2, cb)
+            # Attribut: gezeichnete Auswahlzelle (FM-83, kein Zellen-Widget)
+            self._tbl.setItem(i, ATTR_COL, self._auswahl_item(
+                str(ch.get("attribute", "raw") or "raw")))
             # Default
             self._tbl.setItem(i, 3, QTableWidgetItem(str(ch.get("default", 0))))
             # Highlight
@@ -480,8 +549,9 @@ class _ModeTab(QWidget):
     #   ein Wert eine Angabe ohne Wirkung — darum dort leer und grau.
     # ★ Diese Zellen werden getrennt von `_rebuild_rows` erneuert: ein
     #   Attributwechsel aendert die Segmentzahl (neues `color_w`) und ob die
-    #   Zeile ein Dimmer ist. `_rebuild_rows` von dort aus zu rufen, ersetzte
-    #   genau die Attribut-Combo, deren Signal gerade laeuft.
+    #   Zeile ein Dimmer ist. `_rebuild_rows` von dort aus zu rufen, baute die
+    #   ganze Tabelle neu, waehrend die Attribut-Auswahl gerade ihren Wert
+    #   uebergibt (frueher: ersetzte die Combo, deren Signal gerade lief).
     def _refresh_segment_cells(self):
         n_weiss = sum(1 for c in self.channels
                       if (c.get("attribute") or "").lower() == "color_w")
@@ -490,16 +560,13 @@ class _ModeTab(QWidget):
                 break
             if ist_dimmer(ch.get("attribute")):
                 seg = ch.get("segment")
-                cb = QComboBox()
-                cb.addItems(segment_auswahl(n_weiss, seg))
-                cb.setCurrentIndex(seg + 1 if isinstance(seg, int) else 0)
-                cb.setToolTip("Welches Weiß-Segment dimmt dieser Dimmer? "
-                              "„—“ = keine Zuordnung.")
-                cb.currentIndexChanged.connect(
-                    lambda idx, row=i: self._set_segment(row, idx))
-                self._tbl.setCellWidget(i, SEGMENT_COL, cb)
+                eintraege = segment_auswahl(n_weiss, seg)
+                k = seg + 1 if isinstance(seg, int) and seg >= 0 else 0
+                it = self._auswahl_item(eintraege[k] if k < len(eintraege)
+                                        else KEIN_SEGMENT)
+                it.setToolTip(SEGMENT_TIPP)
+                self._tbl.setItem(i, SEGMENT_COL, it)
             else:
-                self._tbl.removeCellWidget(i, SEGMENT_COL)
                 it = QTableWidgetItem("")
                 it.setFlags(Qt.ItemFlag.NoItemFlags)
                 it.setBackground(leerzelle_hintergrund())
@@ -512,6 +579,10 @@ class _ModeTab(QWidget):
             self.channels[row]["segment"] = (combo_index - 1
                                              if combo_index > 0 else None)
             self._ziele.setzen(self.channels, self.channels[row])
+            it = self._tbl.item(row, SEGMENT_COL)
+            eintraege = self.auswahl_eintraege(row, SEGMENT_COL) or []
+            if it is not None and 0 <= combo_index < len(eintraege):
+                it.setText(eintraege[combo_index])
             self._update_segment_hinweis()
 
     def _update_segment_hinweis(self):
@@ -569,6 +640,9 @@ class _ModeTab(QWidget):
     def _set_attr(self, row: int, value: str):
         if 0 <= row < len(self.channels):
             self.channels[row]["attribute"] = value
+            it = self._tbl.item(row, ATTR_COL)
+            if it is not None and it.text() != value:
+                it.setText(value)
             # FM-46: eine Zuordnung gibt es nur an einem Dimmer.
             if not ist_dimmer(value):
                 self.channels[row]["segment"] = None
@@ -1109,10 +1183,13 @@ class FixtureEditorDialog(QDialog):
             while self._tabs.count():
                 self._tabs.removeTab(0)
             for m in modes:
+                # FM-83: Bereiche in EINER Abfrage mitladen, nicht je Kanal
+                # einzeln (2400 Abfragen bei einer 20x40-Matrix).
                 chans = s.execute(
                     select(FixtureChannel)
                     .where(FixtureChannel.mode_id == m.id)
                     .order_by(FixtureChannel.channel_number)
+                    .options(selectinload(FixtureChannel.ranges))
                 ).scalars().all()
                 ch_data = [{
                     "name": c.name, "attribute": c.attribute,
@@ -1361,16 +1438,14 @@ class FixtureEditorDialog(QDialog):
                      profile.beam_angle_max) = self._abstrahlwinkel.werte()
                     # VIZ-111
                     profile.zoom_inverted = self._abstrahlwinkel.zoom_umgekehrt()
-                    # Alte Modes ueber die ORM-Session loeschen -> cascade=
-                    # "all, delete-orphan" (FixtureMode.channels / FixtureChannel.ranges)
-                    # raeumt Channels + Ranges mit ab. Ein Core-Bulk-delete(FixtureMode)
-                    # umgeht die ORM-Cascade (der FK channels.mode_id hat kein
-                    # ON DELETE CASCADE) und liess Channels/Ranges als Waisen zurueck.
-                    old_modes = s.execute(select(FixtureMode).where(
-                        FixtureMode.fixture_id == profile.id)).scalars().all()
-                    for _m in old_modes:
-                        s.delete(_m)
-                    s.flush()
+                    # Alte Modes samt Channels + Ranges loeschen. ★ Ein
+                    # Core-Bulk-delete NUR auf FixtureMode umginge die
+                    # ORM-Cascade (der FK channels.mode_id hat kein ON DELETE
+                    # CASCADE) und liesse Waisen zurueck — `modi_loeschen`
+                    # loescht deshalb Ranges, Channels und Modes ausdruecklich
+                    # (FM-83: drei Abfragen statt einer je Kanal).
+                    from src.core.database.fixture_db import modi_loeschen
+                    modi_loeschen(s, profile)
                 else:
                     profile = self._neues_profil(s, mfr, name)
             else:

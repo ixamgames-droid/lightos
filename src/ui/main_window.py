@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
     QPushButton, QButtonGroup, QStackedWidget, QStatusBar,
     QMessageBox, QFileDialog, QTabWidget, QSizePolicy, QFrame,
-    QMenu, QSlider, QInputDialog,
+    QMenu, QSlider, QInputDialog, QToolButton,
 )
 from PySide6.QtCore import Qt, QEvent, QPoint, QSize, QTimer, Signal
 from PySide6.QtGui import (
@@ -33,9 +33,12 @@ from src.ui.views.dmx_monitor_view import DmxMonitorView
 from src.ui.views.fixture_group_view import FixtureGroupView
 from src.ui.views.channel_groups_view import ChannelGroupsView
 from src.ui.views.live_view import LiveView
+from src.ui import dialog_hilfe
 from src.ui.weak_slots import weak_slot
 from src.ui import undo_kuerzel
 from src.ui import leertaste_fokus
+from src.ui import textfeld_vorrang
+from src.ui.abbau import abbau_still, abbau_still_filter
 
 
 # Recent files storage
@@ -77,7 +80,7 @@ class QMessageBox(_QtMessageBox):          # noqa: F811 — bewusst derselbe Nam
                 b.setText(beschriftung)
         if defaultButton != _QtMessageBox.StandardButton.NoButton:
             box.setDefaultButton(defaultButton)
-        return _QtMessageBox.StandardButton(box.exec())
+        return _QtMessageBox.StandardButton(dialog_hilfe.ausfuehren(box))
 
 
 def _recent_files_path() -> str:
@@ -144,6 +147,24 @@ def _split_dirs(path: str) -> list[str]:
     """Ordner-Komponenten eines Pfades ohne Dateiname (Trenner-agnostisch)."""
     d = os.path.dirname(path)
     return [c for c in d.replace("\\", "/").split("/") if c]
+
+
+#: UI-145: Kennzeichen ungespeicherter Aenderungen vor dem Fenstertitel.
+TITEL_GEAENDERT = "* "
+
+#: UI-145: laengste Beschriftung in „Zuletzt verwendet“ (Zeichen).
+ZULETZT_MAX_ZEICHEN = 60
+
+
+def _mitte_kuerzen(text: str, max_zeichen: int = ZULETZT_MAX_ZEICHEN) -> str:
+    """UI-145: lange Namen in der Mitte mit „…“ kuerzen — Anfang und Endung
+    bleiben lesbar, der volle Pfad steht im Tooltip. Ein Name mit 230
+    Zeichen machte das Untermenue sonst bildschirmbreit."""
+    if len(text) <= max_zeichen:
+        return text
+    vorne = (max_zeichen - 1) // 2
+    hinten = max_zeichen - 1 - vorne
+    return text[:vorne] + "…" + text[-hinten:]
 
 
 def _recent_menu_labels(paths: list[str]) -> list[str]:
@@ -411,6 +432,23 @@ def _allocate_tab_widths(full: list[float], avail: float, floor: float) -> list[
     return [min(max(level, floor), f) for f in full]
 
 
+def _verteilen_ab_minimum(full: list[float], need: list[float],
+                          avail: float) -> list[float]:
+    """UI-146: jeder Reiter bekommt mindestens ``need`` (lesbarer Name), der
+    Rest fuellt gleichmaessig bis zur Vollbreite auf. Summe <= ``avail``."""
+    rest = avail - sum(need)
+    if rest <= 0:
+        return list(need)
+    lo, hi = 0.0, max(f - n for f, n in zip(full, need)) if full else 0.0
+    for _ in range(64):
+        mid = (lo + hi) / 2.0
+        if sum(min(mid, f - n) for f, n in zip(full, need)) < rest:
+            lo = mid
+        else:
+            hi = mid
+    return [n + min(lo, f - n) for f, n in zip(full, need)]
+
+
 class _SectionBar(QWidget):
     """Container NUR der Sektions-Tabs (Haupt-Navigation). Nimmt im aeusseren
     Bar-Layout als EIN Element genau den fuer die Tabs uebrigen Platz ein (schrumpft
@@ -422,18 +460,95 @@ class _SectionBar(QWidget):
     """
     _SP = 0  # Innen-Spacing zwischen Tabs (wie die alte bar_layout-Spacing)
 
+    # UI-146: Ueberlaufknopf „»“ (wie Browser-Reiter). Maus schmal, mit
+    # Touch mindestens 44 px breit.
+    _UEBERLAUF_B = 30
+    _UEBERLAUF_B_TOUCH = 48
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._tabs: list = []
         self._reflowing = False
+        self._im_ueberlauf: list = []
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(self._SP)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        # UI-146: bei schmalem Fenster wandern Reiter, deren Name nicht mehr
+        # lesbar hineinpasst, in dieses Menue statt auf „Bü Pa Pr“ zu stauchen.
+        self._ueberlauf = QToolButton(self)
+        self._ueberlauf.setObjectName("sectionOverflowBtn")
+        self._ueberlauf.setText("»")
+        self._ueberlauf.setToolTip("Weitere Bereiche")
+        self._ueberlauf.setAutoRaise(True)
+        self._ueberlauf.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._ueberlauf.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._ueberlauf.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._ueberlauf_menue = QMenu(self._ueberlauf)
+        self._ueberlauf_menue.setObjectName("sectionOverflowMenu")
+        self._ueberlauf_menue.aboutToShow.connect(self._menue_fuellen)
+        self._ueberlauf.setMenu(self._ueberlauf_menue)
+        self._ueberlauf.hide()
+        lay.addWidget(self._ueberlauf)
 
     def add_tab(self, btn) -> None:
         self._tabs.append(btn)
-        self.layout().addWidget(btn)
+        lay = self.layout()
+        lay.insertWidget(lay.indexOf(self._ueberlauf), btn)
+        # Der aktive Reiter bleibt immer sichtbar: nach jedem Wechsel neu
+        # verteilen (auch per Strg+Zahl oder aus dem Ueberlaufmenue).
+        btn.toggled.connect(self._nach_wechsel)
+
+    def _nach_wechsel(self, an: bool) -> None:
+        if an:
+            QTimer.singleShot(0, self._reflow)
+
+    @staticmethod
+    def _touch() -> bool:
+        try:
+            from src.ui.touch_keyboard import is_touch_mode
+            return bool(is_touch_mode())
+        except Exception:
+            return False
+
+    def _ueberlauf_breite(self) -> int:
+        return self._UEBERLAUF_B_TOUCH if self._touch() else self._UEBERLAUF_B
+
+    @staticmethod
+    def _lesbar_breite(b) -> int:
+        """UI-146: kleinste Breite, bei der der Reiter einen ganzen Namen
+        zeigt — den Kurznamen aus UI-122 („Prog“, „VC“) oder, ohne Kurznamen,
+        den vollen Titel. Darunter wuerde gekuerzt („Bü“), dann lieber in den
+        Ueberlauf. Nie unter 44 px (Fingerbreite)."""
+        voll = max(1, b._full_text_size_hint().width())
+        if not b._kurz:
+            return voll
+        fm = b.fontMetrics()
+        chrome = max(voll - fm.horizontalAdvance(b._full_text), 0)
+        # Ohne Farbsymbol (faellt bei Platzmangel weg, s. SectionButton).
+        ohne_symbol = chrome - (b.iconSize().width() + 4)
+        brauchte = ohne_symbol + fm.horizontalAdvance(b._kurz) + 2
+        return min(voll, max(44, brauchte))
+
+    def ueberlauf_reiter(self) -> list:
+        """Reiter, die gerade im Ueberlaufmenue stehen (Reihenfolge der Leiste)."""
+        return list(self._im_ueberlauf)
+
+    def _menue_fuellen(self) -> None:
+        m = self._ueberlauf_menue
+        m.clear()
+        if self._touch():
+            m.setStyleSheet("QMenu::item { min-height: 44px; padding: 4px 24px; }")
+        else:
+            m.setStyleSheet("")
+        for b in self._im_ueberlauf:
+            titel = b._full_text
+            tip = b.toolTip()
+            if tip and tip != titel:
+                titel = f"{titel} ({tip})" if len(tip) > len(titel) else titel
+            act = m.addAction(titel)
+            act.setIcon(b._icon_voll)
+            act.triggered.connect(b.click)
 
     def _full_widths(self) -> list[int]:
         return [max(1, b._full_text_size_hint().width()) for b in self._tabs]
@@ -465,15 +580,58 @@ class _SectionBar(QWidget):
         super().showEvent(event)
         QTimer.singleShot(0, self._reflow)
 
+    def _sichtbare_waehlen(self, tabs: list) -> tuple[list, list]:
+        """UI-146: welche Reiter in der Leiste bleiben. Passen alle mit
+        lesbarem Namen, bleiben alle. Sonst kommt ``»`` dazu, und von links
+        bleiben so viele, wie lesbar passen — der aktive Reiter immer."""
+        need = [self._lesbar_breite(b) for b in tabs]
+        frei = self.width() - self._SP * max(0, len(tabs) - 1)
+        if sum(need) <= frei or len(tabs) <= 1:
+            return tabs, []
+        platz = self.width() - self._ueberlauf_breite()
+        aktiv = next((i for i, b in enumerate(tabs) if b.isChecked()), 0)
+        behalten = {aktiv}
+        summe = need[aktiv]
+        for i in range(len(tabs)):
+            if i == aktiv:
+                continue
+            extra = need[i] + self._SP
+            if summe + extra <= platz:
+                behalten.add(i)
+                summe += extra
+            else:
+                break       # Reihenfolge der Leiste: ab hier alles ins Menue
+        sichtbar = [b for i, b in enumerate(tabs) if i in behalten]
+        ueber = [b for i, b in enumerate(tabs) if i not in behalten]
+        return sichtbar, ueber
+
     def _reflow(self) -> None:
         if self._reflowing or not self._tabs:
             return
-        tabs = [b for b in self._tabs if not b.isHidden()]
+        # UI-146: Reiter im Ueberlauf sind nur hier versteckt — fuer die
+        # Auswahl zaehlen sie mit. Von aussen versteckte bleiben draussen.
+        tabs = [b for b in self._tabs
+                if not b.isHidden() or b in self._im_ueberlauf]
         if not tabs:
             return
         self._reflowing = True
         try:
-            avail = int(self.width() - self._SP * max(0, len(tabs) - 1))
+            tabs, ueber = self._sichtbare_waehlen(tabs)
+            self._im_ueberlauf = ueber
+            for b in tabs:
+                if b.isHidden() and b in self._tabs:
+                    b.show()
+            for b in ueber:
+                b.setFixedWidth(0)      # zaehlt nicht mehr zur Leistenbreite
+                b.hide()
+            ub = 0
+            if ueber:
+                ub = self._ueberlauf_breite()
+                self._ueberlauf.setFixedSize(ub, max(1, self.height()))
+                self._ueberlauf.show()
+            else:
+                self._ueberlauf.hide()
+            avail = int(self.width() - ub - self._SP * max(0, len(tabs) - 1))
             full = [max(1, b._full_text_size_hint().width()) for b in tabs]
             if sum(full) <= avail:
                 # UI-TABFLOOR: `setFixedWidth` haengt `setMinimumWidth(56)` aus —
@@ -485,6 +643,13 @@ class _SectionBar(QWidget):
                 ints = floored if sum(floored) <= avail else list(full)
             else:
                 widths = _allocate_tab_widths(full, avail, float(SectionButton._CLICK_FLOOR_PX))
+                # UI-146: unterschreitet ein Reiter dabei seine lesbare Breite,
+                # obwohl alle lesbar passen, je Reiter vom Lesbar-Minimum aus
+                # verteilen (sonst „De…“ neben breiterem „Patchen“).
+                need = [min(f, self._lesbar_breite(t)) for f, t in zip(full, tabs)]
+                if (sum(need) <= avail
+                        and any(w + 0.5 < n for w, n in zip(widths, need))):
+                    widths = _verteilen_ab_minimum(full, need, avail)
                 # Ganzzahlig OHNE die Summe (== avail) zu ueberschreiten: erst
                 # ABRUNDEN (Summe <= avail), dann den Rest pixelweise an die
                 # groessten Nachkommaanteile verteilen. Ein pro-Tab int(round())
@@ -579,6 +744,9 @@ class _KioskNotausMeldung(QLabel):
         self.lege_an = lambda: None
         self.hide()
 
+    # STAB-42 (Nachtrag): beobachtet den Ansichtsstapel; im Abbau (leeres
+    # Woerterbuch, ``lege_an`` schon weg) still ``False``. Gesund unveraendert.
+    @abbau_still_filter
     def eventFilter(self, obj, ev):  # noqa: N802 (Qt-Name)
         if ev.type() in (QEvent.Type.Resize, QEvent.Type.Move,
                          QEvent.Type.Show):
@@ -593,6 +761,55 @@ class _KioskNotausMeldung(QLabel):
 
     def mouseDoubleClickEvent(self, ev):  # noqa: N802 (Qt-Name)
         ev.accept()
+
+
+class StatusLeiste(QStatusBar):
+    """VIZ-116 (6): Statusleiste, die eine Meldung auch beim ersten Zeigen
+    vor die normalen Felder stellt.
+
+    ``QStatusBar.showMessage`` blendet die normalen Felder nur aus, wenn sie
+    gerade sichtbar sind. Kommt die Meldung („Show … geladen") vor dem ersten
+    ``show()`` des Fensters, werden die Felder danach trotzdem gezeigt — und
+    Meldung und „Enttec: nicht gefunden" lagen unten links uebereinander.
+    Hier holt ``showEvent`` das Ausblenden nach; ``clearMessage`` (auch nach
+    Ablauf der Zeit) bringt die Felder wie gewohnt zurueck."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._normale_felder: list = []
+
+    def addWidget(self, widget, stretch=0):  # noqa: N802 (Qt-Name)
+        self._normale_felder.append(widget)
+        super().addWidget(widget, stretch)
+
+    def insertWidget(self, index, widget, stretch=0):  # noqa: N802 (Qt-Name)
+        self._normale_felder.append(widget)
+        return super().insertWidget(index, widget, stretch)
+
+    def removeWidget(self, widget):  # noqa: N802 (Qt-Name)
+        if widget in self._normale_felder:
+            self._normale_felder.remove(widget)
+        super().removeWidget(widget)
+
+    def showEvent(self, event):  # noqa: N802 (Qt-Name)
+        super().showEvent(event)
+        if not self.currentMessage():
+            return
+        for w in self._normale_felder:
+            try:
+                if w.isVisible():
+                    w.hide()
+                    # wie QStatusBar intern: „nicht vom Nutzer versteckt", damit
+                    # clearMessage das Feld wieder zeigt
+                    w.setAttribute(Qt.WidgetAttribute.WA_WState_ExplicitShowHide,
+                                   False)
+            except RuntimeError:
+                pass
+
+
+#: VJ-1f: Tastenkuerzel und Halter von „Bildschirme schwarz (alle)“.
+VJ_SCHWARZ_KUERZEL = "Ctrl+Shift+B"
+VJ_SCHWARZ_SLOT = "kuerzel:bildschirm_schwarz"
 
 
 class MainWindow(QMainWindow):
@@ -627,11 +844,50 @@ class MainWindow(QMainWindow):
     _emit_marshal_sig = Signal(object)
 
     def setWindowTitle(self, title: str) -> None:  # noqa: N802 (Qt-Name)
-        """STAB-39: haengt den Probelauf-Hinweis an (leer in der echten App)."""
+        """STAB-39: haengt den Probelauf-Hinweis an (leer in der echten App).
+        UI-145: setzt bei ungespeicherten Aenderungen ``* `` davor."""
+        self._titel_basis = title
+        self._titel_anwenden()
+
+    def _titel_anwenden(self) -> None:
+        title = getattr(self, "_titel_basis", "LightOS")
         zusatz = getattr(self, "_probelauf_zusatz", "")
         if zusatz and not title.endswith(zusatz):
             title = title + zusatz
+        # UI-145: Kennzeichen fuer ungespeicherte Aenderungen, wie in anderen
+        # Programmen ein Stern. Titel, die es schon in Worten sagen
+        # („wiederhergestellt (nicht gespeichert)“), bekommen keinen zweiten.
+        if (getattr(self, "_titel_geaendert", False)
+                and "nicht gespeichert" not in title):
+            title = TITEL_GEAENDERT + title
         super().setWindowTitle(title)
+
+    def _titel_markierung_pruefen(self) -> None:
+        """UI-145: Stern im Fenstertitel an ``_has_unsaved_changes`` angleichen.
+        Laeuft kurz nach jedem Rueckgaengig-Schritt, nach Laden/Speichern/Neu
+        und gedrosselt im Hintergrund (Aenderungen ohne Undo-Schritt)."""
+        try:
+            import shiboken6
+            if not shiboken6.isValid(self) or self.isMinimized():
+                return
+            geaendert = bool(self._has_unsaved_changes())
+        except Exception:
+            return
+        if geaendert != getattr(self, "_titel_geaendert", False):
+            self._titel_geaendert = geaendert
+            self._titel_anwenden()
+            try:
+                self.setProperty("ungespeichert", geaendert)
+            except RuntimeError:
+                pass
+
+    def _titel_markierung_spaeter(self) -> None:
+        t = getattr(self, "_titel_timer", None)
+        if t is not None:
+            try:
+                t.start()
+            except RuntimeError:
+                pass
 
     def __init__(self, kiosk: bool = False, touch: bool = False):
         super().__init__()
@@ -684,6 +940,25 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(900, 600)
 
         self._apply_theme()
+        # UI-145: Stern im Titel. Kurz nach einem Undo-Schritt pruefen
+        # (``_titel_timer``), sonst gedrosselt alle 3 s fuer Aenderungen, die
+        # keinen Undo-Schritt anlegen.
+        self._titel_geaendert = False
+        self._titel_timer = QTimer(self)
+        self._titel_timer.setSingleShot(True)
+        self._titel_timer.setInterval(300)
+        self._titel_timer.timeout.connect(self._titel_markierung_pruefen)
+        self._titel_poll = QTimer(self)
+        self._titel_poll.setInterval(3000)
+        self._titel_poll.timeout.connect(self._titel_markierung_pruefen)
+        self._titel_poll.start()
+        # UI-145: Meldungen (Fehler, Warnungen, Rueckfragen) mittig ueber dem
+        # Hauptfenster statt dort, wo der Fenstermanager sie hinlegt.
+        try:
+            from src.ui.dialog_hilfe import meldungen_mittig_halten
+            self._meldungen_mittig = meldungen_mittig_halten(self)
+        except Exception as e:
+            print(f"[main_window] Meldungen mittig: {e}")
         self._setup_menubar()
         self._build_ui()
         self._setup_statusbar()
@@ -831,6 +1106,16 @@ class MainWindow(QMainWindow):
             new = set(getattr(mm, "_inputs", {}).keys()) - before
             if new:
                 print(f"[main_window] MIDI auto-connect: {sorted(new)}")
+            # MIDI-19: ein erkanntes APC mini mk2 bekommt seine LED-Rueckmeldung
+            # von selbst (auch nach spaeterem Einstecken) — bisher oeffnete nur
+            # der Knopf „APC LEDs" den Ausgang.
+            vc = getattr(self, "_vc_view", None)
+            auto = getattr(vc, "apc_leds_automatisch", None)
+            if callable(auto):
+                try:
+                    auto()
+                except Exception as e:
+                    print(f"[main_window] APC LEDs automatisch: {e}")
         except Exception as e:
             print(f"[main_window] MIDI auto-connect error: {e}")
 
@@ -843,6 +1128,12 @@ class MainWindow(QMainWindow):
         if os.path.exists(theme_path):
             with open(theme_path, "r", encoding="utf-8") as f:
                 qss = f.read()
+        # UI-140: weisser Haken im AN-Zustand (absoluter Pfad, darum nicht in dark.qss)
+        try:
+            from src.ui.haken_stil import haken_qss
+            qss += "\n" + haken_qss(bool(getattr(self, "_touch_mode", False)))
+        except Exception as e:
+            print(f"[main_window] ERROR: Haken-QSS: {e}")
         # Touch-Mode: Buttons + Slider + Items vergroessern via Override
         if getattr(self, "_touch_mode", False):
             qss += "\n/* Touch-Mode Override */\n"
@@ -859,7 +1150,8 @@ class MainWindow(QMainWindow):
                 "margin: 0 -15px; border-radius: 18px; }\n"
                 "QSlider#gmSlider { min-height: 32px; max-height: 32px; }\n"
                 # UI-120 (A-04): TAP so hoch wie STOP ALL/BLACKOUT (44 px statt 52)
-                "QPushButton#tapBtn { padding-top: 2px; padding-bottom: 2px; }\n"
+                # UI-137: links/rechts 6 px statt 14 px — sonst „TAF“
+                "QPushButton#tapBtn { padding: 2px 6px; }\n"
                 # UI-120: Sektionsknoepfe fuellen die 54 px hohe Leiste (52 px
                 # Trefferflaeche, die gelbe Linie bleibt am unteren Rand).
                 "QPushButton#sectionBtn { min-height: 50px; max-height: 50px; }\n"
@@ -1007,6 +1299,7 @@ class MainWindow(QMainWindow):
 
         # Programmer-Hotkeys (T0.2)
         pm = mb.addMenu("&Programmer")
+        pm.setToolTipsVisible(True)   # UI-140: „Farbe macht automatisch hell“
         a = pm.addAction("Highlight (selektierte Fixtures voll an)")
         a.setShortcut("H")
         a.triggered.connect(self._global_highlight)
@@ -1052,13 +1345,34 @@ class MainWindow(QMainWindow):
         # „Neu", ein Tippfehler im eigenen Profil war nicht mehr zu beheben.
         dbm.addAction("Fixture-Profil bearbeiten...").triggered.connect(
             self._open_profil_auswahl)
+        # FM-80: eigene LED-Matrix gefuehrt anlegen.
+        dbm.addAction("LED-Matrix-Assistent...").triggered.connect(
+            self._open_matrix_assistent)
 
         # Ausgabe
         om = mb.addMenu("&Ausgabe")
+        om.setToolTipsVisible(True)   # UI-140: Erklaerungen der Schalter
         om.addAction("Konfigurieren...").triggered.connect(self._open_output_config)
         om.addAction("Channel-Modifier...").triggered.connect(self._open_channel_modifiers)
         om.addAction("Interface einrichten…").triggered.connect(
             self._interface_hinweis_klick)
+        # VJ-1e: Bildschirm-Fixtures (Monitor/Beamer) — Ausgabefenster je
+        # Bildschirm einzeln an/aus, Monitor, Weiss-Grenze, Texte.
+        _act_vj = om.addAction("Bildschirme (VJ)…")
+        _act_vj.setToolTip(
+            "Bildschirme und Beamer als Geräte: Monitor wählen, Ausgabe je "
+            "Bildschirm ein- oder ausschalten, Weiß-Grenze und Texte.")
+        _act_vj.triggered.connect(lambda: self.vj_bildschirme_oeffnen())
+        # VJ-1f: Tastenkuerzel „alle Bildschirme schwarz“ (einrastend). Wirkt
+        # nur auf die Bildschirm-Ausgabe, nie auf DMX-Lampen.
+        self._act_vj_schwarz = om.addAction("Bildschirme schwarz (alle)")
+        self._act_vj_schwarz.setCheckable(True)
+        self._act_vj_schwarz.setShortcut(VJ_SCHWARZ_KUERZEL)
+        self._act_vj_schwarz.setToolTip(
+            "Alle Bildschirme und Beamer sofort schwarz, nochmal = wieder an. "
+            f"Kürzel {VJ_SCHWARZ_KUERZEL}. Lampen bleiben unberührt.")
+        self._act_vj_schwarz.triggered.connect(self.vj_schwarz_umschalten)
+        om.aboutToShow.connect(self._vj_schwarz_anzeige)
         self._act_interface_hinweis = om.addAction(
             "Hinweis bei neuem DMX-Interface")
         self._act_interface_hinweis.setCheckable(True)
@@ -1069,8 +1383,14 @@ class MainWindow(QMainWindow):
         self._act_interface_hinweis.triggered.connect(
             self._interface_hinweis_schalten)
         om.addSeparator()
-        self._act_mock = om.addAction("Mock Mode AN/AUS")
+        # UI-140: vorher „Mock Mode AN/AUS“. Der Schalter zeigt nur „MOCK“ in
+        # der Statusleiste und oeffnet den 3D-Visualizer; der DMX-Ausgang laeuft
+        # weiter. „kein DMX-Ausgang“ im Namen waere deshalb falsch (Laser!).
+        self._act_mock = om.addAction("Simulations-Hinweis „MOCK“")
         self._act_mock.setCheckable(True)
+        self._act_mock.setToolTip(
+            "Zeigt „MOCK“ in der Statusleiste und öffnet den 3D-Visualizer.\n"
+            "Der DMX-Ausgang läuft dabei unverändert weiter.")
         self._act_mock.triggered.connect(self._toggle_mock)
         om.addSeparator()
         self._act_web = om.addAction("Web-Interface (Port 5000)")
@@ -1102,13 +1422,13 @@ class MainWindow(QMainWindow):
         vm.addAction("Visualizer schließen").triggered.connect(self._close_visualizer)
 
         # Command-Line (T1.1)
-        cm = mb.addMenu("&Command")
-        a = cm.addAction("Command-Line fokussieren")
-        a.setShortcut(":")
-        a.triggered.connect(self._focus_command_line)
-        a2 = cm.addAction("Command-Line fokussieren (F12)")
-        a2.setShortcut("F12")
-        a2.triggered.connect(self._focus_command_line)
+        # UI-140: ein Eintrag mit beiden Kuerzeln statt zwei gleicher Eintraege.
+        # „Be&fehl“: das B traegt schon „&Bearbeiten“.
+        cm = mb.addMenu("Be&fehl")
+        self._act_befehlszeile = cm.addAction("Befehlszeile fokussieren")
+        self._act_befehlszeile.setShortcuts([QKeySequence(":"), QKeySequence("F12")])
+        self._act_befehlszeile.setToolTip("Kürzel: „:“ oder F12")
+        self._act_befehlszeile.triggered.connect(self._focus_command_line)
 
         # Hilfe
         hm = mb.addMenu("&Hilfe")
@@ -1189,7 +1509,10 @@ class MainWindow(QMainWindow):
         self._section_bar.setFixedHeight(
             self._KOPF_H_TOUCH if _touch else self._KOPF_H)
         bar_layout = QHBoxLayout(self._section_bar)
-        bar_layout.setContentsMargins(4, 0, 4, 2)
+        # Nachbesserung UI-137: Touch links 2 statt 4 px — der 6-px-Abstand
+        # zwischen STOP ALL und BLACKOUT kostete bei 1440 px 2 px zu viel,
+        # „Patchen“ wurde zu „Patch“. Rechts (BLACKOUT) bleibt alles gleich.
+        bar_layout.setContentsMargins(2 if _touch else 4, 0, 4, 2)
         bar_layout.setSpacing(0)
 
         self._btn_group = QButtonGroup(self)
@@ -1300,12 +1623,22 @@ class MainWindow(QMainWindow):
         bar_layout.addWidget(gm_group)
 
         # Tap-Tempo + BPM (klickbares Label)
-        self._btn_tap = QPushButton("TAP")
+        # Nachbesserung UI-137: mit dem Fenster als Eltern bauen — die Leiste
+        # haengt hier noch nicht am Fenster, ohne Eltern polierte der Knopf ohne
+        # Theme/Touch-QSS (sizeHint = Stil-Minimum 80 px). TAP wurde dadurch im
+        # Touch-Modus 80 px breit und kuerzte die Reiternamen („Büh…“ bei
+        # 1280 px). ``addWidget`` unten haengt ihn in die Leiste um.
+        self._btn_tap = QPushButton("TAP", self)
         self._btn_tap.setObjectName("tapBtn")    # UI-120: Touch-Hoehe im QSS
         # UI-120: mit --touch 44 px wie STOP ALL (vorher 52 px, unten abgeschnitten)
         self._btn_tap.setFixedHeight(
             self._KOPF_KNOPF_TOUCH if getattr(self, "_touch_mode", False) else 26)
-        self._btn_tap.setFixedWidth(48)
+        # UI-137: Breite aus Schrift + Polsterung ableiten (Theme/Touch-QSS
+        # liegen ueber das Fenster an). Fest 48 px schnitt „TAP“ im Touch-Modus ab.
+        self._btn_tap.ensurePolished()
+        from src.ui.touch_keyboard import is_touch_mode as _touch
+        self._btn_tap.setFixedWidth(
+            max(48, self._btn_tap.sizeHint().width()) if _touch() else 48)
         self._btn_tap.setToolTip("TAP: einmal = Beat auf „jetzt“ setzen, 4× im Takt = Tempo setzen")
         self._btn_tap.clicked.connect(self._on_tap_tempo)
         bar_layout.addWidget(self._btn_tap)
@@ -1460,6 +1793,7 @@ class MainWindow(QMainWindow):
         # UI-120 (A-17): unten in der Leiste — Abstand zum LASER NOT-AUS darueber
         bar_layout.addWidget(btn_stop, 0, Qt.AlignmentFlag.AlignBottom)
         self._btn_stop_all = btn_stop
+        bar_layout.addSpacing(6)     # UI-137: STOP ALL und BLACKOUT getrennt
 
         btn_blackout = QPushButton("BLACKOUT")
         btn_blackout.setObjectName("blackoutBtn")
@@ -1576,7 +1910,7 @@ class MainWindow(QMainWindow):
         self._stack.addWidget(bpm_tabs)
 
         # Verbindung Buttons <-> Stack
-        self._btn_group.idClicked.connect(self._stack.setCurrentIndex)
+        self._btn_group.idClicked.connect(self._sektion_gewaehlt)
 
         # Startseite: Live View
         self._section_btns[0].setChecked(True)
@@ -1607,7 +1941,42 @@ class MainWindow(QMainWindow):
 
     def _switch_section(self, idx: int):
         self._section_btns[idx].setChecked(True)
+        self._sektion_gewaehlt(idx)
+
+    def _sektion_gewaehlt(self, idx: int):
+        """Sektion zeigen — FM-84: vorher den offenen Gruppen-Editor klaeren."""
+        jetzt = self._stack.currentIndex()
+        if (idx != jetzt and self._gruppen_editor_offen()
+                and not self._gruppen_editor_klaeren()):
+            self._section_btns[jetzt].setChecked(True)
+            return
         self._stack.setCurrentIndex(idx)
+
+    def _gruppen_editor_offen(self) -> bool:
+        tabs = getattr(self, "_fixtures_tabs", None)
+        return (tabs is not None and self._stack.currentWidget() is tabs
+                and tabs.currentWidget() is self._fixture_group_view)
+
+    def _gruppen_editor_klaeren(self) -> bool:
+        """FM-84: Rueckfrage des Gruppen-Editors (nur bei ungespeicherten
+        Aenderungen). False = „Zurück“, also nicht weitermachen."""
+        frage = getattr(getattr(self, "_fixture_group_view", None),
+                        "darf_verlassen", None)
+        return True if frage is None else bool(frage())
+
+    def _fixtures_reiter_gewechselt(self, idx: int):
+        """FM-84: weg vom Gruppen-Editor nur nach Rueckfrage. Der Wechsel ist
+        schon passiert; waehrend der Frage steht wieder der Editor da."""
+        tabs, gv = self._fixtures_tabs, self._fixture_group_view
+        if tabs.widget(idx) is gv or not getattr(gv, "hat_aenderungen", bool)():
+            return
+        tabs.blockSignals(True)
+        try:
+            tabs.setCurrentWidget(gv)
+            if self._gruppen_editor_klaeren():
+                tabs.setCurrentIndex(idx)
+        finally:
+            tabs.blockSignals(False)
 
     # ── Sektions-Seiten ───────────────────────────────────────────────────────
 
@@ -1626,6 +1995,8 @@ class MainWindow(QMainWindow):
             self._fixture_group_view = QWidget()
         tabs.addTab(self._patch_view,             "Patch")
         tabs.addTab(self._fixture_group_view,     "Fixture-Gruppen")
+        self._fixtures_tabs = tabs
+        tabs.currentChanged.connect(self._fixtures_reiter_gewechselt)
         return tabs
 
     def _build_section_programmer(self) -> QWidget:
@@ -1671,7 +2042,31 @@ class MainWindow(QMainWindow):
         tabs.addTab(self._show_manager_view,  "Show Manager")
         self._curve_library_view = CurveLibraryView()
         tabs.addTab(self._curve_library_view, "Kurven")
+        # VJ-7: Live-Raster der Bildschirme („Visual Deck“).
+        try:
+            from src.ui.vj.live_deck import LiveDeckView
+            self._visual_deck_view = LiveDeckView()
+            tabs.addTab(self._visual_deck_view, "Visual Deck")
+        except Exception as e:
+            print(f"[main_window] LiveDeckView init error: {e}")
+        # VJ-8: VJ-Editor (Vorlagen-Galerie + Clip-Editor). Live-Raster und
+        # Programmer-Reiter „Bildschirm“ fuehren ueber editor_view.oeffnen hin.
+        try:
+            from src.ui.vj import editor_view
+            self._vj_editor_view = editor_view.VjEditorView()
+            tabs.addTab(self._vj_editor_view, "VJ-Editor")
+            editor_view.registrieren(self._vj_editor_view,
+                                     weak_slot(self._vj_editor_zeigen, tabs))
+        except Exception as e:
+            print(f"[main_window] VjEditorView init error: {e}")
         return tabs
+
+    def _vj_editor_zeigen(self, tabs) -> None:
+        """VJ-8: Sektion Playback, Reiter VJ-Editor nach vorn."""
+        idx = self._stack.indexOf(tabs)
+        if idx >= 0:
+            self._switch_section(idx)
+        tabs.setCurrentWidget(self._vj_editor_view)
 
     def _build_section_io(self) -> QWidget:
         """Sektion 5: Output-Monitor + DMX-Monitor + MIDI + Musik.
@@ -1710,6 +2105,10 @@ class MainWindow(QMainWindow):
     # ── Statusbar ─────────────────────────────────────────────────────────────
 
     def _setup_statusbar(self):
+        # VIZ-116 (6): eigene Leiste, s. StatusLeiste (Startmeldung ueberlagerte
+        # sonst die Felder).
+        if not isinstance(self.statusBar(), StatusLeiste):
+            self.setStatusBar(StatusLeiste(self))
         sb = self.statusBar()
         self._lbl_enttec   = QLabel("Enttec: --")
         # UI-24e: Enttec-Status anklickbar → Output-Einstellungen öffnen.
@@ -1933,8 +2332,11 @@ class MainWindow(QMainWindow):
         # sogar sichtbar, nur als LEERE Anzeige, was schlimmer ist als die
         # unvollstaendige. Im Zweifel die bestehende Auskunft, nicht keine.
         try:
+            # VJ-1: ein Bildschirm-Universum hat absichtlich keinen Ausgang.
+            ist_bild = getattr(om, "ist_bildschirm_universum", None)
             ohne = [u for u in self._universen_mit_geraeten()
-                    if not om.sendet_wirklich(u)]
+                    if not om.sendet_wirklich(u)
+                    and not (callable(ist_bild) and ist_bild(u))]
         except Exception:
             ohne = []
         from src.ui.ausgabe_label import ausgabe_label
@@ -1997,6 +2399,10 @@ class MainWindow(QMainWindow):
         # VC-QShortcut); Qt wertet das als mehrdeutig und loest dann KEINE aus.
         if (ev.type() == QEvent.Type.ShortcutOverride
                 and undo_kuerzel.vorrang(self, ev, self._lokales_undo)):
+            return True
+        # UI-146: Zeichen in ein Textfeld mit Fokus loesen nie ein
+        # Fenster-Kuerzel aus (H = Highlight, Leertaste = GO, ...).
+        if textfeld_vorrang.hat_vorrang(ev):
             return True
         # UI-94: Leertaste an einen per Tabulator fokussierten Knopf statt GO.
         if leertaste_fokus.hat_vorrang(self, ev):
@@ -2121,6 +2527,16 @@ class MainWindow(QMainWindow):
     def _refresh_undo_labels(self):
         if not hasattr(self, "_act_undo"):
             return
+        # STAB-41 Nebenbefund: ``_stack.currentChanged`` und der Undo-Verlauf
+        # rufen hier auch dann noch an, wenn die Menue-Aktionen schon abgebaut
+        # sind (Fensterabbau; im Klick-Test nach fremdem deleteLater) — dann
+        # still nichts tun statt „Internal C++ object already deleted“.
+        import shiboken6
+        if not (shiboken6.isValid(self._act_undo) and shiboken6.isValid(self._act_redo)):
+            return
+        spaeter = getattr(self, "_titel_markierung_spaeter", None)
+        if spaeter is not None:
+            spaeter()                         # UI-145
         quelle_u, u = self._naechster_verlauf(False)
         quelle_r, r = self._naechster_verlauf(True)
         # Die Titel tragen fremde Namen (Effekt, Stufe „Strobe & Blinder“):
@@ -2427,7 +2843,7 @@ class MainWindow(QMainWindow):
 
     def _open_gesten_dialog(self) -> None:
         from src.ui.widgets.gesten_dialog import GestenDialog
-        GestenDialog(self).exec()
+        dialog_hilfe.ausfuehren(GestenDialog(self))
 
     def _global_clear_programmer(self):
         self._state.clear_programmer()
@@ -2496,7 +2912,7 @@ class MainWindow(QMainWindow):
             if issues is None:
                 from src.core.sync import validate_and_repair
                 issues = validate_and_repair(self._state, fix=False)
-            ValidationDialog(issues, self).exec()
+            dialog_hilfe.ausfuehren(ValidationDialog(issues, self))
             # Nach Dialog ggf. neu pruefen (User koennte Auto-Repair gestartet haben)
             self._refresh_validation_banner()
         except Exception as e:
@@ -2553,9 +2969,10 @@ class MainWindow(QMainWindow):
             # FM-51 Scheibe B: derselbe Schluessel-Scope wie die drei anderen
             # Speicherwege (vorher fehlte hier sogar die Kopf-Einschraenkung).
             dlg = ChannelSelectDialog(vals, self, **_scope(self._state))
-            if dlg.exec() != QDialog.DialogCode.Accepted:
-                return
-            vals = dlg.filter_programmer(vals)
+            with dialog_hilfe.offen(dlg):
+                if dlg.exec() != QDialog.DialogCode.Accepted:
+                    return
+                vals = dlg.filter_programmer(vals)
             if not vals:
                 QMessageBox.information(self, "Snapshot",
                     "Keine Kanäle ausgewählt - Snapshot nicht gespeichert.")
@@ -2620,6 +3037,17 @@ class MainWindow(QMainWindow):
             self._visualizer_window.raise_()
             self._visualizer_window.activateWindow()
             return
+        # VIZ-115: vorab per Kindprozess pruefen, ob WebGL geht — sonst
+        # Meldung statt nativem Absturz der ganzen App.
+        try:
+            from src.ui.visualizer.webgl_probe import vor_3d_start
+            _ent = vor_3d_start()
+        except Exception as e:
+            print(f"[MainWindow] WebGL-Probe nicht verfuegbar: {e}")
+            _ent = None
+        if _ent is not None and not _ent.erlaubt:
+            QMessageBox.information(self, "3D-Ansicht nicht verfügbar", _ent.meldung)
+            return
         try:
             from src.ui.visualizer.visualizer_window import VisualizerWindow
             self._visualizer_window = VisualizerWindow(self)
@@ -2654,7 +3082,7 @@ class MainWindow(QMainWindow):
             t.setSingleShot(True)
             t.timeout.connect(dlg._assistent_oeffnen)
             t.start(0)
-        dlg.exec()
+        dialog_hilfe.ausfuehren(dlg)
         self._check_hardware()
 
     # ── OUT-70: Hinweis „neues DMX-Interface“ ────────────────────────────────
@@ -2685,7 +3113,7 @@ class MainWindow(QMainWindow):
     def _open_channel_modifiers(self):
         try:
             from src.ui.widgets.channel_modifier_dialog import ChannelModifierDialog
-            ChannelModifierDialog(self).exec()
+            dialog_hilfe.ausfuehren(ChannelModifierDialog(self))
         except Exception as e:
             print(f"[main_window] channel_modifier open error: {e}")
 
@@ -2695,6 +3123,8 @@ class MainWindow(QMainWindow):
         # UI-69: mit ungespeicherten Aenderungen ersetzt die Speichern-Frage
         # die Verwerfen-Bestaetigung (zwei Dialoge hintereinander waeren einer
         # zu viel) — „Verwerfen" ist dort die ausdrueckliche Zustimmung.
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         if self._has_unsaved_changes() and not _exit_prompt_suppressed():
             if not self._rueckfrage_ungespeichert(
                     "Neue Show", "Vor dem Leeren speichern?"):
@@ -2735,6 +3165,8 @@ class MainWindow(QMainWindow):
         ungespeicherte Aenderungen vorher anbieten zu sichern. Die Auto-Save-
         Wiederherstellung beim Start ruft ``_open_show_path`` direkt (dort gibt
         es noch nichts zu verlieren)."""
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         if self._has_unsaved_changes() and not _exit_prompt_suppressed():
             if not self._rueckfrage_ungespeichert(
                     "Show öffnen", "Vor dem Öffnen der anderen Show speichern?"):
@@ -2772,6 +3204,8 @@ class MainWindow(QMainWindow):
         """DEMO-8: Demo-Show als NEUE, ungespeicherte Show oeffnen. Das Original
         liegt bei den Programmdateien (im Setup schreibgeschuetzt) und wird nur
         gelesen."""
+        if not self._gruppen_editor_klaeren():      # FM-84
+            return
         if self._has_unsaved_changes() and not _exit_prompt_suppressed():
             if not self._rueckfrage_ungespeichert(
                     "Demo-Show öffnen", "Vor dem Öffnen der Demo-Show speichern?"):
@@ -2779,7 +3213,7 @@ class MainWindow(QMainWindow):
         self._open_show_path(demo.pfad, demo=demo)
 
     def _open_show_path(self, path: str, wiederherstellung: bool = False,
-                        sicherung=None, demo=None):
+                        sicherung=None, demo=None, beim_start: bool = False):
         """Show laden. ``wiederherstellung``: ``path`` ist die Auto-Save-Datei
         (Absturz-Wiederherstellung beim Start) — siehe unten. ``sicherung``
         (STAB-32): ``path`` ist eine versionierte Sicherung und oeffnet sich
@@ -2839,7 +3273,11 @@ class MainWindow(QMainWindow):
             self._aus_auto_save = False
             self._sicherung_herkunft = None
             self.setWindowTitle(f"LightOS  -  {msg}")
-            self.statusBar().showMessage(msg, 4000)
+            # UI-145: die Lademeldung verdeckt in der Statuszeile kurz die
+            # Anzeigen „Enttec/Web“. Beim Start (``--show``) steht der Name
+            # ohnehin im Titel — gemeldet wird nur nach einem Handgriff.
+            if not beim_start:
+                self.statusBar().showMessage(msg, 4000)
             self._show_stand_merken(nachlaufend=True)   # UI-69: Laden ist keine Aenderung
             _add_recent_file(path)
             self._rebuild_recent_menu()
@@ -2881,7 +3319,16 @@ class MainWindow(QMainWindow):
                     + (f" (und {len(hinweise) - 1} weitere)" if len(hinweise) > 1 else ""),
                     15000)
         else:
-            QMessageBox.warning(self, "Fehler", msg)
+            # UI-145: eine verschwundene Datei fliegt aus „Zuletzt verwendet“.
+            if not os.path.exists(path):
+                key = _canon_path(path)
+                recents = _load_recent_files()
+                rest = [p for p in recents if _canon_path(p) != key]
+                if len(rest) != len(recents):
+                    _save_recent_files(rest)
+                    self._rebuild_recent_menu()
+                    msg += "\n\nDer Eintrag wurde aus „Zuletzt verwendet“ entfernt."
+            QMessageBox.warning(self, "Show nicht geöffnet", msg)
 
     def _rebuild_recent_menu(self):
         if not hasattr(self, "_recent_menu") or self._recent_menu is None:
@@ -2894,7 +3341,7 @@ class MainWindow(QMainWindow):
             return
         labels = _recent_menu_labels(recents)
         for path, short in zip(recents, labels):
-            act = self._recent_menu.addAction(short)
+            act = self._recent_menu.addAction(_mitte_kuerzen(short))
             act.setToolTip(path)  # voller Pfad bleibt im Tooltip
             act.triggered.connect(weak_slot(self._open_show_nach_rueckfrage, path))
         self._recent_menu.addSeparator()
@@ -3091,6 +3538,7 @@ class MainWindow(QMainWindow):
             merke_show_stand(self._state, views)
         except Exception as e:
             print(f"[main_window] show stand merken error: {e}")
+        self._titel_markierung_pruefen()      # UI-145: Stern weg
         if nachlaufend:
             QTimer.singleShot(0, self._show_stand_merken)
 
@@ -3205,7 +3653,7 @@ class MainWindow(QMainWindow):
         dlg = WebRemoteDialog(self, steuerung=_WebSteuerung(self))
         if verbinden:
             dlg.handy_verbinden()
-        dlg.exec()
+        dialog_hilfe.ausfuehren(dlg)
 
     def _toggle_web_server(self, checked: bool):
         if checked:
@@ -3241,9 +3689,7 @@ class MainWindow(QMainWindow):
     def _open_osc_einstellungen(self):
         """OSC-06: Dialog „OSC-Zuordnungen & Rückmeldung“."""
         from src.ui.widgets.osc_einstellungen_dialog import OscEinstellungenDialog
-        dlg = OscEinstellungenDialog(self)
-        dlg.exec()
-        dlg.deleteLater()
+        dialog_hilfe.ausfuehren(OscEinstellungenDialog(self))
 
     def _toggle_osc_server(self, checked: bool):
         if checked:
@@ -3303,11 +3749,11 @@ class MainWindow(QMainWindow):
 
     def _open_qxf_import(self):
         from src.ui.widgets.qxf_import_dialog import QxfImportDialog
-        QxfImportDialog(self).exec()
+        dialog_hilfe.ausfuehren(QxfImportDialog(self))
 
     def _open_bibliothek_download(self, erststart: bool = False):
         from src.ui.widgets.bibliothek_download_dialog import BibliothekDownloadDialog
-        BibliothekDownloadDialog(self, erststart=erststart).exec()
+        dialog_hilfe.ausfuehren(BibliothekDownloadDialog(self, erststart=erststart))
 
     def _bibliothek_hinweis_zeigen(self):
         """FM-72: die Erststart-Frage als Knopf in der Statuszeile statt als
@@ -3333,15 +3779,23 @@ class MainWindow(QMainWindow):
     def _open_fixture_editor(self):
         try:
             from src.ui.widgets.fixture_editor import FixtureEditorDialog
-            dlg = FixtureEditorDialog(self)
-            dlg.exec()
+            dialog_hilfe.ausfuehren(FixtureEditorDialog(self))
         except Exception as e:
             QMessageBox.warning(self, "Fixture-Editor", str(e))
+
+    def _open_matrix_assistent(self):
+        try:
+            # OUT-85 (5e): mit AppState (Patch-Angebot, Haken aus — der
+            # Menuepunkt legt zuerst nur ein Profil an) und Rueckmeldung.
+            from src.ui.widgets.led_matrix_assistent import assistent_oeffnen
+            assistent_oeffnen(self, state=self._state, patchen_vorgabe=False)
+        except Exception as e:
+            QMessageBox.warning(self, "LED-Matrix-Assistent", str(e))
 
     def _open_profil_auswahl(self):
         try:
             from src.ui.widgets.profil_auswahl_dialog import ProfilAuswahlDialog
-            ProfilAuswahlDialog(self).exec()
+            dialog_hilfe.ausfuehren(ProfilAuswahlDialog(self))
         except Exception as e:
             QMessageBox.warning(self, "Fixture-Profil bearbeiten", str(e))
 
@@ -3383,9 +3837,7 @@ class MainWindow(QMainWindow):
             hilfe.sammle_tastenkuerzel(wurzeln, bereiche), self)
 
     def _tastenkuerzel_zeigen(self):
-        dlg = self._tastenkuerzel_dialog()
-        dlg.exec()
-        dlg.deleteLater()
+        dialog_hilfe.ausfuehren(self._tastenkuerzel_dialog())
 
     def _diagnosepaket_speichern(self, ziel: str | None = None):
         """STAB-30: Hilfe → „Diagnosepaket speichern…“. Erklaert vorher, was im
@@ -4008,7 +4460,7 @@ class MainWindow(QMainWindow):
                         or getattr(i, "auto_fixed", False)]
             if relevant:
                 from src.ui.widgets.validation_dialog import ValidationDialog
-                ValidationDialog(issues, self).exec()
+                dialog_hilfe.ausfuehren(ValidationDialog(issues, self))
         except Exception as e:
             print(f"[main_window] show_loaded handler error: {e}")
         # LAS-32: Kopfzeile sofort nachziehen + einmalige Wechselmeldung.
@@ -4052,7 +4504,7 @@ class MainWindow(QMainWindow):
         """T1.4 Input-Profile-Editor (MIDI/OSC/Keyboard)."""
         try:
             from src.ui.widgets.input_profile_editor import InputProfileEditor
-            InputProfileEditor(self).exec()
+            dialog_hilfe.ausfuehren(InputProfileEditor(self))
         except Exception as e:
             QMessageBox.warning(self, "Input-Profile", str(e))
 
@@ -4070,7 +4522,7 @@ class MainWindow(QMainWindow):
             dlg = ValidationDialog(
                 issues, self,
                 reparieren=lambda: validate_and_repair(self._state, fix=True))
-            dlg.exec()
+            dialog_hilfe.ausfuehren(dlg)
             # Trigger Refresh-All danach
             try:
                 self._state.sync.refresh_all()
@@ -4233,12 +4685,10 @@ class MainWindow(QMainWindow):
         # gewaehlte aeltere Version aus der Staffelung.
         with sicherungen.aufraeumen_angehalten():
             dlg = SicherungenDialog(self._sicherungs_name(), self)
-            try:
+            with dialog_hilfe.offen(dlg):
                 if dlg.exec() != QDialog.DialogCode.Accepted:
                     return
                 wahl = dlg.auswahl()
-            finally:
-                dlg.deleteLater()
             if wahl is not None:
                 self._oeffne_sicherung(wahl)
 
@@ -4253,6 +4703,8 @@ class MainWindow(QMainWindow):
                 self, "Ältere Version öffnen",
                 "Diese Sicherung gibt es nicht mehr — sie wurde inzwischen "
                 "aufgeräumt. Die offene Show bleibt unverändert.")
+            return
+        if not self._gruppen_editor_klaeren():      # FM-84
             return
         with sicherungen.aufraeumen_angehalten():
             if self._has_unsaved_changes() and not _exit_prompt_suppressed():
@@ -4292,8 +4744,41 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[autosave] recovery check error: {e}")
 
+    # ── VJ-1e: Bildschirm-Ausgabe ─────────────────────────────────────────────
+
+    def vj_steuerung(self):
+        """Die Steuerung der Bildschirm-Ausgabefenster (erst bei Bedarf)."""
+        st = getattr(self, "_vj_steuerung", None)
+        if st is None:
+            from src.ui.vj.bildschirm_fenster import BildschirmSteuerung
+            st = self._vj_steuerung = BildschirmSteuerung(self._state, self)
+        return st
+
+    def vj_schwarz_umschalten(self, *_a) -> bool:
+        """VJ-1f: Kuerzel/Menue — alle Bildschirme schwarz an/aus (eigener
+        Halter, unabhaengig von VC-Tasten). Gibt den neuen Zustand."""
+        an = not self._state.vj_schwarz_gehalten(VJ_SCHWARZ_SLOT)
+        self._state.vj_schwarz_halten(VJ_SCHWARZ_SLOT, an)
+        self._vj_schwarz_anzeige()
+        try:
+            self.statusBar().showMessage(
+                "Bildschirme schwarz" if an else "Bildschirme wieder an", 3000)
+        except Exception:
+            pass
+        return an
+
+    def _vj_schwarz_anzeige(self) -> None:
+        act = getattr(self, "_act_vj_schwarz", None)
+        if act is not None:
+            act.setChecked(self._state.vj_schwarz_gehalten(VJ_SCHWARZ_SLOT))
+
+    def vj_bildschirme_oeffnen(self, fid: int | None = None) -> None:
+        from src.ui.vj.bildschirm_dialog import oeffnen
+        oeffnen(self, self._state, self.vj_steuerung(), fid)
+
     # ── Close ─────────────────────────────────────────────────────────────────
 
+    @abbau_still
     def closeEvent(self, event):
         # Visualizer ZUERST anfragen: sein "Buehne speichern?"-Dialog (VIZ-10)
         # kann abbrechen — dann muss der App-Exit stoppen, BEVOR Output/
@@ -4308,6 +4793,11 @@ class MainWindow(QMainWindow):
                     return
             except Exception:
                 pass
+        # FM-84: erst der Entwurf im Gruppen-Editor — „Speichern" dort macht die
+        # Show geaendert, die Frage darunter kommt dann auch.
+        if not self._gruppen_editor_klaeren():
+            event.ignore()
+            return
         # Warnung wenn Show ungespeicherte Aenderungen hat
         # Headless-/CI-Sitzungen duerfen niemals in einem modalen Dialog haengen;
         # dort entspricht der sichere Testpfad "verwerfen" (Testdaten liegen
@@ -4348,6 +4838,22 @@ class MainWindow(QMainWindow):
         except Exception as e:
             print(f"[MainWindow] audio capture shutdown error: {e}")
 
+        # VJ-1e: Abbau-Reihenfolge — ERST die Ausgabefenster schliessen
+        # (Blackout-Abos ab, Masken-Versorger aus), DANN die Renderer, DANN
+        # der OutputManager.
+        try:
+            _vj_st = getattr(self, "_vj_steuerung", None)
+            if _vj_st is not None:
+                _vj_st.schliessen()
+        except Exception as e:
+            print(f"[MainWindow] vj fenster shutdown error: {e}")
+        # VJ-1d: Bildschirm-Renderer VOR dem OutputManager anhalten (join) und
+        # ihr Blackout-Abo abmelden — sonst rechnet ein Thread weiter, waehrend
+        # der Ausgang abgebaut wird.
+        try:
+            self._state.vj_beenden()
+        except Exception as e:
+            print(f"[MainWindow] vj shutdown error: {e}")
         # OUT-71: vor dem Schliessen EIN sicheres Schlussbild (alles dunkel,
         # Laser auf ihre Aus-Werte) — Adapter mit eigenem Prozessor halten
         # sonst das letzte Bild, ein laufender Laser bliebe an.

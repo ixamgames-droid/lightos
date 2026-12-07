@@ -1,7 +1,7 @@
 {
   "anleitung": "erste_schritte",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "b0cc8008",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py erste_schritte'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "f73d5b01b9b1c84e9919d85dbe6e0309"
+      "md5": "d60af75dbee929bc29b6a15cfe8e1555"
     },
     {
       "datei": "02_sektionen.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "0d910576d6421e072ffcc8a27f3b9257"
+      "md5": "bbcd8f3f05cdc62c6995f019b92c7331"
     },
     {
       "datei": "03_datei_neu.png",
@@ -37,7 +37,7 @@
         900
       ],
       "marken": [],
-      "md5": "c9467d1c668687e8d64e237184ffe98f"
+      "md5": "71a527599ba0b29b1ffa2239ae06ff08"
     },
     {
       "datei": "04_rueckfrage.png",
@@ -48,7 +48,7 @@
         900
       ],
       "marken": [],
-      "md5": "e426fbe3ddca3010d709423941be417c"
+      "md5": "3fcc5ed72137120e2c5605343e81c63f"
     },
     {
       "datei": "05_patch_leer.png",
@@ -59,7 +59,7 @@
         900
       ],
       "marken": [],
-      "md5": "0866fd24f6c6a10ce115eeaf288d4861"
+      "md5": "1338eb2523505d901e5bd34795785d1f"
     },
     {
       "datei": "06_geraet_waehlen.png",
@@ -70,7 +70,7 @@
         900
       ],
       "marken": [],
-      "md5": "0e77a217c471de37d416ef514468b22e"
+      "md5": "722dad664904201c418a08b225a5cb23"
     },
     {
       "datei": "07_patch_ein_geraet.png",
@@ -81,7 +81,7 @@
         900
       ],
       "marken": [],
-      "md5": "e54832f646e04c683d318f9da43b32a5"
+      "md5": "0ba735a380b7edad4326f6d010be69d7"
     },
     {
       "datei": "08_programmer.png",
@@ -92,7 +92,7 @@
         900
       ],
       "marken": [],
-      "md5": "39ad090b7454b3d80d02d4df5ecff3b5"
+      "md5": "3f96a7625ca287471d5f0755a7ccb1dd"
     },
     {
       "datei": "09_programmer_farbe.png",
@@ -103,7 +103,7 @@
         900
       ],
       "marken": [],
-      "md5": "38d7ba9af49eddbb889955df96a3dcc9"
+      "md5": "697f8666612c9de3fb81bd0144f64b96"
     },
     {
       "datei": "10_datei_speichern.png",
@@ -114,7 +114,7 @@
         900
       ],
       "marken": [],
-      "md5": "20a75416d8aa939a8c5025ad2dfbc27d"
+      "md5": "590414b0a751f33eccaf806ed1315fb7"
     },
     {
       "datei": "11_beenden.png",
@@ -125,7 +125,7 @@
         900
       ],
       "marken": [],
-      "md5": "5a2e4bc3b062d4632267ee811ddd2286"
+      "md5": "1e55563af05ecac3050833db75c8ad4b"
     },
     {
       "datei": "12_buehne_namen.png",
@@ -136,7 +136,7 @@
         900
       ],
       "marken": [],
-      "md5": "bc05c9c781042f49ca416c1da0892826"
+      "md5": "a1468ff01c63921b6f311718129326c6"
     },
     {
       "datei": "13_buehne_auswahl.png",
@@ -147,7 +147,7 @@
         900
       ],
       "marken": [],
-      "md5": "44a805bc1e3d585c7b0f0378b4d5f929"
+      "md5": "9767f05ea82ebe92d84268eff1550f1a"
     },
     {
       "datei": "14_buehne_gm_blackout.gif",
@@ -165,7 +165,7 @@
         [],
         []
       ],
-      "md5": "a472f3514c6f40f5ae5d6a788a06ac26",
+      "md5": "3329f528387e273823a83c4ca2ac531d",
       "frames": 6,
       "dauern_ms": [
         1600,

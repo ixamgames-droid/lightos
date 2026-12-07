@@ -128,6 +128,10 @@ sich nicht belegen).
    **Laser-Inhalt** lässt es weg, solange **„Laser vom Handy erlauben"** aus
    ist. Gibt es schon Seiten, werden sie nach einer Rückfrage **ersetzt**.
    **„Alles leeren"** entfernt alle Handy-Seiten (ebenfalls mit Rückfrage).
+   Diese Knöpfe (mit „Entfernen", „Aussehen am Handy…" und „Neue
+   Handy-Gruppe…") stehen fest unten in der Leiste und bleiben sichtbar, auch
+   wenn das Raster gerollt werden muss. Bei schmaler Leiste brechen sie in die
+   nächste Zeile um; im Touch-Modus sind sie fingergroß (44 px).
 8. **Aussehen am Handy:** Kachel anklicken und **„Aussehen am Handy…"** drücken (oder
    Rechtsklick bzw. langes Drücken → **„Aussehen am Handy…"**). Dort gibst du
    der Kachel eine **eigene Beschriftung** und — bei Tasten — eine **eigene
@@ -146,7 +150,9 @@ sich nicht belegen).
    sie über denselben Weg wie einen Druck, deshalb sieht man es am Pult genauso.
    Die aktive Taste noch einmal antippen schaltet sie aus; dann ist **keine** an.
    Eine Kachel kann nur in **einer** Handy-Gruppe sein (im Dialog steht sie dann
-   mit „schon in …" und lässt sich nicht anhaken). Im Rechtsklick-Menü der Kachel stehen
+   mit „schon in …" und lässt sich nicht anhaken). Andere nicht wählbare Kacheln
+   tragen in der Liste nur „— gesperrt"; tippst du so eine Zeile an, steht der
+   volle Grund darunter. Im Rechtsklick-Menü der Kachel stehen
    „Handy-Gruppe … bearbeiten…", „Aus Handy-Gruppe … nehmen" und „Handy-Gruppe … auflösen". **BLACKOUT,
    Laser-NOT-AUS, „Alles stoppen" und „Laser scharf/unscharf"** gehören nie in
    eine Handy-Gruppe; Fader und Cuelisten auch nicht. Die Gruppe gilt nur für
@@ -209,7 +215,8 @@ tragen einen **gelb gestrichelten Rahmen** mit dem Gruppennamen und **„(nur
 Handy)"**. Liegen die Kacheln einer Gruppe nebeneinander, umschließt sie ein
 gemeinsamer Rahmen; liegt eine fremde Kachel dazwischen, bekommt jede
 Gruppen-Kachel ihren eigenen Rahmen in der Gruppenfarbe und die erste den
-Titel. Die Rahmen liegen nur darüber — die Anordnung der Seite bleibt so, wie du
+Titel. Ist die Kachel schmal, bricht der Titel in ihr auf mehrere Zeilen um,
+statt abgeschnitten zu werden. Die Rahmen liegen nur darüber — die Anordnung der Seite bleibt so, wie du
 sie gebaut hast. Lässt sich die gerade aktive Taste einer Handy-Gruppe vom
 Handy nicht ausschalten (das Pult oder ein anderes Handy hält sie, ihr Laser ist
 gesperrt), lehnt das Handy den Tipp ab: **„Andere Taste der Gruppe ist gehalten
@@ -416,7 +423,7 @@ schon verbundene Geräte.
 | **◀◀ BACK** | einen Cue zurück (GO-Zielliste) |
 | **■ STOP** | GO-Zielliste anhalten |
 | **Blackout** | schaltet die gesamte Ausgabe dunkel; erneutes Tippen hebt den Blackout auf — nur, wenn dieses Gerät ihn gesetzt hat |
-| **Fader Ex 1–10** | Pegel der Executor-Fader der aktuellen Page (0–100 %); beim Öffnen stehen sie auf dem echten Stand |
+| **Fader Ex 1–10** | Pegel der Executor-Fader der aktuellen Page (0–100 %); beim Öffnen stehen sie auf dem echten Stand, danach folgen sie etwa einmal je Sekunde einem Pegel von außen (Pult, OSC, MIDI, zweiter Browser) — außer dem Fader, den du gerade hältst; das Nachziehen sendet nichts zurück (VCB-50). Der Regler in **Playback → Executor-Leiste** am PC zieht sofort mit — außer, jemand hält ihn dort gerade fest; dann gilt nach dem Loslassen dessen Wert |
 
 **Welche Cueliste trifft GO / BACK / STOP?** Dieselbe wie die Leertaste am Pult:
 

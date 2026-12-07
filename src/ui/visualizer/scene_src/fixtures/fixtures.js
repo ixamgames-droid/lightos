@@ -14,6 +14,7 @@ import { disposeObj } from '../scene/grid_floor.js';
 import { buildFixtureModel, updateFixtureDmx, dmxAnwendungen } from './registry.js';
 import { ohneZielrechnung } from './builders.js';   // VIZ-98
 import { buildTopDownIcon } from './topdown_icons.js';
+import { screenNachBau } from '../bridge/screen_apply.js';   // VJ-1g
 import { applyPoolFalloff } from './floor_pool.js';   // VIZ-15
 import { applyBeamGoboBase, neueKantenEbenen, neueKegelEbenen, entferneGoboUnterScheibe } from './gobo_textures.js';   // VIZ-83, VIZ-102
 import { fixtures, topDownIcons, settings, view } from '../state.js';
@@ -32,12 +33,17 @@ import { initSpotPool, resizeSpotPool, vergissSpotPoolGeraet } from '../scene/sp
 import { goboProjektionInfo } from '../scene/gobo_projektion.js';   // VIZ-96
 import { vergissLaserAnimation } from './laser.js';   // VIZ-110
 import {
-  FPS_VORGABE, fpsNachfuehren, strobeBilder, strobeFaktor, strobeModus, taktFps,
+  FPS_VORGABE, strobeBilder, strobeModus, taktFaktor, taktMessen, taktZustand,
 } from './strobe.js';   // VIZ-104
 import { hellMerken, hellSchnell, hellSetzen } from './strobe_hell.js';   // VIZ-104
 import { kegelDaempfen, fleckDaempfen, ausbrennMelden, ausbrennAbmelden } from './ausbrennen.js';   // VIZ-91
+import { lichtfarbe, lichtMaterialienMarkieren } from './lichtfarbe.js';   // VIZ-93
+import { strahlOptikEinstellen } from './strahl_optik.js';   // VIZ-15 Schritt 2
 
 initSpotPool(fixtures);
+// VIZ-15 Schritt 2 / VIZ-BEAM-OCCLUSION Teil 3: Stufe einmal vor dem ersten
+// Kompilieren festlegen (strahl_optik.js; Niedrig = Kegel-Shader unveraendert).
+strahlOptikEinstellen(tierSettings);
 
 // fixtureMeshes: Raycast-Cache, kein geteilter Modul-State laut Design-
 // Dokument "Kern-Gotcha" (ehem. stage_scene.html:1026).
@@ -386,7 +392,11 @@ export function addFixture(data) {
                                            gridCols: data.gridCols,
                                            nWhites: data.nWhites,
                                            whiteRows: data.whiteRows,
-                                           whiteCols: data.whiteCols });
+                                           whiteCols: data.whiteCols,
+                                           // VIZ-114: Bauform + Masse aus dem Profil
+                                           matrixForm: data.matrixForm || null,
+                                           // VJ-1g: Masse/Raster des Bildschirms
+                                           screen: data.screen || null });
   const root = new THREE.Group();
   root.position.set(data.x || 0, data.y == null ? 6.5 : data.y, data.z || 0);
   // Multi-Achsen-Ausrichtung (Grad aus Python) gleich beim Erzeugen setzen.
@@ -394,6 +404,9 @@ export function addFixture(data) {
   root.add(model.group);
 
   const color = new THREE.Color((data.r||0)/255, (data.g||0)/255, (data.b||0)/255);
+  // VIZ-93: Materialien/Lichter bekommen die Farbe linear (DMX ist sRGB);
+  // `color` bleibt fuer die Helligkeits-Schwellen im sRGB-Mass.
+  const licht = lichtfarbe(data.r, data.g, data.b);
   const intensity = (data.intensity||0) / 255;
 
   let beam = null, spot = null, spotTarget = null, floorSpot = null;
@@ -442,6 +455,9 @@ export function addFixture(data) {
     // FM-13: Matrix-Panel = Direkt-Emitter (die Pixel-Quads leuchten selbst) —
     // KEIN Beam/SpotLight/Floor-Spot (wie Nebel/Hazer, aber mit faerbbaren
     // Pixeln). Per-Pixel-Farbe setzt updateMatrixPanelDmx aus f.lastHeads.
+  } else if (model.isScreen) {
+    // VJ-1g: Bildschirm = Direkt-Strahler wie die Matrix — kein Kegel, kein
+    // SpotLight, kein Bodenfleck. Farbe kommt aus dem Bild bzw. den Bereichen.
   } else if (rtype === 'smoke' || rtype === 'hazer') {
     // Nebel/Hazer sind KEINE Licht-Fixtures -> kein Beam/SpotLight/Floor-Spot
     // (nur der emissive Indikator-Lamp aus dem build); vorher bekamen sie
@@ -460,10 +476,10 @@ export function addFixture(data) {
     const _pk = profilKegel(data);
     const beamAngle = _pk ? _pk.basisHalb
       : (rtype === 'led_bar' ? Math.PI/14 : Math.PI/10);
-    beam = createBeamCone(color, intensity, beamAngle, beamLength);
+    beam = createBeamCone(licht, intensity, beamAngle, beamLength);
     headHost.add(beam);
 
-    spot = new THREE.SpotLight(color, intensity * 3.0, 25, beamAngle * 1.2, 0.6, 1.0);
+    spot = new THREE.SpotLight(licht, intensity * 3.0, 25, beamAngle * 1.2, 0.6, 1.0);
     // VIZ-72: der Geraete-Spot ist nur noch PARAMETER-Traeger (Farbe,
     // Intensitaet, Winkel, Halbschatten, Ziel) und haengt NICHT in der Szene.
     // Echtes Licht geben die Lichter des Spot-Pools (scene/spot_pool.js), die
@@ -485,7 +501,7 @@ export function addFixture(data) {
     scene.add(spotTarget);
     spot.target = spotTarget;
 
-    floorSpot = createFloorSpot(color, intensity, 1.2);
+    floorSpot = createFloorSpot(licht, intensity, 1.2);
     // Wie beim SpotLight: dunkle Boden-Discs gar nicht erst zeichnen.
     floorSpot.visible = settings.showFloorSpots && intensity > 0.01;
     scene.add(floorSpot);
@@ -510,9 +526,12 @@ export function addFixture(data) {
   // CDX-55/56: `pixelBase` auch hier — 2D-Icon und 3D-Modell muessen dieselbe
   // Segmentzahl und denselben Versatz haben, sonst faerbt Zelle i einen anderen
   // Pixel als Segment i (Lehre VIZ-51).
+  // VJ-1g: beim Bildschirm traegt `data.screen` das Raster (Zeilen x Spalten).
+  const _scr = model.isScreen ? model.screen : null;
   const icon = buildTopDownIcon(rtype, data.nHeads, data.pixelOrder,
                                 data.elementRotation, data.elementFlip,
-                                data.gridCols, data.gridRows, data.pixelBase);
+                                _scr ? _scr.cols : data.gridCols,
+                                _scr ? _scr.rows : data.gridRows, data.pixelBase);
   icon.position.set(root.position.x, 0.05, root.position.z);
   // Yaw uebernehmen: laengliche Icons (Bars/Spider) lagen sonst nach dem
   // Show-Reload quer, bis die erste Rotations-Geste sie synct (die Update-
@@ -555,6 +574,12 @@ export function addFixture(data) {
     // Weiss-Segmente. `updateMatrixPanelDmx` faerbt es aus `heads[j].cw`.
     whites: (model.whites && model.whites.length) ? model.whites : null,
     isMatrix: !!model.isMatrix,
+    // VIZ-114: Bauform-Modell — alle Pixel als EIN InstancedMesh
+    // (matrix_formen.js); null beim Bestands-Panel.
+    matrixInstanz: model.matrixInstanz || null,
+    // VJ-1g: Bildschirm (Bildflaeche, Bereichsfelder, Textur) — null sonst.
+    screen: model.screen || null,
+    isScreen: !!model.isScreen,
     // VIZ-15: die eigene fid am Objekt — beamsSichtbar() braucht sie, und die
     // DMX-Handler bekommen sonst nur `f` ohne Bezug zum Schluessel.
     fid: Number(fid),
@@ -584,6 +609,9 @@ export function addFixture(data) {
     tiltZero: (data.tiltZero != null) ? data.tiltZero : 128,
     data: { ...data },
   };
+  // VIZ-93: Laserstrahlen bekommen das farbtonerhaltende Tone-Mapping
+  // (vor dem ersten Kompilieren — onBeforeCompile; Kegel/Flecken s. ausbrennen.js).
+  lichtMaterialienMarkieren(fixtures[fid]);
 
   // (Label-Sichtbarkeit setzt der Per-Frame-Zoom-Gate in app.js#perFrameUpdate im
   // ersten gerenderten Frame — updateFixture unten dirtyt, perFrame laeuft davor.)
@@ -600,6 +628,8 @@ export function addFixture(data) {
   const src = cachedDmx(fid) || data;
   updateFixture(fid, src.r ?? 0, src.g ?? 0, src.b ?? 0, src.intensity ?? 0,
                 src.pan ?? 128, src.tilt ?? 128, src.heads || null, src);
+  // VJ-1g: das zuletzt angekommene Bildschirm-Bild (kam evtl. vor dem Bau).
+  if (fixtures[fid].isScreen) screenNachBau(fid);
 }
 
 export function removeFixture(fid) {
@@ -618,6 +648,7 @@ export function removeFixture(fid) {
   // traverse ueber das noch angehaengte Sprite, disposete disposeObj die GETEILTE
   // Geometrie und leerte damit die Labels ALLER Fixtures.
   disposeFixtureLabel(f.label);
+  if (f.screen && f.screen.tex) { f.screen.tex.dispose(); f.screen.tex = null; }   // VJ-1g
   f.group.traverse(disposeObj);
   delete fixtures[fid];
   delete topDownIcons[fid];
@@ -670,6 +701,9 @@ export function updateFixture(fid, r, g, b, intensity, pan, tilt, heads, extra) 
   const f = fixtures[fid];
   if (!f) return;
   const color = new THREE.Color(r/255, g/255, b/255);
+  // VIZ-93: `color` = sRGB-Mass (Schwellen, Icon, Strobe-Merker), `licht` =
+  // dieselbe Farbe linear fuer Materialien und Lichter (lichtfarbe.js).
+  const licht = lichtfarbe(r, g, b);
   const intNorm = intensity / 255;
   const skipBeam = ohneZielrechnung();
   // VIZ-13 3c Teil 2: gebuendelter DMX-Kontext fuer die updateDmx-Handler —
@@ -678,7 +712,7 @@ export function updateFixture(fid, r, g, b, intensity, pan, tilt, heads, extra) 
   // WICHTIG: `color` ist EINE geteilte THREE.Color-Instanz pro Update-Aufruf;
   // die Handler WEISEN sie den Materialien ZU (kein .copy()) — exakt die
   // Instanz-Sharing-Semantik des Monolithen.
-  const dmx = { r, g, b, intensity, pan, tilt, heads, color, intNorm, skipBeam };
+  const dmx = { r, g, b, intensity, pan, tilt, heads, color, licht, intNorm, skipBeam };
   if (extra) {
     if (extra.laser) dmx.laser = extra.laser;   // VIZ-79
     // VIZ-80: ohne Allokation — nur Schluessel auf das ohnehin gebaute Objekt.
@@ -750,10 +784,12 @@ export function updateFixture(fid, r, g, b, intensity, pan, tilt, heads, extra) 
 // zeichnet nichts — ein Strobe fordert je Wechsel eines an.
 const _strobeAktiv = new Set();
 let _strobeBild = 0;              // laufender Bildzaehler (ein rAF-Tick = ein Bild)
-let _strobeFps = FPS_VORGABE;     // gemessen
-let _strobeTakt = FPS_VORGABE;    // traege nachgefuehrt — daraus entstehen die Perioden
+// Takt: gemessene Bildrate (robust), traege uebernommener Takt, Phase je
+// Frequenz beim Wechsel (strobe.js#taktZustand/taktMessen/taktBild).
+let _takt = taktZustand(FPS_VORGABE);
 let _strobeLetzt = -1;
 let _strobeUhr = null;
+let _strobeMessUhr = null;
 let _strobeFest = false;
 const _strobeStat = { billig: 0, voll: 0, bilder: 0 };
 /**
@@ -764,13 +800,28 @@ const _strobeStat = { billig: 0, voll: 0, bilder: 0 };
  */
 export function setStrobeUhr(fn, fps) {
   _strobeUhr = (typeof fn === 'function') ? fn : null;
+  _strobeMessUhr = null;
   _strobeFest = fps > 0;
   _strobeLetzt = -1;
   _strobeBild = 0;
-  _strobeFps = _strobeTakt = (fps > 0) ? fps : FPS_VORGABE;
+  _takt = taktZustand((fps > 0) ? fps : FPS_VORGABE);
+}
+/**
+ * Test-Seam (zweite Sichtprobe): der BETRIEBSWEG — Zaehler je Tick, Bildrate
+ * gemessen —, nur dass die Zeit je Tick aus `fn` (ms) kommt statt aus der
+ * Bildschirm-Uhr. So laesst sich eine Bildfolge mit einzelnen langen Bildern
+ * nachstellen. `fps` = Takt zu Beginn (sonst FPS_VORGABE). `fn` leer: Betrieb.
+ */
+export function setStrobeMessUhr(fn, fps) {
+  _strobeUhr = null;
+  _strobeMessUhr = (typeof fn === 'function') ? fn : null;
+  _strobeFest = false;
+  _strobeLetzt = -1;
+  _strobeBild = 0;
+  _takt = taktZustand((fps > 0) ? fps : FPS_VORGABE);
 }
 function _bildJetzt() {
-  return _strobeUhr ? Math.round(_strobeUhr() * _strobeTakt / 1000) : _strobeBild;
+  return _strobeUhr ? Math.round(_strobeUhr() * _takt.takt / 1000) : _strobeBild;
 }
 
 function _mitStrobe(dmx, fak) {
@@ -799,7 +850,7 @@ function _strobeEinordnen(f) {
     let geaendert = !vorKopf || vorKopf.length !== f.kopfHz.length || vorFak !== 1;
     const kf = geaendert ? new Array(f.kopfHz.length) : vorKopf;
     for (let i = 0; i < f.kopfHz.length; i++) {
-      const v = strobeFaktor(bild, f.kopfHz[i], modus, _strobeTakt);
+      const v = taktFaktor(_takt, bild, f.kopfHz[i], modus);
       if (kf[i] !== v) { kf[i] = v; geaendert = true; }
     }
     f._kopfFak = kf;
@@ -810,7 +861,7 @@ function _strobeEinordnen(f) {
   let fak = 1;
   if (hell && f.strobeHz > 0 && !f.kopfHz) {
     _strobeAktiv.add(f);
-    fak = strobeFaktor(bild, f.strobeHz, modus, _strobeTakt);
+    fak = taktFaktor(_takt, bild, f.strobeHz, modus);
   } else {
     _strobeAktiv.delete(f);
   }
@@ -841,10 +892,11 @@ export function tickStrobe() {
   if (!_strobeUhr) {
     _strobeBild += 1;
     if (!_strobeFest) {
-      const jetzt = performance.now();
-      if (_strobeLetzt >= 0) _strobeFps = fpsNachfuehren(_strobeFps, jetzt - _strobeLetzt);
+      // Ein verlorenes Bild zaehlt als EIN Bild (Blitz kommt etwas spaeter
+      // statt auszufallen) — Begruendung im Kopf von strobe.js.
+      const jetzt = _strobeMessUhr ? _strobeMessUhr() : performance.now();
+      if (_strobeLetzt >= 0) taktMessen(_takt, jetzt - _strobeLetzt, _strobeBild);
       _strobeLetzt = jetzt;
-      _strobeTakt = taktFps(_strobeTakt, _strobeFps);
     }
   }
   if (!_strobeAktiv.size) return false;
@@ -874,13 +926,14 @@ export function strobeInfo(fid) {
   const f = fixtures[fid];
   if (!f) return null;
   const modus = strobeModus(settings.strobeMode);
-  const b = strobeBilder(f.strobeHz || 0, _strobeTakt);
+  const b = strobeBilder(f.strobeHz || 0, _takt.takt);
   return {
     hz: f.strobeHz || 0,
-    anzeigeHz: b.periode ? _strobeFps / b.periode : 0,
+    anzeigeHz: b.periode ? _takt.fps / b.periode : 0,
     periode: b.periode, an: b.an,
     faktor: (f._strobeFaktor === undefined) ? 1 : f._strobeFaktor,
-    modus, fps: _strobeFps, taktFps: _strobeTakt, bild: _bildJetzt(),
+    modus, fps: _takt.fps, taktFps: _takt.takt, bild: _bildJetzt(),
+    taktWechsel: _takt.wechsel,
     aktiv: _strobeAktiv.has(f), blitzend: _strobeAktiv.size,
     kopfHz: f.kopfHz || null, kopfFaktor: f._kopfFak ? f._kopfFak.slice() : null,
   };

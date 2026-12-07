@@ -66,6 +66,7 @@ from src.ui.bpm_tap_helper import get_tap_helper
 from src.ui.weak_slots import weak_slot
 from src.ui.widgets.collapsible_section import CollapsibleSection
 from src.ui.widgets.level_meter_widget import LevelMeterWidget
+from src.ui.abbau import abbau_still
 
 try:
     from src.core.audio.beat_detector import get_beat_detector
@@ -518,6 +519,8 @@ class BpmManagerView(QWidget):
                        (self._lbl_abhilfe, "Was du tun kannst. Unterstrichen = anklicken, "
                                            "LightOS führt es aus.")):
             w.setToolTip(tip)
+        self._status_tipps = [(w, w.toolTip()) for w in (
+            self._lbl_problem, self._lbl_ursache, self._lbl_abhilfe)]
         top.addWidget(self._lbl_problem)
         top.addWidget(self._lbl_ursache, 1)
         lay.addLayout(top)
@@ -1058,6 +1061,10 @@ class BpmManagerView(QWidget):
         else:
             self._lbl_abhilfe.setText("")
             self._lbl_abhilfe.setVisible(False)
+        # UI-142: technische Details (Befehle, Pakete) nur im Tooltip
+        for w, tip in self._status_tipps:
+            w.setToolTip(f"{tip}\n\nTechnische Details: {line.details}" if line.details
+                         else tip)
         self._status_box.setStyleSheet(
             f"QFrame#bpmStatusLine {{ border-left:3px solid {col}; background:#161b22; }}")
 
@@ -1285,11 +1292,13 @@ class BpmManagerView(QWidget):
         self._refresh_monitor()
         super().showEvent(e)
 
+    @abbau_still
     def hideEvent(self, e):
         self.flush_pending_save()
         self._poll.stop()
         super().hideEvent(e)
 
+    @abbau_still
     def closeEvent(self, e):
         self.flush_pending_save()
         super().closeEvent(e)

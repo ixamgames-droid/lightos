@@ -1,7 +1,7 @@
 {
   "anleitung": "buehnen_effekte",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "b51fdd5a",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py buehnen_effekte'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "d18f3385beecf7c6c6dcf2955436dcdd"
+      "md5": "f2f16a06b8926ddd8fce9147c01fa1b8"
     },
     {
       "datei": "02_matrix_grundeinstellungen.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "e17e6d4d2082303c968e48caceadf47a"
+      "md5": "3a626d047a15371ecea4de888b604c73"
     },
     {
       "datei": "03_matrix_bewegung.png",
@@ -37,7 +37,7 @@
         900
       ],
       "marken": [],
-      "md5": "cff365308560b2e1b462d98d8548d7e3"
+      "md5": "e934f55a8ca8304aca0ada3339a67a54"
     },
     {
       "datei": "04_lauflicht_3d.gif",
@@ -99,7 +99,7 @@
         900
       ],
       "marken": [],
-      "md5": "09881939ed90fc4b1642718dd1f235a2"
+      "md5": "79ea126351c856b63204869dd90d0ef6"
     },
     {
       "datei": "06_efx_form.png",
@@ -110,7 +110,7 @@
         900
       ],
       "marken": [],
-      "md5": "59e15f606ea4136a3b8bc5f0ce4a6b55"
+      "md5": "de19432989f609aa5d4aed79afbe41e2"
     },
     {
       "datei": "07_efx_tempo.png",
@@ -121,7 +121,7 @@
         900
       ],
       "marken": [],
-      "md5": "dc39a2c9ff68f1188beedc302db8c6c2"
+      "md5": "58db7db8ac3220156f17028f51addfbc"
     },
     {
       "datei": "08_efx_verhaeltnis.png",
@@ -132,7 +132,7 @@
         900
       ],
       "marken": [],
-      "md5": "18df84bbbcd369d91a1bcf2f38730767"
+      "md5": "916b3503c999981eabdd042986f61942"
     },
     {
       "datei": "09_welle_3d.gif",
@@ -188,7 +188,7 @@
         900
       ],
       "marken": [],
-      "md5": "895936b2d4084f39855cc2b1ad63a9c5"
+      "md5": "d7baff35801b94fd4a3c7a7fdae19cc2"
     },
     {
       "datei": "11_schwenker_3d.gif",
@@ -250,7 +250,7 @@
         900
       ],
       "marken": [],
-      "md5": "12fe754530a46a9ed1df73a832b3f6c2"
+      "md5": "917d87f8fc5405c3991dca4a9bfe79f2"
     },
     {
       "datei": "13_strobe_3d.gif",
@@ -308,7 +308,7 @@
         900
       ],
       "marken": [],
-      "md5": "3aea9e3762524eb6bb3219708a6b9317"
+      "md5": "008c8d258fc2b89c7085d11cc504ab5f"
     },
     {
       "datei": "15_laser_kanaele.png",
@@ -319,18 +319,18 @@
         900
       ],
       "marken": [],
-      "md5": "1a1efeefb993e65e697c843cd495a9da"
+      "md5": "8fb1c6f92abfd0614e9f73a91a4e1c56"
     },
     {
       "datei": "16_laser_chaser.png",
       "szene": "16_laser_chaser",
-      "titel": "Chaser „Mein Laser langsam“: Name, Run Order Loop, Tempo-Bus frei",
+      "titel": "Chaser „Mein Laser langsam“: Name, Ablauf Loop, Tempo-Bus frei",
       "groesse": [
         1600,
         900
       ],
       "marken": [],
-      "md5": "f7b1501146ca85ec79a3441726ad28f1"
+      "md5": "9b781675168625532b75e7c056e2f43d"
     },
     {
       "datei": "17_laser_schritte.png",
@@ -341,7 +341,7 @@
         900
       ],
       "marken": [],
-      "md5": "c3462ae90e8d402b181b63e796240543"
+      "md5": "1c0ec876c823df93df4700fcbdd2d6d9"
     },
     {
       "datei": "18_laser_3d.gif",
@@ -415,7 +415,7 @@
         900
       ],
       "marken": [],
-      "md5": "6712d342405632f690791f54f3e2e049"
+      "md5": "e14f7f7f7e47f3e2a0d7b74b4dd5b1da"
     },
     {
       "datei": "20_vc_seite.png",
@@ -426,7 +426,7 @@
         900
       ],
       "marken": [],
-      "md5": "73d3f027456500617081f850b88a71cd"
+      "md5": "df2b969059ec1308bd5d3bbea59fd006"
     },
     {
       "datei": "21_3d_einstellungen.png",

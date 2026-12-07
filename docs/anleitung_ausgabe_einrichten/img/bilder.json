@@ -1,7 +1,7 @@
 {
   "anleitung": "ausgabe_einrichten",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "b0cc8008",
+  "stand": "2ce7a526",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py ausgabe_einrichten'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "4f4e0d864f46d790b6d80305798781e8"
+      "md5": "aee75ed6b877373dcf94c2cc621b579f"
     },
     {
       "datei": "02_enttec.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "3a6b680f03b9baf9c4e2ce78f62c7c11"
+      "md5": "64f0e76d545f99cc4f0d4096e2786947"
     },
     {
       "datei": "03_artnet.png",
@@ -37,7 +37,7 @@
         900
       ],
       "marken": [],
-      "md5": "e9f7dfc4e64048126c86f8a0ee8b5a6c"
+      "md5": "059aef1f0f55bde75598ea99f58db454"
     },
     {
       "datei": "04_sacn.png",
@@ -48,7 +48,7 @@
         900
       ],
       "marken": [],
-      "md5": "ff9fca3f6a538675df34514955272d00"
+      "md5": "aaaf77efff405e89340bc753b122b2d8"
     },
     {
       "datei": "05_universen.png",
@@ -59,7 +59,7 @@
         900
       ],
       "marken": [],
-      "md5": "079605699bf6f373c11395e555a587b4"
+      "md5": "ae3d5f779aff6474eea069f867efad5d"
     },
     {
       "datei": "06_output_monitor.png",
@@ -70,7 +70,7 @@
         900
       ],
       "marken": [],
-      "md5": "727bb85c8ff903482e1a7cafe132a40e"
+      "md5": "40038dee8b10222ddfb04579ec3de208"
     },
     {
       "datei": "07_dmx_monitor.png",
@@ -81,7 +81,7 @@
         900
       ],
       "marken": [],
-      "md5": "f0c4c22ad5ae8c3ec04893079019cba8"
+      "md5": "a42c0844ac31fe8eb027e508c3f71236"
     },
     {
       "datei": "08_warnungen.png",
@@ -92,7 +92,7 @@
         900
       ],
       "marken": [],
-      "md5": "e300f3ef8653fee74b52bbf8a634f81e"
+      "md5": "0566387b0302b9462db66b7c958fa534"
     },
     {
       "datei": "09_blackout_dmx_monitor.png",
@@ -103,7 +103,7 @@
         325
       ],
       "marken": [],
-      "md5": "2db48f98d2e0afb99d6dfb970d9c60f7"
+      "md5": "d211c8e8b61892a140587e133e517d23"
     },
     {
       "datei": "10_assistent.png",
@@ -114,7 +114,7 @@
         900
       ],
       "marken": [],
-      "md5": "5e7cdbc70582d466264eff745db10004"
+      "md5": "e3212d9594ae51d03c937841a12ebb94"
     },
     {
       "datei": "11_testsignal.png",
@@ -125,7 +125,7 @@
         900
       ],
       "marken": [],
-      "md5": "8b35c628ba011cc193466a2ef166c172"
+      "md5": "f7f3d760ccc9d0ff2a30e69c1dd6da83"
     },
     {
       "datei": "12_assistent_nichts_gefunden.png",
@@ -136,7 +136,7 @@
         900
       ],
       "marken": [],
-      "md5": "1ad221d385f1068f3b56ee20b51d4632"
+      "md5": "feb8787c1ae03e6f5cf779175733064f"
     },
     {
       "datei": "13_testsignal_ablauf.gif",

@@ -90,7 +90,7 @@ Das GIF zeigt das Lauflicht im 3D-Visualizer; die Farbe kommt vom Knopf **Magent
 17–19 und 22–24 — zwei Läufer laufen spiegelgleich von der Mitte zu den Türmen. Die PARs
 außerhalb der Läufer stehen auf 0.
 
-**Variante Welle statt Lauflicht:** In derselben Matrix **Algorithmus:** **Wave** und
+**Variante Welle statt Lauflicht:** In derselben Matrix **Algorithmus:** **Welle** und
 **Ursprung:** **Mitte** wählen, wieder **💾 Speichern**. Statt harter Läufer laufen weiche
 Helligkeitsbänder; der Dimmer der 40 PARs ist dann spiegelgleich zur Mitte abgestuft
 (zum Beispiel 0, 1, 145, 238, 248, 171, 34 …).
@@ -217,10 +217,10 @@ Programmer die X-Bewegung fest und der Chaser bewegt nichts.
 
 Im Reiter **Assistent** auf **+ Chaser**. Es öffnet sich **Bearbeiten: Neuer Chaser**:
 
-![Chaser: Name, Run Order, Tempo-Bus](img_effekte/16_laser_chaser.png)
+![Chaser: Name, Ablauf, Tempo-Bus](img_effekte/16_laser_chaser.png)
 
 1. **Name:** `Mein Laser langsam`
-2. **Run Order:** **Loop**
+2. **Ablauf:** **Loop**
 3. **Tempo-Bus:** **Frei (nicht taktgebunden)**
 
 ![Chaser: Schritte mit Fade In 4 s](img_effekte/17_laser_schritte.png)

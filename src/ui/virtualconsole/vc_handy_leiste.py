@@ -18,18 +18,24 @@ Handy-Konsole auszuschalten soll auch waehrend der Show ein Griff sein.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer,
+                            Signal)
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (QColorDialog, QDialog, QDialogButtonBox, QGridLayout,
                                QHBoxLayout, QInputDialog, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QMenu,
                                QMessageBox, QPushButton, QScrollArea, QSizePolicy,
-                               QTabBar, QToolButton, QVBoxLayout, QWidget)
+                               QStyle, QStyleOptionViewItem, QTabBar, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from src.core import handy_seiten as hs
+from src.ui.abbau import abbau_still, abbau_still_filter
+from src.ui.widgets.flow_layout import FlowLayout
 
 #: Kleinste Trefferflaeche fuer Finger (Knoepfe, Reiter, Kacheln).
 TREFFER = 36
+#: WEB-18: Werkzeugknoepfe im Touch-Modus (Fingerregel 44 px).
+TREFFER_TOUCH = 44
 
 # ``min-height`` steht hier ausdruecklich: das App-Theme setzt fuer jeden Knopf
 # ``min-height: 22px`` und hebt damit ein ``setFixedHeight`` wieder auf.
@@ -225,8 +231,14 @@ class HandyGruppeDialog(QDialog):
         self.liste.setMinimumHeight(180)
         gewaehlt = set(gewaehlt or ())
         for kennung, text, grund in kandidaten:
-            it = QListWidgetItem(text + (f"  — {grund}" if grund else ""))
+            # UI-143: in der Zeile nur Name · Seite + kurzes Kennzeichen; der
+            # volle Grund steht unter der Liste (Antippen) und im Tooltip
+            marke = self.kennzeichen(grund)
+            it = QListWidgetItem(text + (f"  — {marke}" if marke else ""))
             it.setData(Qt.ItemDataRole.UserRole, kennung)
+            it.setData(self._ROLLE_NAME, text)
+            it.setData(self._ROLLE_MARKE, marke)
+            it.setData(self._ROLLE_GRUND, grund or "")
             it.setSizeHint(QSize(0, TREFFER))
             if grund:
                 it.setFlags(Qt.ItemFlag.ItemIsSelectable)      # sichtbar, nicht waehlbar
@@ -238,6 +250,20 @@ class HandyGruppeDialog(QDialog):
                                  else Qt.CheckState.Unchecked)
             self.liste.addItem(it)
         lay.addWidget(self.liste, 1)
+        # UI-143: voller Sperrgrund, sobald eine gesperrte Zeile angetippt wird
+        # (gesperrte Zeilen sind nicht aktiv — der Druck wird am Viewport
+        # gelesen, an der Liste aendert er nichts)
+        self.grund_hinweis = QLabel()
+        self.grund_hinweis.setObjectName("handy_gruppe_grund")
+        self.grund_hinweis.setWordWrap(True)
+        self.grund_hinweis.setStyleSheet(
+            "color:#f2cc60; background:#2b2410; border:1px solid #5c4a14; "
+            "border-radius:4px; padding:4px 6px;")
+        self.grund_hinweis.hide()
+        lay.addWidget(self.grund_hinweis)
+        self.liste.viewport().installEventFilter(self)
+        self.liste.currentItemChanged.connect(lambda it, _alt: self.grund_zeigen(it))
+        self.liste.itemClicked.connect(self.grund_zeigen)
         hinweis = QLabel(
             "Am Handy ist von diesen Tasten immer höchstens eine an: tippst du eine "
             "an, gehen die anderen aus (auch am Pult sichtbar). Nochmal antippen = "
@@ -253,6 +279,98 @@ class HandyGruppeDialog(QDialog):
         leiste.accepted.connect(self.accept)
         leiste.rejected.connect(self.reject)
         lay.addWidget(leiste)
+
+    _ROLLE_NAME = Qt.ItemDataRole.UserRole + 1
+    _ROLLE_MARKE = Qt.ItemDataRole.UserRole + 2
+    _ROLLE_GRUND = Qt.ItemDataRole.UserRole + 3
+
+    @staticmethod
+    def kennzeichen(grund) -> str:
+        """UI-143: kurzes Kennzeichen fuer die Zeile — „schon in „X““ bleibt
+        (kurz und nuetzlich), alles andere heisst „gesperrt“."""
+        if not grund:
+            return ""
+        return grund if grund.startswith("schon in") else "gesperrt"
+
+    def grund_zeigen(self, item) -> None:
+        """Vollen Sperrgrund von ``item`` unter der Liste zeigen (oder das Feld
+        verbergen, wenn ``item`` waehlbar ist)."""
+        grund = item.data(self._ROLLE_GRUND) if item is not None else ""
+        if grund:
+            name = item.data(self._ROLLE_NAME) or ""
+            self.grund_hinweis.setText(f"{name}: {grund}" if name else grund)
+            self.grund_hinweis.show()
+            # umbrechender Text: Qt vergroessert das Fenster dafuer nicht von
+            # selbst (Hoehe-fuer-Breite) — nur hoeher, nie breiter
+            lay = self.layout()
+            if lay is not None and lay.hasHeightForWidth():
+                h = lay.totalHeightForWidth(self.width())
+                if h > self.height():
+                    self.resize(self.width(), h)
+        else:
+            self.grund_hinweis.hide()
+
+    @abbau_still_filter
+    def eventFilter(self, obj, ev):                      # noqa: N802 (Qt)
+        try:
+            if (obj is self.liste.viewport()
+                    and ev.type() in (QEvent.Type.MouseButtonPress,
+                                      QEvent.Type.MouseButtonRelease)):
+                it = self.liste.itemAt(ev.position().toPoint())
+                if it is not None and it.data(self._ROLLE_GRUND):
+                    self.grund_zeigen(it)
+            elif obj is self.liste.viewport() and ev.type() == QEvent.Type.Resize:
+                self._zeilen_einpassen()
+        except RuntimeError:
+            pass
+        return False
+
+    def showEvent(self, event):                          # noqa: N802 (Qt)
+        super().showEvent(event)
+        self._zeilen_einpassen()
+
+    def textbreite(self, item) -> float:
+        """Breite, die der Text der Zeile ``item`` in der Liste hat (px)."""
+        opt = QStyleOptionViewItem()
+        opt.initFrom(self.liste)
+        opt.rect = QRect(0, 0, self.liste.viewport().width(), TREFFER)
+        opt.font = self.liste.font()
+        opt.fontMetrics = QFontMetrics(opt.font)
+        opt.features |= (QStyleOptionViewItem.ViewItemFeature.HasDisplay
+                         | QStyleOptionViewItem.ViewItemFeature.HasCheckIndicator)
+        opt.text = item.text()
+        r = self.liste.style().subElementRect(
+            QStyle.SubElement.SE_ItemViewItemText, opt, self.liste)
+        # Qt laesst links/rechts je einen Textrand frei
+        rand = self.liste.style().pixelMetric(
+            QStyle.PixelMetric.PM_FocusFrameHMargin, None, self.liste) + 1
+        return max(0, r.width() - 2 * rand)
+
+    def _zeilen_einpassen(self) -> None:
+        """UI-143: gesperrte Zeilen so kuerzen, dass das Kennzeichen immer zu
+        sehen ist — gekuerzt wird der Name, nie „— gesperrt“."""
+        try:
+            fm = QFontMetrics(self.liste.font())
+            for i in range(self.liste.count()):
+                it = self.liste.item(i)
+                marke = it.data(self._ROLLE_MARKE)
+                if not marke:
+                    continue
+                name = it.data(self._ROLLE_NAME) or ""
+                hinten = f"  — {marke}"
+                it.setText(name + hinten)
+                frei = self.textbreite(it)
+                if fm.horizontalAdvance(name + hinten) <= frei:
+                    continue
+                platz = frei - fm.horizontalAdvance(hinten)
+                if platz >= fm.horizontalAdvance("Wwww…"):
+                    it.setText(fm.elidedText(name, Qt.TextElideMode.ElideRight, int(platz))
+                               + hinten)
+                else:
+                    it.setText(fm.elidedText(f"— {marke}", Qt.TextElideMode.ElideRight,
+                                             int(frei)))
+        except RuntimeError:
+            pass
 
     def setze_auswahl(self, kennungen) -> None:
         ziel = set(kennungen or ())
@@ -354,7 +472,8 @@ class HandyRaster(QWidget):
         self.setMinimumSize(
             4 * TREFFER + 3 * self.ABSTAND + 2 * self.RAND,
             hs.ZEILEN * TREFFER + (hs.ZEILEN - 1) * self.ABSTAND
-            + 2 * self.RAND + self.KOPF + self.FUSS + 2 * self.ABSTAND)
+            + 2 * self.RAND + self.KOPF + self.FUSS + 2 * self.ABSTAND
+            + 1)  # WEB-18: der Handy-Rahmen ist 1 px kleiner (_handy)
 
     # ── Geometrie ────────────────────────────────────────────────────────────
 
@@ -1115,8 +1234,16 @@ class HandyKonsolenLeiste(QWidget):
         lay.addWidget(self.raster, 1)
 
         # ── Knoepfe ──────────────────────────────────────────────────────────
-        zeile = QHBoxLayout()
-        zeile.setSpacing(6)
+        # WEB-18: die Werkzeugknoepfe sitzen fest unter der Rollflaeche und
+        # brechen um. In der Rollflaeche lagen sie unter dem Raster und waren
+        # bei 900 px Fensterhoehe nur noch als Rand zu sehen.
+        self._werkzeug = QWidget()
+        self._werkzeug.setObjectName("handy_werkzeug")
+        self._werkzeug.setStyleSheet("background:#0d1117; border:none;")
+        werk_lay = QVBoxLayout(self._werkzeug)
+        werk_lay.setContentsMargins(8, 4, 8, 4)
+        werk_lay.setSpacing(4)
+        zeile = FlowLayout(h_spacing=6, v_spacing=6)
         self._btn_fuellen = QPushButton("Automatisch füllen")
         self._btn_fuellen.setObjectName("handy_fuellen")
         self._btn_fuellen.setFixedHeight(TREFFER)
@@ -1127,7 +1254,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_fuellen.setStyleSheet(
             _KNOPF_CSS + "QPushButton { color:#7ee787; }")
         self._btn_fuellen.clicked.connect(self.automatisch_fuellen)
-        zeile.addWidget(self._btn_fuellen, 1)
+        zeile.addWidget(self._btn_fuellen)
         self._btn_leeren = QPushButton("Alles leeren")
         self._btn_leeren.setObjectName("handy_leeren")
         self._btn_leeren.setFixedHeight(TREFFER)
@@ -1136,7 +1263,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_leeren.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f85149; }")
         self._btn_leeren.clicked.connect(self.alles_leeren)
         zeile.addWidget(self._btn_leeren)
-        lay.addLayout(zeile)
+        werk_lay.addLayout(zeile)
         # UI-114/B-13: Entfernen der gewaehlten Kachel ohne Entf-Taste und
         # ohne Kontextmenue — am Finger sichtbar erreichbar.
         self._btn_entfernen = QPushButton("Entfernen")
@@ -1148,7 +1275,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_entfernen.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f85149; }")
         self._btn_entfernen.setEnabled(False)
         self._btn_entfernen.clicked.connect(self._entfernen_geklickt)
-        zeile.insertWidget(1, self._btn_entfernen)
+        zeile.addWidget(self._btn_entfernen)
         # WEB-13: Aussehen der gewaehlten Kachel nur fuers Handy
         self._btn_aussehen = QPushButton("Aussehen am Handy…")
         self._btn_aussehen.setObjectName("handy_aussehen_knopf")
@@ -1159,10 +1286,7 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_aussehen.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f2cc60; }")
         self._btn_aussehen.setEnabled(False)
         self._btn_aussehen.clicked.connect(self._aussehen_geklickt)
-        # eigene Zeile: neben den drei Knoepfen waere die Leiste zu breit
-        zeile2 = QHBoxLayout()
-        zeile2.setSpacing(6)
-        zeile2.addWidget(self._btn_aussehen, 1)
+        zeile.addWidget(self._btn_aussehen)
         # WEB-14: eigene Handy-Gruppe (nur eine Taste davon an)
         self._btn_gruppe = QPushButton("Neue Handy-Gruppe…")
         self._btn_gruppe.setObjectName("handy_gruppe_knopf")
@@ -1173,15 +1297,16 @@ class HandyKonsolenLeiste(QWidget):
         self._btn_gruppe.setStyleSheet(_KNOPF_CSS + "QPushButton { color:#f2cc60; }")
         self._btn_gruppe.setEnabled(False)
         self._btn_gruppe.clicked.connect(lambda: self.gruppe_bearbeiten(None))
-        zeile2.addWidget(self._btn_gruppe, 1)
-        lay.addLayout(zeile2)
+        zeile.addWidget(self._btn_gruppe)
 
         self._lbl_hinweis = QLabel()
         self._lbl_hinweis.setObjectName("handy_hinweis")
         self._lbl_hinweis.setWordWrap(True)
         self._lbl_hinweis.setMinimumHeight(26)
         self._lbl_hinweis.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
-        lay.addWidget(self._lbl_hinweis)
+        werk_lay.addWidget(self._lbl_hinweis)
+        aussen.addWidget(self._werkzeug)
+        self._touch_groesse()
 
         self._takt = QTimer(self)
         self._takt.setInterval(500)
@@ -1356,12 +1481,34 @@ class HandyKonsolenLeiste(QWidget):
             self.raster.zeige_fremd(None)
         self.aktualisiere()
 
+    def _touch_groesse(self):
+        """WEB-18: im Touch-Modus sind die Werkzeugknoepfe 44 px hoch."""
+        try:
+            from src.ui.touch_keyboard import is_touch_mode
+            touch = is_touch_mode()
+        except Exception:
+            touch = False
+        h = TREFFER_TOUCH if touch else TREFFER
+        for b in (self._btn_fuellen, self._btn_entfernen, self._btn_leeren,
+                  self._btn_aussehen, self._btn_gruppe):
+            if b.height() == h and b.property("_web18_h") == h:
+                continue
+            b.setProperty("_web18_h", h)
+            css = b.styleSheet().split("/*web18*/")[0]
+            if touch:
+                css += ("/*web18*/QPushButton { min-height:%dpx; max-height:%dpx; }"
+                        % (h - 2, h - 2))
+            b.setStyleSheet(css)
+            b.setFixedHeight(h)
+
     def showEvent(self, event):
         super().showEvent(event)
+        self._touch_groesse()
         self._takt.start()
         self.aktualisiere()
         self._verbindung_zeigen()
 
+    @abbau_still
     def hideEvent(self, event):
         self._takt.stop()
         self.raster.zeige_fremd(None)

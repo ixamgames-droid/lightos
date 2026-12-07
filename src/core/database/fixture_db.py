@@ -415,16 +415,23 @@ def _add_modes(s, profile, modes_data):
         (mode_name, channels, (grid_rows, grid_cols),
          (white_rows, white_cols)) = _mode_eintrag(eintrag)
         ch_count = len(channels)
+        # QA-122: die Sammlungen leer VORBELEGEN. Ein Kanal ohne Bereiche
+        # bekam sonst nach dem Flush beim ersten Zugriff auf ``.ranges`` je
+        # Kanal ein eigenes SELECT (N+1) — in ``bibliothek_format._abgleichen``
+        # rund 7500 Abfragen je Einspielen. Inhaltlich aendert sich nichts:
+        # ein neues Objekt hat ohnehin keine Kinder in der DB.
         mode = FixtureMode(fixture=profile, name=mode_name, channel_count=ch_count,
                            grid_rows=grid_rows, grid_cols=grid_cols,
-                           white_rows=white_rows, white_cols=white_cols)
+                           white_rows=white_rows, white_cols=white_cols,
+                           channels=[])
         s.add(mode)
         for i, ch_data in enumerate(channels, 1):
             ch_name, attr, default, highlight = ch_data[:4]
             ranges = ch_data[4] if len(ch_data) > 4 else None
             ch = FixtureChannel(
                 mode=mode, channel_number=i, name=ch_name,
-                attribute=attr, default_value=default, highlight_value=highlight
+                attribute=attr, default_value=default, highlight_value=highlight,
+                ranges=[],
             )
             s.add(ch)
             for r in (ranges or ()):
@@ -548,68 +555,170 @@ def create_user_profile(payload: dict, *, engine=None,
             payload.get("beam_angle_min"), payload.get("beam_angle_max"))
         # VIZ-111: Laufrichtung des Zoom-Kanals (fehlt = normal, 0 = eng).
         prof.zoom_inverted = bool(payload.get("zoom_inverted", False))
+        _matrix_felder(prof, payload)
         s.add(prof)
         s.flush()
-        # FM-73: keine zwei Modi gleichen Namens speichern — ein gepatchtes
-        # Geraet findet seinen Modus ueber Profil + Modusname. Der Generator
-        # meldet Doppelte schon im Dialog; hier steht der Riegel fuer JEDES
-        # Payload (auch von Hand gebaut): der zweite heisst „Name (2)“.
-        from .modus_wahl import eindeutiger_modusname
-        vergeben: set[str] = set()
-        for m in payload.get("modes", []):
-            channels = m.get("channels", [])
-            mode = FixtureMode(
-                fixture_id=prof.id,
-                name=eindeutiger_modusname(
-                    (m.get("name") or "Modus").strip(), vergeben),
-                channel_count=int(m.get("channel_count", len(channels))),
-                description="",
-                # FM-26: die physische Rasterform des Modus mitschreiben —
-                # Farbzonen (VIZ-50a) und eigene Weiss-Leiste (CDX-52). Ohne
-                # diese vier Spalten endet die Eingabe des Generators an
-                # dieser Stelle: der Modus entstuende mit den Default-Nullen
-                # der Spalten, also "nicht hinterlegt", und `panel_grid_for`
-                # gaebe dem Renderer weiter (0, 0). Fehlende Schluessel sind
-                # ausdruecklich erlaubt (aeltere Payloads, Handbau) und
-                # bedeuten dasselbe wie 0.
-                grid_rows=_geo_wert(m.get("grid_rows")),
-                grid_cols=_geo_wert(m.get("grid_cols")),
-                white_rows=_geo_wert(m.get("white_rows")),
-                white_cols=_geo_wert(m.get("white_cols")),
-            )
-            s.add(mode)
-            s.flush()
-            for i, ch in enumerate(channels, 1):
-                fc = FixtureChannel(
-                    mode_id=mode.id,
-                    channel_number=int(ch.get("channel_number", i)),
-                    name=ch.get("name", f"Kanal {i}"),
-                    attribute=ch.get("attribute", "raw") or "raw",
-                    default_value=int(ch.get("default_value", 0)),
-                    highlight_value=int(ch.get("highlight_value", 255)),
-                    invert=bool(ch.get("invert", False)),
-                    resolution=ch.get("resolution", "8bit") or "8bit",
-                    # FM-46: Zuordnung Dimmer -> Weiss-Segment (0-basiert).
-                    # Fehlt der Schluessel (aeltere Payloads, Handbau), ist
-                    # das „keine Zuordnung" — dasselbe wie NULL.
-                    segment=segment_wert(ch.get("segment")),
-                    # LAS-33: Laser-Angaben (Muster, Farben, Richtung,
-                    # Betriebsart) als JSON-Text; fehlt der Schluessel oder
-                    # ist er ungueltig, bleibt das Feld leer = keine Angaben.
-                    laser_angaben=_laser_text(ch.get("laser")),
-                )
-                s.add(fc)
-                s.flush()
-                for r in ch.get("ranges", []):
-                    s.add(ChannelRange(
-                        channel_id=fc.id,
-                        range_from=int(r.get("range_from", 0)),
-                        range_to=int(r.get("range_to", 255)),
-                        name=r.get("name", ""),
-                        kind=r.get("kind", "") or "",
-                    ))
+        _modi_schreiben(s, prof, payload)
         s.commit()
         return prof.id
+
+
+def _matrix_felder(prof, payload: dict) -> None:
+    """FM-80: Bauform + Angaben des LED-Matrix-Assistenten aus dem Payload.
+    Fehlen die Schluessel (jedes andere Payload), bleibt es leer = Bestand.
+
+    ★ Beim Ueberschreiben ohne ``bauform`` (Generator/Editor) bleibt die
+    Bauform stehen — sie beschreibt das Geraet, nicht die Kanaele. Die
+    Assistenten-Angaben fallen dann weg: die Kanaele wurden von Hand
+    geaendert, ein erneutes Oeffnen im Assistenten wuerde das still
+    zuruecknehmen."""
+    from src.core.led_matrix import BAUFORMEN, angaben_aus_json
+    if "bauform" in payload or not getattr(prof, "bauform", None):
+        bf = str(payload.get("bauform") or "").strip().lower()
+        prof.bauform = bf if bf in BAUFORMEN else ""
+    text = payload.get("matrix_angaben") or ""
+    prof.matrix_angaben = text if angaben_aus_json(text) is not None else ""
+
+
+class ProfilGeschuetzt(ValueError):
+    """FM-71: ein Profil, das nicht dem Nutzer gehoert (mitgeliefert,
+    QLC+-/OFL-Import), wird nicht ueberschrieben."""
+
+
+def update_user_profile(profil_id: int, payload: dict, *, engine=None) -> int:
+    """FM-71: ein EIGENES Profil (``source='user'``) an Ort und Stelle mit
+    einem Generator-Payload ueberschreiben — Kopf, Modi, Kanaele, Bereiche.
+    Die Profil-ID bleibt, gepatchte Geraete finden es also weiter (sie haengen
+    an Profil-ID + Modusname, s. ``fixture_editor.profil_patch_folgen``).
+
+    Geschuetzt (``ProfilGeschuetzt``): jedes Profil mit anderer Quelle —
+    mitgelieferte (``builtin``/``lightos``) und Importe (``qlc``/``ofl``…)
+    lassen sich nur als NEUES Profil speichern. ``source`` und die
+    gespeicherte Herkunft (``herkunft``/``provenance``) bleiben unveraendert:
+    Bearbeiten aendert nicht, woher das Profil stammt.
+
+    Alte Modi werden ueber die ORM-Session geloescht (Cascade raeumt Kanaele
+    und Bereiche mit ab, wie im Fixture-Editor). Gibt ``profil_id`` zurueck."""
+    eng = engine if engine is not None else globals()["engine"]()
+    with Session(eng) as s:
+        prof = s.get(FixtureProfile, int(profil_id))
+        if prof is None:
+            raise ValueError(f"Profil {profil_id} steht nicht mehr in der "
+                             "Bibliothek — nichts gespeichert.")
+        if (prof.source or "").lower() != "user":
+            raise ProfilGeschuetzt(
+                f"„{prof.name}“ ist kein eigenes Profil (Quelle "
+                f"„{prof.source or '?'}“) und wird nicht überschrieben — "
+                "„Speichern“ legt ein neues eigenes Profil an.")
+        mfr = _get_or_create_mfr(
+            s,
+            (payload.get("manufacturer") or "Generic").strip(),
+            (payload.get("short_mfr") or payload.get("manufacturer", "GEN")[:8]).strip().upper(),
+        )
+        prof.manufacturer_id = mfr.id
+        prof.name = (payload.get("name") or "Neues Fixture").strip()
+        prof.short_name = (payload.get("short_name") or "FIXTURE")[:40]
+        prof.fixture_type = (payload.get("fixture_type") or "other").strip()
+        prof.power_w = int(payload.get("power_w", 0) or 0)
+        prof.notes = payload.get("notes", "") or ""
+        prof.viz_model = (payload.get("viz_model") or "").strip()[:40]
+        from src.core import abstrahlwinkel as _AW
+        prof.beam_angle_min, prof.beam_angle_max = _AW.normalisiere(
+            payload.get("beam_angle_min"), payload.get("beam_angle_max"))
+        prof.zoom_inverted = bool(payload.get("zoom_inverted", False))
+        _matrix_felder(prof, payload)
+        # FM-83: die alten Modi samt Kanaelen und Bereichen mit DREI
+        # Mengen-Abfragen loeschen. Vorher lief das ueber ``s.delete`` je
+        # Modus: die Cascade lud fuer jeden Kanal einzeln seine Bereiche nach
+        # (bei einer 20x40-Matrix rund 2400 Abfragen, gemessen 1,4 s).
+        modi_loeschen(s, prof)
+        _modi_schreiben(s, prof, payload)
+        s.commit()
+        return int(prof.id)
+
+
+def modi_loeschen(s, prof) -> None:
+    """FM-83: alle Modi eines Profils mit Kanaelen und Bereichen loeschen —
+    dieselbe Wirkung wie die ORM-Cascade, aber in drei Abfragen."""
+    from sqlalchemy import delete
+    s.flush()                   # Kopf-Aenderungen zuerst schreiben
+    profil_id = prof.id
+    modi = select(FixtureMode.id).where(FixtureMode.fixture_id == int(profil_id))
+    kanaele = select(FixtureChannel.id).where(FixtureChannel.mode_id.in_(modi))
+    s.execute(delete(ChannelRange).where(ChannelRange.channel_id.in_(kanaele))
+              .execution_options(synchronize_session=False))
+    s.execute(delete(FixtureChannel).where(FixtureChannel.mode_id.in_(modi))
+              .execution_options(synchronize_session=False))
+    s.execute(delete(FixtureMode).where(FixtureMode.fixture_id == int(profil_id))
+              .execution_options(synchronize_session=False))
+    # Ein schon geladenes ``prof.modes`` waere sonst veraltet.
+    s.expire(prof, ["modes"])
+
+
+def _modi_schreiben(s, prof, payload: dict) -> None:
+    """Modi, Kanaele und Bereiche eines Generator-Payloads unter ``prof``
+    anlegen — gemeinsam fuer :func:`create_user_profile` und
+    :func:`update_user_profile` (FM-71), damit Anlegen und Ueberschreiben
+    dasselbe schreiben."""
+    # FM-73: keine zwei Modi gleichen Namens speichern — ein gepatchtes
+    # Geraet findet seinen Modus ueber Profil + Modusname. Der Generator
+    # meldet Doppelte schon im Dialog; hier steht der Riegel fuer JEDES
+    # Payload (auch von Hand gebaut): der zweite heisst „Name (2)“.
+    from .modus_wahl import eindeutiger_modusname
+    vergeben: set[str] = set()
+    for m in payload.get("modes", []):
+        channels = m.get("channels", [])
+        mode = FixtureMode(
+            fixture_id=prof.id,
+            name=eindeutiger_modusname(
+                (m.get("name") or "Modus").strip(), vergeben),
+            channel_count=int(m.get("channel_count", len(channels))),
+            description="",
+            # FM-26: die physische Rasterform des Modus mitschreiben —
+            # Farbzonen (VIZ-50a) und eigene Weiss-Leiste (CDX-52). Ohne
+            # diese vier Spalten endet die Eingabe des Generators an
+            # dieser Stelle: der Modus entstuende mit den Default-Nullen
+            # der Spalten, also "nicht hinterlegt", und `panel_grid_for`
+            # gaebe dem Renderer weiter (0, 0). Fehlende Schluessel sind
+            # ausdruecklich erlaubt (aeltere Payloads, Handbau) und
+            # bedeuten dasselbe wie 0.
+            grid_rows=_geo_wert(m.get("grid_rows")),
+            grid_cols=_geo_wert(m.get("grid_cols")),
+            white_rows=_geo_wert(m.get("white_rows")),
+            white_cols=_geo_wert(m.get("white_cols")),
+        )
+        # FM-83: Kanaele und Bereiche haengen ueber die Beziehungen am Modus
+        # und werden am Ende gemeinsam geschrieben (ein flush statt je Kanal
+        # einer — bei 2400 Kanaelen der Unterschied zwischen Sekunden und
+        # Sekundenbruchteilen).
+        s.add(mode)
+        for i, ch in enumerate(channels, 1):
+            fc = FixtureChannel(
+                channel_number=int(ch.get("channel_number", i)),
+                name=ch.get("name", f"Kanal {i}"),
+                attribute=ch.get("attribute", "raw") or "raw",
+                default_value=int(ch.get("default_value", 0)),
+                highlight_value=int(ch.get("highlight_value", 255)),
+                invert=bool(ch.get("invert", False)),
+                resolution=ch.get("resolution", "8bit") or "8bit",
+                # FM-46: Zuordnung Dimmer -> Weiss-Segment (0-basiert).
+                # Fehlt der Schluessel (aeltere Payloads, Handbau), ist
+                # das „keine Zuordnung" — dasselbe wie NULL.
+                segment=segment_wert(ch.get("segment")),
+                # LAS-33: Laser-Angaben (Muster, Farben, Richtung,
+                # Betriebsart) als JSON-Text; fehlt der Schluessel oder
+                # ist er ungueltig, bleibt das Feld leer = keine Angaben.
+                laser_angaben=_laser_text(ch.get("laser")),
+            )
+            mode.channels.append(fc)
+            for r in ch.get("ranges", []):
+                fc.ranges.append(ChannelRange(
+                    range_from=int(r.get("range_from", 0)),
+                    range_to=int(r.get("range_to", 255)),
+                    name=r.get("name", ""),
+                    kind=r.get("kind", "") or "",
+                ))
+    s.flush()
 
 
 def _add_zq01424(s, mfr):

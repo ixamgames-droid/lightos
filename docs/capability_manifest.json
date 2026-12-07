@@ -19,6 +19,7 @@
     "VCFrame",
     "VCLabel",
     "VCMultiLiveEditor",
+    "VCPixelraster",
     "VCRaumPad",
     "VCSlider",
     "VCSongInfo",
@@ -32,6 +33,7 @@
     "ArmBus",
     "AudioBpm",
     "AutoSync",
+    "BildschirmSchwarz",
     "Blackout",
     "BpmModeToggle",
     "BpmNudgeDown",
@@ -3030,6 +3032,186 @@
           ]
         }
       ]
+    },
+    "Bild/Video": {
+      "colors": 0,
+      "has_direction": true,
+      "params": [
+        {
+          "key": "speed",
+          "label": "Geschwindigkeit",
+          "kind": "float",
+          "range": [
+            0.01,
+            20.0
+          ]
+        },
+        {
+          "key": "intensity",
+          "label": "Helligkeit",
+          "kind": "float",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "key": "offset",
+          "label": "Versatz",
+          "kind": "float",
+          "range": [
+            0.0,
+            16.0
+          ]
+        },
+        {
+          "key": "intensity_min",
+          "label": "Dimmer min",
+          "kind": "int",
+          "range": [
+            0,
+            255
+          ]
+        },
+        {
+          "key": "intensity_max",
+          "label": "Dimmer max",
+          "kind": "int",
+          "range": [
+            0,
+            255
+          ]
+        },
+        {
+          "key": "shutter_min",
+          "label": "Shutter min",
+          "kind": "int",
+          "range": [
+            0,
+            255
+          ]
+        },
+        {
+          "key": "shutter_max",
+          "label": "Shutter max",
+          "kind": "int",
+          "range": [
+            0,
+            255
+          ]
+        },
+        {
+          "key": "tempo_bus_id",
+          "label": "Tempo-Bus",
+          "kind": "select",
+          "options": [
+            "Global",
+            "",
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        {
+          "key": "tempo_multiplier",
+          "label": "Tempo ×",
+          "kind": "float",
+          "range": [
+            0.0625,
+            16.0
+          ]
+        },
+        {
+          "key": "phase_offset",
+          "label": "Tempo-Versatz (Beats)",
+          "kind": "float",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "key": "env_fade_in",
+          "label": "Fade ein (s)",
+          "kind": "float",
+          "range": [
+            0.0,
+            10.0
+          ]
+        },
+        {
+          "key": "env_fade_out",
+          "label": "Fade aus (s)",
+          "kind": "float",
+          "range": [
+            0.0,
+            10.0
+          ]
+        },
+        {
+          "key": "env_fade",
+          "label": "Fade ein+aus (s)",
+          "kind": "float",
+          "range": [
+            0.0,
+            10.0
+          ]
+        },
+        {
+          "key": "direction",
+          "label": "Richtung",
+          "kind": "select",
+          "options": [
+            "forward",
+            "reverse"
+          ]
+        },
+        {
+          "key": "media_fit",
+          "label": "Einpassung",
+          "kind": "select",
+          "options": [
+            "fit",
+            "fill",
+            "stretch"
+          ]
+        },
+        {
+          "key": "media_rotation",
+          "label": "Drehung",
+          "kind": "select",
+          "options": [
+            "0",
+            "90",
+            "180",
+            "270"
+          ]
+        },
+        {
+          "key": "media_brightness",
+          "label": "Bild-Helligkeit",
+          "kind": "float",
+          "range": [
+            0.0,
+            1.0
+          ]
+        },
+        {
+          "key": "media_tempo",
+          "label": "Bild-Tempo",
+          "kind": "float",
+          "range": [
+            0.1,
+            8.0
+          ]
+        },
+        {
+          "key": "media_loop",
+          "label": "Schleife",
+          "kind": "bool"
+        }
+      ]
     }
   },
   "matrix_legacy_algorithms": [
@@ -3315,5 +3497,342 @@
     "scurve",
     "snap"
   ],
+  "bildschirm": {
+    "fixture_type": "screen",
+    "patch": "src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten, clip=False)",
+    "modes": [
+      "1x1",
+      "1x2",
+      "2x1",
+      "2x2",
+      "2x3",
+      "3x3",
+      "4x4"
+    ],
+    "clip_modes": [
+      "1x1 Clip",
+      "1x2 Clip",
+      "2x1 Clip",
+      "2x2 Clip",
+      "2x3 Clip",
+      "3x3 Clip",
+      "4x4 Clip"
+    ],
+    "kanaele_je_bereich_angehaengt": [
+      "vj_clip",
+      "vj_overlay"
+    ],
+    "clip_bank": {
+      "plaetze": [
+        1,
+        255
+      ],
+      "aus": 0,
+      "tabelle": "vj_clipbank",
+      "api": "src.core.vj.clipbank (belegen, leeren, verschieben)"
+    },
+    "clip": {
+      "funktion": "EFX + is_vj_clip (src.core.engine.vj_clip.VjClip)",
+      "max_ebenen": 3,
+      "mischmodi": [
+        "normal",
+        "addieren",
+        "multiplizieren",
+        "bildschirm"
+      ],
+      "modulator_quellen": [
+        "puls",
+        "sinus",
+        "dreieck",
+        "saege",
+        "zufall_beat",
+        "schritte",
+        "bass",
+        "mid",
+        "high"
+      ],
+      "max_laenge_beats": 256.0
+    },
+    "fang": {
+      "aus": 0.0,
+      "1/16": 0.25,
+      "beat": 1.0,
+      "takt": 4.0,
+      "4takte": 16.0,
+      "phrase": 32.0
+    },
+    "live": {
+      "api": "src.core.vj.live.LiveSteuerung (starten, gate, spalte_starten, jetzt, master_setzen, dimmer_setzen, weiss, stotter, schwarz, look_als_cue, fang_setzen)",
+      "spalten": 6,
+      "zeilen": [
+        "clip",
+        "overlay"
+      ],
+      "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"
+    },
+    "editor": {
+      "api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",
+      "vorlagen_eingebaut": 16,
+      "arten": [
+        "alle",
+        "tunnel",
+        "ringe",
+        "partikel",
+        "verlauf",
+        "spektrum",
+        "text",
+        "medien",
+        "matrix",
+        "meine"
+      ],
+      "meine": "app_data_dir()/vj_vorlagen",
+      "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel „Bearbeiten“; Programmer-Reiter Bildschirm ✎"
+    },
+    "kanal_1": "intensity (Master, Default 0)",
+    "kanaele_je_bereich": [
+      "color_r",
+      "color_g",
+      "color_b",
+      "intensity",
+      "strobe",
+      "vj_inhalt",
+      "vj_text",
+      "vj_textart",
+      "vj_tempo"
+    ],
+    "textarten": [
+      "mitte",
+      "lauf",
+      "puls",
+      "blinken"
+    ],
+    "inhalte": [
+      {
+        "id": 0,
+        "key": "schwarz",
+        "name": "Schwarz",
+        "dmx": [
+          0,
+          7
+        ]
+      },
+      {
+        "id": 1,
+        "key": "vollfarbe",
+        "name": "Vollfarbe",
+        "dmx": [
+          8,
+          15
+        ]
+      },
+      {
+        "id": 2,
+        "key": "verlauf",
+        "name": "Farbverlauf",
+        "dmx": [
+          16,
+          23
+        ]
+      },
+      {
+        "id": 3,
+        "key": "tunnel",
+        "name": "Tunnel",
+        "dmx": [
+          24,
+          31
+        ]
+      },
+      {
+        "id": 4,
+        "key": "ringe",
+        "name": "Pulsierende Ringe",
+        "dmx": [
+          32,
+          39
+        ]
+      },
+      {
+        "id": 5,
+        "key": "partikel",
+        "name": "Partikel",
+        "dmx": [
+          40,
+          47
+        ]
+      },
+      {
+        "id": 6,
+        "key": "spektrum",
+        "name": "Spektrum-Balken",
+        "dmx": [
+          48,
+          55
+        ]
+      },
+      {
+        "id": 7,
+        "key": "medien",
+        "name": "Bild/GIF/Video",
+        "dmx": [
+          56,
+          63
+        ]
+      },
+      {
+        "id": 8,
+        "key": "matrix_chase",
+        "name": "Matrix: Lauflicht",
+        "dmx": [
+          64,
+          71
+        ]
+      },
+      {
+        "id": 9,
+        "key": "matrix_wipe",
+        "name": "Matrix: Wisch",
+        "dmx": [
+          72,
+          79
+        ]
+      },
+      {
+        "id": 10,
+        "key": "matrix_wave",
+        "name": "Matrix: Welle",
+        "dmx": [
+          80,
+          87
+        ]
+      },
+      {
+        "id": 11,
+        "key": "matrix_gradient",
+        "name": "Matrix: Verlauf",
+        "dmx": [
+          88,
+          95
+        ]
+      },
+      {
+        "id": 12,
+        "key": "matrix_rainbow",
+        "name": "Matrix: Regenbogen",
+        "dmx": [
+          96,
+          103
+        ]
+      },
+      {
+        "id": 13,
+        "key": "matrix_fill",
+        "name": "Matrix: Fuellen",
+        "dmx": [
+          104,
+          111
+        ]
+      },
+      {
+        "id": 14,
+        "key": "matrix_random",
+        "name": "Matrix: Zufall",
+        "dmx": [
+          112,
+          119
+        ]
+      },
+      {
+        "id": 15,
+        "key": "matrix_colorfade",
+        "name": "Matrix: Farbwechsel",
+        "dmx": [
+          120,
+          127
+        ]
+      },
+      {
+        "id": 16,
+        "key": "matrix_strobe",
+        "name": "Matrix: Strobe",
+        "dmx": [
+          128,
+          135
+        ]
+      },
+      {
+        "id": 17,
+        "key": "matrix_schachbrett",
+        "name": "Matrix: Schachbrett",
+        "dmx": [
+          136,
+          143
+        ]
+      },
+      {
+        "id": 18,
+        "key": "matrix_radar",
+        "name": "Matrix: Radar",
+        "dmx": [
+          144,
+          151
+        ]
+      },
+      {
+        "id": 19,
+        "key": "matrix_spirale",
+        "name": "Matrix: Spirale",
+        "dmx": [
+          152,
+          159
+        ]
+      },
+      {
+        "id": 20,
+        "key": "matrix_plasma",
+        "name": "Matrix: Plasma",
+        "dmx": [
+          160,
+          167
+        ]
+      },
+      {
+        "id": 21,
+        "key": "matrix_windrad",
+        "name": "Matrix: Windrad",
+        "dmx": [
+          168,
+          175
+        ]
+      },
+      {
+        "id": 22,
+        "key": "matrix_atmen",
+        "name": "Matrix: Atmen",
+        "dmx": [
+          176,
+          183
+        ]
+      },
+      {
+        "id": 23,
+        "key": "matrix_feuer",
+        "name": "Matrix: Feuer",
+        "dmx": [
+          184,
+          191
+        ]
+      },
+      {
+        "id": 24,
+        "key": "matrix_regen",
+        "name": "Matrix: Regen",
+        "dmx": [
+          192,
+          199
+        ]
+      }
+    ]
+  },
   "fixtures_note": "Die Fixture-Bibliothek ist maschinenabhaengig und NICHT Teil dieses Manifests. Zur Laufzeit abfragen: fixture_db.get_all_manufacturers() -> FixtureProfile.short_name/.modes[].channels[]. Patch via state.add_fixture(PatchedFixture(...))."
 }

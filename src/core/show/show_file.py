@@ -29,6 +29,10 @@ _KNOWN_SHOW_BLOCKS = frozenset({
 _FOREIGN_MARKERS = frozenset({"format_version", "universes", "software_version"})
 
 
+class _KeinShowDb(Exception):
+    """VJ-5: der State hat keine Show-DB (Test-Attrappe) — Clip-Bank auslassen."""
+
+
 def _replace_scene(state, scene) -> None:
     """Review-Fix (state._scene-Ersetzung desynct lebende Views): einzige
     Stelle in show_file.py, die ``state._scene`` durch ein NEUES SceneGraph-
@@ -327,6 +331,7 @@ def _fixture_to_dict(pf) -> dict:
             "fixture_type": str(pf.get("fixture_type", "other") or "other"),
             "protocol": str(pf.get("protocol", "dmx") or "dmx"),
             "net_host": str(pf.get("net_host", "") or ""),
+            **_bildschirm_feld(pf.get("bildschirm_angaben", "")),
         }
     return {
         "fid": _to_int(getattr(pf, "fid", getattr(pf, "id", 0)), 0),
@@ -366,7 +371,15 @@ def _fixture_to_dict(pf) -> dict:
         "fixture_type": str(getattr(pf, "fixture_type", "other") or "other"),
         "protocol": str(getattr(pf, "protocol", "dmx") or "dmx"),
         "net_host": str(getattr(pf, "net_host", "") or ""),
+        **_bildschirm_feld(getattr(pf, "bildschirm_angaben", "")),
     }
+
+
+def _bildschirm_feld(wert) -> dict:
+    """VJ-1: ``bildschirm_angaben`` nur in die Datei, wenn es welche gibt —
+    jede andere Show bleibt Byte fuer Byte wie bisher (kein Diff-Rauschen)."""
+    text = str(wert or "").strip()
+    return {"bildschirm_angaben": text} if text else {}
 
 
 def _patched_fixture_from_data(d: dict, fallback_fid: int):
@@ -426,6 +439,8 @@ def _patched_fixture_from_data(d: dict, fallback_fid: int):
         # LAS-04: Alt-Shows ohne Feld laden als klassisches DMX-Geraet.
         protocol=str(d.get("protocol", "dmx") or "dmx"),
         net_host=str(d.get("net_host", "") or ""),
+        # VJ-1: Alt-Shows ohne Feld = kein Bildschirm.
+        bildschirm_angaben=str(d.get("bildschirm_angaben", "") or ""),
     )
 
 
@@ -842,6 +857,95 @@ def _resolve_fixture_profile_id(profile_id: int, manufacturer_name: str,
         # Ein optionaler Library-DB-Fehler darf den Show-Load nicht verhindern.
         print(f"[show_file] Fixture-Profil-Aufloesung fehlgeschlagen: {exc}")
     return profile_id
+
+
+# ── VIZ-116: eigene Profile reisen mit der Show ─────────────────────────────
+#: Top-Level-Block der show.json mit den EIGENEN Profilen (``source='user'``,
+#: z. B. aus dem LED-Matrix-Assistenten), die der Patch benutzt. Nur
+#: geschrieben, wenn es welche gibt: eine Show ohne eigene Profile bleibt Byte
+#: fuer Byte wie bisher. Aeltere Programmstaende ignorieren den Block.
+EIGENE_PROFILE_BLOCK = "eigene_profile"
+
+
+def _eigene_profile_sammeln(state) -> list[dict]:
+    """VIZ-116: die eigenen Profile des Patches als LightOS-Profile
+    (``bibliothek_format.exportiere``) — dieselbe Form wie ein Profil-Export.
+
+    ★ Bis hierher stand im Patch nur die Profil-ID samt Hersteller/Modell. Auf
+    einem Rechner ohne das selbst gebaute Profil (oder im Probelauf mit frischer
+    Bibliothek) blieb das Geraet nach dem Laden DUNKEL (FM-43-Meldung). Builtins
+    und mitgelieferte Dateien gibt es auf jedem Rechner, QLC+-Importe bleiben
+    bewusst draussen (Lizenzweg ueber die Bibliothek, nicht ueber Shows)."""
+    try:
+        pids = sorted({int(getattr(f, "fixture_profile_id", 0) or 0)
+                       for f in state.get_patched_fixtures()} - {0})
+    except Exception:
+        return []
+    if not pids:
+        return []
+    try:
+        from sqlalchemy import select
+        from sqlalchemy.orm import Session
+        from src.core.database import bibliothek_format as BF
+        from src.core.database.fixture_db import engine
+        from src.core.database.models import FixtureProfile
+        eng = engine()
+        with Session(eng) as s:
+            eigene = [int(i) for (i,) in s.execute(
+                select(FixtureProfile.id).where(FixtureProfile.id.in_(pids),
+                                                FixtureProfile.source == "user"))]
+        out = []
+        for pid in sorted(eigene):
+            try:
+                out.append({"profil_id": pid,
+                            "profil": BF.exportiere(pid, engine=eng)})
+            except Exception as e:
+                _speicherprobleme.append(
+                    f"Eigenes Profil {pid} nicht in die Show eingebettet: {e}")
+        return out
+    except Exception as e:
+        print(f"[show_file] eigene Profile nicht gesammelt: {e}")
+        return []
+
+
+def _eigene_profile_bereitstellen(data: dict) -> None:
+    """VIZ-116: fehlt ein in der Show eingebettetes eigenes Profil in DIESER
+    Bibliothek, wird es als eigenes Profil (``source='user'``) angelegt —
+    vor dem Patch, damit die Namens-Aufloesung (FM-43) es findet und die
+    Profil-ID der Show sauber umhaengt.
+
+    Nie still: jedes angelegte Profil steht als Ladehinweis da. Steht ein
+    Profil mit gleichem Hersteller/Modell schon in der Bibliothek, bleibt die
+    Bibliothek unberuehrt (der normale Abgleich samt Modus-Pruefung greift).
+    Shows ohne den Block: nichts passiert."""
+    block = data.get(EIGENE_PROFILE_BLOCK)
+    if not block:
+        return
+    if not isinstance(block, list):
+        _lenient("Eigene Profile übersprungen",
+                 TypeError(f"'{EIGENE_PROFILE_BLOCK}' ist "
+                           f"{type(block).__name__}, erwartet Liste"))
+        return
+    from src.core.database import bibliothek_format as BF
+    for eintrag in block:
+        daten = eintrag.get("profil") if isinstance(eintrag, dict) else None
+        if not isinstance(daten, dict):
+            continue
+        name = f"{daten.get('hersteller', '')} / {daten.get('modell', '')}".strip(" /")
+        try:
+            neu = BF.importiere(daten)
+        except ValueError as e:
+            if isinstance(e, BF.ProfilFehler):
+                _ladeprobleme.append(
+                    f"Eigenes Profil „{name}“ aus der Show ist nicht lesbar und "
+                    f"wurde nicht übernommen: {e}")
+            continue            # steht schon da -> Bibliothek unberuehrt
+        except Exception as e:
+            print(f"[show_file] eigenes Profil {name} nicht übernommen: {e}")
+            continue
+        _ladehinweis(
+            f"„{name}“ fehlte in der Geräte-Bibliothek und wurde aus der Show "
+            f"als eigenes Profil übernommen (Profil {neu}).")
 
 
 @contextlib.contextmanager
@@ -1653,6 +1757,9 @@ def _show_daten(state, probleme: list) -> dict:
     except Exception:
         tempo_buses_data = []
         tempo_grandmaster_data = {}
+    # UI-148: ``programmer`` bleibt in der Datei (Format unveraendert: aeltere
+    # Programmstaende lesen es weiter, die Werte sind im Notfall nachsehbar, und
+    # der LAS-28-Befund nutzt es), wird beim Laden aber nicht mehr uebernommen.
     # STAB-16: programmer/base_levels werden von UI-/MIDI-Threads live mutiert.
     # Wuerde json.dumps direkt ueber die Live-Dicts iterieren, koennte es mitten
     # im Schreiben "dict changed size during iteration" werfen. Darum EINEN
@@ -1708,6 +1815,17 @@ def _show_daten(state, probleme: list) -> dict:
     # — bewusst kein Knoten im Szenengraph (ein aelterer Programmstand macht aus
     # einer unbekannten Knotenart ein Geraet). Nur geschrieben, wenn es etwas
     # gibt: eine Show ohne Zonen bleibt Byte fuer Byte wie bisher.
+    # VJ-5: Clip-Bank nur, wenn es Plaetze gibt (Show ohne Clips bleibt
+    # Byte fuer Byte wie bisher). Ein Lesefehler wird gemeldet, nicht still
+    # als leere Bank gespeichert.
+    if getattr(state, "_session", None) is not None:
+        try:
+            from src.core.vj import clipbank as _clipbank
+            _bank = _clipbank.als_liste(state)
+            if _bank:
+                show["vj_clipbank"] = _bank
+        except Exception as e:
+            probleme.append(f"Clip-Bank ({e}) — FEHLT in der Datei")
     sperrzonen = getattr(state, "sperrzonen", None)
     if sperrzonen is not None and not sperrzonen.ist_leer():
         show["sperrzonen"] = sperrzonen.to_dict()
@@ -1761,6 +1879,10 @@ def save_show(path: str | os.PathLike, layout: dict | None = None):
         # dieselbe Aufraeumfunktion nach dem Graph-Aufbau laeuft.
         _prune_ghost_placeholder_nodes(scene)
     show = _mit_herkunft(_show_daten(state, _speicherprobleme))
+    # VIZ-116: eigene Profile des Patches mitnehmen (nur wenn es welche gibt).
+    eigene = _eigene_profile_sammeln(state)
+    if eigene:
+        show[EIGENE_PROFILE_BLOCK] = eigene
     # Reihenfolge der Bloecke wie bisher: Fensterlayout VOR dem Szenegraphen.
     scene_graph_data = show.pop("scene_graph", None)
     if layout:
@@ -1869,7 +1991,8 @@ def save_show(path: str | os.PathLike, layout: dict | None = None):
 #: einrichtet (Patch, Gruppen, Cues, Funktionen, Paletten, VC-Layout, Szene),
 #: ist es.
 _LIVE_BLOECKE = frozenset({
-    "programmer",          # Programmer-Werte: Arbeitsspeicher jedes Klicks
+    "programmer",          # Programmer-Werte: Arbeitsspeicher jedes Klicks,
+                           # beim Laden verworfen (UI-148)
 })
 _LIVE_FELDER_FUNKTION = ("intensity", "speed")   # VC-Fader/Speed-Dial setzen sie live
 #: Tempo-Bus: BPM (Tap/Beat-Erkennung, BPM-Regler) und Quelle — ``source``
@@ -1892,6 +2015,8 @@ _LIVE_FELDER_LIVE_VIEW_META = ("zoom",)          # Ansicht, wie das Fensterlayou
 #:   VCXYPad             pan, tilt, area          Pad ziehen, Feld markieren, MIDI
 #:   VCRaumPad           ziel, hoehe, flaeche,    Ziel antippen (Boden/Wand),
 #:                       wand_hoehe               Zielhoehe (UI-127)
+#:   VCPixelraster       pegel, farbe, werkzeug,  Werkzeug, Pegel, Abruf
+#:                       aufloesung, abruf_index  (VCB-51; Zeichnung = Inhalt)
 #:   VCTempoBusController source, factor, fixed_bpm  Quelle/Tap, Faktor, Fix-Rad
 #:   VCMultiLiveEditor   joint                    Dropdown „Alle gemeinsam" (VCB-49)
 #: Bewusst NICHT live: VCColor-Farbe (der Doppelklick-Waehler aendert, WAS die
@@ -1907,6 +2032,11 @@ _LIVE_FELDER_VC = {
     "VCSpeedDial": ("bpm", "active_factor", "mult"),
     "VCXYPad": ("pan", "tilt", "area"),
     "VCRaumPad": ("ziel", "hoehe", "flaeche", "wand_hoehe"),
+    # VCB-51: Werkzeug/Farbe/Aufloesung waehlen, Pegel-Regler und Abruf sind
+    # Bedienung im Run-Modus. Die Zeichnung selbst (pixel) und die gemerkten
+    # Bilder sind Inhalt: Malen macht die Show "geaendert" (Rueckfrage beim
+    # Schliessen), damit eine Zeichnung nicht still verloren geht.
+    "VCPixelraster": ("pegel", "farbe", "werkzeug", "aufloesung", "abruf_index"),
     "VCTempoBusController": ("source", "factor", "fixed_bpm"),
     # VCB-49: Wahl „Alle gemeinsam" im Dropdown = Bedienung (wie die Einzel-
     # Auswahl, die gar nicht gespeichert wird); der Haken-Satz joint_checked
@@ -2233,6 +2363,28 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
         state.clear_all_target_blackouts()
     except Exception as e:
         print(f"[show_file] reset target blackout error: {e}")
+    # VCB-51: Zeichen-Ebenen der Pixelraster gehoeren zur alten Show (ihre
+    # fids zeigten in der neuen auf fremde Geraete); die neuen Elemente melden
+    # ihre Zeichnung beim Laden selbst wieder an.
+    try:
+        from src.core.engine.zeichen_ebene import EBENEN as _zeichen_ebenen
+        _zeichen_ebenen.leeren()
+    except Exception as e:
+        print(f"[show_file] reset zeichen-ebene error: {e}")
+    # FM-81: Video-Leser der alten Show anhalten (je ein Thread + Bildpuffer).
+    # Bilder/GIFs bleiben im Cache; ein Video der neuen Show bekommt beim
+    # ersten Abruf einen frischen Leser.
+    try:
+        from src.core.engine import matrix_media as _matrix_media
+        _matrix_media.videos_stoppen()
+    except Exception as e:
+        print(f"[show_file] reset matrix-video error: {e}")
+    # VJ-1d: Bildschirme bekommen eine neue Show-Generation (sofort schwarz,
+    # Text-Cache leer) — eine fid der neuen Show zeigt nie ein altes Bild.
+    try:
+        state.vj_show_wechsel()
+    except Exception as e:
+        print(f"[show_file] reset vj error: {e}")
     # VCB-43: ebenso gehaltene globale Blackouts — die Taste, die sie hielt,
     # gibt es nach dem Wechsel nicht mehr. Der Schalter bleibt, wie er ist.
     try:
@@ -2277,6 +2429,14 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
             s.commit()
     except Exception as e:
         print(f"[show_file] reset groups error: {e}")
+    # VJ-5: Clip-Bank der vorigen Show leeren (Tabelle der Show-DB).
+    if getattr(state, "_session", None) is not None:
+        try:
+            from src.core.vj import clipbank as _clipbank
+            _clipbank.leeren_alle(state)
+            _clipbank.melden(state)
+        except Exception as e:
+            print(f"[show_file] reset vj_clipbank error: {e}")
 
     state.programmer = {}
     # FM-52: der Patch-Ersatz oben leert den Programmer ueber clear_programmer —
@@ -2575,6 +2735,41 @@ def read_show_version(path: str | os.PathLike) -> str | None:
         return None
 
 
+OEFFNEN_TIPP_AELTERE_VERSION = (
+    "Tipp: Über Datei → „Ältere Version öffnen…“ lässt sich eine "
+    "automatische Sicherung dieser Show öffnen.")
+
+
+def oeffnen_fehlertext(path, fehler: BaseException) -> str:
+    """UI-145: verstaendliche deutsche Meldung, wenn eine Show-Datei nicht
+    geoeffnet werden kann. Der rohe Ausnahmetext („File is not a zip file“,
+    „Expecting ',' delimiter …“, „[Errno 2] …“) gehoert ins Log, nicht in den
+    Dialog."""
+    name = os.path.basename(os.fspath(path)) or os.fspath(path)
+    if isinstance(fehler, FileNotFoundError):
+        return (f"Die Show-Datei „{name}“ wurde nicht gefunden.\n\n"
+                "Sie wurde vielleicht verschoben, umbenannt oder gelöscht.")
+    if isinstance(fehler, PermissionError):
+        return (f"Kein Zugriff auf die Show-Datei „{name}“.\n\n"
+                "Die Datei ist gesperrt oder es fehlen Leserechte.")
+    if isinstance(fehler, IsADirectoryError):
+        return f"„{name}“ ist ein Ordner, keine Show-Datei."
+    if isinstance(fehler, (zipfile.BadZipFile, KeyError)):
+        return (f"„{name}“ ist keine gültige LightOS-Show "
+                "(kein .lshow-Format) oder die Datei ist beschädigt.\n\n"
+                + OEFFNEN_TIPP_AELTERE_VERSION)
+    if isinstance(fehler, (ValueError, UnicodeDecodeError)):
+        # json.JSONDecodeError ist ein ValueError
+        return (f"Die Show-Datei „{name}“ ist beschädigt — ihr Inhalt ist "
+                "unvollständig oder fehlerhaft.\n\n"
+                + OEFFNEN_TIPP_AELTERE_VERSION)
+    if isinstance(fehler, OSError):
+        return (f"Die Show-Datei „{name}“ konnte nicht gelesen werden.\n\n"
+                "Details stehen im Protokoll.")
+    return (f"Die Show-Datei „{name}“ konnte nicht geöffnet werden.\n\n"
+            + OEFFNEN_TIPP_AELTERE_VERSION)
+
+
 def _load_show_impl(path: str | os.PathLike):
     """Load a .lshow file and replace app state. Returns (ok: bool, msg: str)."""
     from src.core.app_state import get_state
@@ -2607,7 +2802,11 @@ def _load_show_impl(path: str | os.PathLike):
                         _melde_still("show.vc_asset", _e, text=_name)   # STAB-30
         data = json.loads(raw)
     except Exception as e:
-        return False, f"Öffnen fehlgeschlagen: {e}"
+        # UI-145: technische Details nur ins Log, der Bediener bekommt die
+        # Ursache in Worten (nicht gefunden / kein LightOS-Format / beschaedigt).
+        print(f"[show_file] Öffnen fehlgeschlagen ({path}): "
+              f"{type(e).__name__}: {e}")
+        return False, oeffnen_fehlertext(path, e)
 
     # STAB-20: show.json MUSS ein Objekt sein. Gueltiges JSON, das eine Liste/Zahl/
     # String/null ist (korrupte oder fremde Datei), fuehrte sonst beim ersten
@@ -2703,6 +2902,10 @@ def _load_show_impl(path: str | os.PathLike):
         # Fehlt der Block ganz, bleibt es beim ``[]`` ohne Warnung.
         patch_entries = data.get("patch", [])
         try:
+            _eigene_profile_bereitstellen(data)       # VIZ-116, vor dem Patch
+        except Exception as e:
+            _lenient("load eigene_profile error", e)
+        try:
             _replace_patch_from_data(state, patch_entries)
         except Exception as e:
             _lenient("load patch error", e)
@@ -2753,6 +2956,10 @@ def _load_show_impl(path: str | os.PathLike):
         try:
             from . import las28_ziele as _l28z
             _alt, _neu, _mehrdeutig = _las28_befund(data, _laser3w_fids)
+            # UI-148: Programmer-Werte werden nicht geladen — „nicht umgesetzt"
+            # nur fuer das melden, was es danach noch gibt.
+            _mehrdeutig -= _las28_befund(
+                {"programmer": data.get("programmer")}, _laser3w_fids)[2]
             # LAS-47: Effekt-/Regel-Ziele und VC-Bindungen sind ebenfalls
             # Merkmale (``laser_twist#2/#3`` alt, ``laser_twist_y`` neu).
             # Pruefung: ``#2`` ist am L2600 auch neu gueltig, deshalb erst die
@@ -2775,42 +2982,19 @@ def _load_show_impl(path: str | os.PathLike):
             state._las28_ungesichert = True     # QA-121
             print(f"[show_file] SH-LASER3W flip classification failed: {e}")
 
+    # UI-148: der Programmer startet nach jedem Laden (Show oeffnen, Neustart,
+    # Auto-Save-Wiederherstellung, aeltere Version) LEER — sonst gingen Lampen an,
+    # die niemand angefasst hat. Der Block ``programmer`` der Datei wird bewusst
+    # nicht uebernommen; er darf nie auch nur kurz in ``state.programmer`` stehen,
+    # weil der Render-Thread ihn sofort ausgaebe. Als LAS-28-Merkmal zaehlt der
+    # rohe Block oben weiterhin mit.
+    # Der Flush bleibt: er nimmt stehengebliebene Werte der Vorshow von den
+    # Kanaelen des neuen Patches (das reset-first nullt die Universes nicht).
+    state.programmer = {}
     try:
-        programmer = data.get("programmer", {}) or {}
-        cleaned = {}
-        for fid_raw, attrs in programmer.items():
-            try:
-                fid = int(fid_raw)
-            except Exception as _e:
-                _melde_still("show.programmer", _e, text=f"Geraet {fid_raw!r}")   # STAB-31
-                continue
-            if not isinstance(attrs, dict):
-                _melde_still("show.programmer", text=f"Geraet {fid_raw}: kein Objekt")   # STAB-31
-                continue
-            # STAB-18: int(v) PRO Wert kapseln — ein einzelner kaputter Wert
-            # (None/Liste/nicht-numerisch) darf nur diesen Eintrag ueberspringen,
-            # nicht den GESAMTEN Programmer aller Fixtures loeschen (Verlust-
-            # Amplifikation). Analog zur schon vorhandenen fid-/attrs-Isolation.
-            # A3D-19: OverflowError mitfangen — json.loads('1e999') ergibt
-            # float('inf'), und int(inf) wirft OverflowError (NICHT ValueError);
-            # ohne den Fang riss der eine Wert bisher den ganzen Programmer mit.
-            vals = {}
-            for a, v in attrs.items():
-                try:
-                    vals[str(a)] = int(v)
-                except (TypeError, ValueError, OverflowError) as _e:
-                    _melde_still("show.programmer", _e, text=f"Geraet {fid} {a}")   # STAB-31
-                    continue
-            # CDX-18: fan<-dimmer VOR dem gleich folgenden _flush_all_to_dmx(),
-            # sonst zeigte der Luefter unmittelbar nach dem Laden weiter 0.
-            _fill_fan_from_dimmer(vals, fid, _euron10_fids)
-            _las28_twist_nachziehen(vals, fid, _laser3w_fids, _las28_kopf1)
-            cleaned[fid] = vals
-        state.programmer = cleaned
         state._flush_all_to_dmx()
     except Exception as e:
-        _lenient("load programmer error", e)
-        state.programmer = {}
+        _lenient("flush after load error", e)
 
     # Basis-Level (PAR-Grundhelligkeit o. ä.) NACH dem Patch laden und den
     # Render-Plan neu bauen, damit die Basis im Default-Frame landet.
@@ -2994,6 +3178,28 @@ def _load_show_impl(path: str | os.PathLike):
                         "umgesetzt (Speicherstand vor/nach LAS-28 nicht erkennbar)"))
     except Exception as e:
         _lenient("load function manager error", e)
+
+    # VJ-5: Clip-Bank (Plaetze -> Clip-Funktionen). Nach den Funktionen, damit
+    # der Bank-Stand fuer den Renderer die Clips schon findet. Fehlt der Block
+    # (Alt-Show), bleibt die Bank leer — die Bildschirme zeigen wie bisher
+    # ihren ``vj_inhalt``.
+    try:
+        from src.core.vj import clipbank as _clipbank
+        _bank = data.get("vj_clipbank")
+        if getattr(state, "_session", None) is None:     # Attrappe ohne Show-DB
+            _bank = None
+            raise _KeinShowDb
+        if _bank is not None and not isinstance(_bank, list):
+            _lenient("Clip-Bank-Block übersprungen",
+                     TypeError(f"'vj_clipbank' ist {type(_bank).__name__}, "
+                               "erwartet Liste"))
+            _bank = []
+        _clipbank.aus_liste(state, _bank or [], melde=_lenient)
+        _clipbank.melden(state)
+    except _KeinShowDb:
+        pass
+    except Exception as e:
+        _lenient("load vj_clipbank error", e)
 
     # CDX-18: fan<-dimmer in allen Sequence-Schritt-Werten (SequenceStep.values
     # nutzt STRING-fid-Keys — _fill_fan_from_dimmer normalisiert via int()).

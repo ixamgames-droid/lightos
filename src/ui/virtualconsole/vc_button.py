@@ -10,10 +10,12 @@ from PySide6.QtWidgets import (QDialog, QFormLayout, QLineEdit, QComboBox,
                                 QCheckBox)
 from PySide6.QtCore import Qt, QRect, QRectF
 from PySide6.QtGui import (QPainter, QColor, QFont, QPen, QPainterPath,
-                           QPixmap, QMovie, QImageReader, QLinearGradient, QBrush)
+                           QPixmap, QMovie, QImageReader, QLinearGradient, QBrush,
+                           QFontMetricsF)
 from .vc_widget import VCWidget
 from .vc_style import paint_button_surface, RADIUS as VC_RADIUS
 from src.core.show import vc_assets   # VC-IMG: Button-Hintergrundbild/GIF-Assets
+from src.ui.abbau import abbau_still
 
 _SNAPSHOTS_FILE = os.path.join(app_data_dir(), "snapshots.json")
 
@@ -307,6 +309,10 @@ class ButtonAction(str, Enum):
     # VCB-48: oeffnet/schliesst ein Pop-up-Feld (VCFrame mit popup=True) ueber
     # dessen stabile Kennung ``popup_target``. Dieselbe Taste schliesst wieder.
     POPUP_TOGGLE = "PopupToggle"
+    # VJ-1f: Bildschirm-Fixtures (Monitor/Beamer) schwarz — alle oder einzelne
+    # (``bildschirm_fids``), einrastend oder nur gehalten (``bildschirm_modus``).
+    # Wirkt nur auf die Bildschirm-Ausgabe, nie auf DMX-Lampen.
+    BILDSCHIRM_SCHWARZ = "BildschirmSchwarz"
 
 
 # Benutzerfreundliche deutsche Labels für die Aktions-Auswahl (statt der rohen
@@ -323,6 +329,7 @@ BUTTON_ACTION_LABELS: list[tuple[str, str]] = [
     (ButtonAction.STOP_ALL,        "Alles stoppen"),
     (ButtonAction.STOP_EFFECTS,    "Effekte stoppen (Tempo bleibt)"),
     (ButtonAction.BLACKOUT,        "Blackout"),
+    (ButtonAction.BILDSCHIRM_SCHWARZ, "Bildschirm schwarz (VJ)"),
     (ButtonAction.LASER_ARM,       "Laser scharf/unscharf"),
     (ButtonAction.LASER_ESTOP,     "Laser NOT-AUS"),
     (ButtonAction.LASER_PATTERN,   "Laser-Muster abrufen"),
@@ -389,6 +396,24 @@ def _clear_target_blackout_slot(slot) -> None:
     except Exception:
         pass
     _loese_halte_blackout(slot)
+    _loese_bildschirm_schwarz(slot)
+
+
+def _loese_bildschirm_schwarz(slot) -> None:
+    """VJ-1f: „Bildschirm schwarz“ einer geloeschten/umgestellten Taste
+    freigeben — sonst bliebe der Bildschirm ohne gedrueckte Taste schwarz."""
+    try:
+        from src.core.app_state import get_state
+        get_state().vj_schwarz_halten(slot, False)
+    except Exception:
+        pass
+
+
+#: VJ-1f: Tasten-Modi der Aktion „Bildschirm schwarz“.
+BILDSCHIRM_MODI: list[tuple[str, str]] = [
+    ("latch", "Einrasten (an/aus)"),
+    ("flash", "Nur gehalten (Flash)"),
+]
 
 
 def _loese_halte_blackout(slot) -> None:
@@ -404,6 +429,112 @@ def _loese_halte_blackout(slot) -> None:
             om.halte_blackout(slot, False)
     except Exception:
         pass
+
+
+# ── UI-138: Beschriftung einpassen ─────────────────────────────────────────
+# Die Beschriftung stand immer in fester Schrift „Segoe UI 9 bold" mit
+# Zeilenumbruch im Tastenrechteck. Ein Wort, breiter als die Taste, wurde links
+# und rechts abgeschnitten („PAR egenboge", „uflic"); zu viele Zeilen liefen
+# oben und unten heraus. Jetzt: die Schrift schrittweise bis 7 pt verkleinern,
+# bis der umbrochene Text passt. Reicht das nicht, bricht ein zu langes Wort mit
+# Bindestrich um und die letzte Zeile endet mit „…" — der Volltext steht dann im
+# Tooltip. Kurze Texte bleiben Zeichen fuer Zeichen wie bisher (9 pt, derselbe
+# drawText-Aufruf). Die gespeicherte Show bleibt unberuehrt (nur Anzeige).
+BESCHRIFTUNG_FAMILIE = "Segoe UI"
+BESCHRIFTUNG_STUFEN = (9.0, 8.5, 8.0, 7.5, 7.0)
+BESCHRIFTUNG_FLAGS = Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap
+# Gemessen wird gegen ein um 1 px eingerueckten Rechteck — Kanten-Pixel der
+# Glyphen sollen nicht auf dem Tastenrand landen.
+_BESCHRIFTUNG_RAND = 1
+# Nachbesserung UI-138: Bei der Ausgangsschrift (9 pt) gilt das alte Mass —
+# das ganze Textrechteck, und in der Hoehe darf der Zeilenkasten bis 2 px
+# ueberstehen. Das ist leerer Raum ueber den Grossbuchstaben (Oberlaenge 12,8 px,
+# Versalhoehe 8,6 px): sichtbar war dort nichts abgeschnitten. Sonst wuerden
+# zweizeilige kurze Texte wie „Farbe Blau" auf 64x40 ohne Not kleiner.
+_ALTES_MASS_LUFT = 2.0
+
+
+def beschriftung_schrift(pt: float) -> QFont:
+    f = QFont(BESCHRIFTUNG_FAMILIE)
+    f.setPointSizeF(pt)
+    f.setBold(True)
+    return f
+
+
+def _umbrechen(text: str, fm: QFontMetricsF, breite: float) -> tuple[list[str], bool]:
+    """Text zeilenweise so umbrechen, dass jede Zeile <= ``breite`` ist. Ein
+    Wort, das allein nicht passt, wird mit Bindestrich getrennt. Liefert
+    (Zeilen, ob ein Wort getrennt wurde)."""
+    zeilen: list[str] = []
+    getrennt = False
+    for absatz in text.split("\n"):
+        woerter = absatz.split()
+        if not woerter:
+            zeilen.append("")
+            continue
+        akt = ""
+        for wort in woerter:
+            kand = f"{akt} {wort}" if akt else wort
+            if fm.horizontalAdvance(kand) <= breite:
+                akt = kand
+                continue
+            if akt:
+                zeilen.append(akt)
+                akt = ""
+            while len(wort) > 1 and fm.horizontalAdvance(wort) > breite:
+                n = len(wort) - 1
+                while n > 1 and fm.horizontalAdvance(wort[:n] + "-") > breite:
+                    n -= 1
+                if len(wort) >= 4:              # kein einzelner Rest-Buchstabe
+                    n = max(1, min(n, len(wort) - 2))
+                zeilen.append(wort[:n] + "-")
+                wort = wort[n:]
+                getrennt = True
+            akt = wort
+        zeilen.append(akt)
+    return zeilen, getrennt
+
+
+def beschriftung_einpassen(text: str, breite: float, hoehe: float,
+                           geraet=None) -> tuple[QFont, str, object, bool]:
+    """Schrift und Text fuer eine Beschriftung im Rechteck ``breite``x``hoehe``.
+
+    Liefert (Schrift, zu zeichnender Text, drawText-Flags, gekuerzt). Reine
+    Funktion (``geraet`` = Paint-Device fuer die Masse, sonst Bildschirm)."""
+    def _fm(f):
+        return QFontMetricsF(f, geraet) if geraet is not None else QFontMetricsF(f)
+
+    w = max(1.0, float(breite) - 2 * _BESCHRIFTUNG_RAND)
+    h = max(1.0, float(hoehe) - 2 * _BESCHRIFTUNG_RAND)
+    erste = beschriftung_schrift(BESCHRIFTUNG_STUFEN[0])
+    if not text:
+        return erste, text, BESCHRIFTUNG_FLAGS, False
+    # Ausgangsschrift: altes Mass (siehe ``_ALTES_MASS_LUFT``) — was bisher
+    # vollstaendig zu sehen war, bleibt Zeichen fuer Zeichen gleich.
+    voll_w, voll_h = max(1.0, float(breite)), max(1.0, float(hoehe))
+    br = _fm(erste).boundingRect(QRectF(0, 0, voll_w, voll_h), BESCHRIFTUNG_FLAGS, text)
+    if br.width() <= voll_w + 0.01 and br.height() <= voll_h + _ALTES_MASS_LUFT:
+        return erste, text, BESCHRIFTUNG_FLAGS, False
+    for pt in BESCHRIFTUNG_STUFEN[1:]:
+        f = beschriftung_schrift(pt)
+        br = _fm(f).boundingRect(QRectF(0, 0, w, h), BESCHRIFTUNG_FLAGS, text)
+        if br.width() <= w + 0.01 and br.height() <= h + 0.01:
+            return f, text, BESCHRIFTUNG_FLAGS, False
+    # Kleinste Stufe reicht nicht: selbst umbrechen, notfalls kuerzen.
+    f = beschriftung_schrift(BESCHRIFTUNG_STUFEN[-1])
+    fm = _fm(f)
+    zeilen, getrennt = _umbrechen(text, fm, w)
+    platz = max(1, int((h + fm.leading()) // fm.lineSpacing()))
+    gekuerzt = getrennt
+    if len(zeilen) > platz:
+        rest = " ".join(z for z in zeilen[platz - 1:] if z)
+        zeilen = zeilen[:platz - 1] + [rest]
+        gekuerzt = True
+    letzte = zeilen[-1]
+    if fm.horizontalAdvance(letzte) > w:
+        zeilen[-1] = fm.elidedText(letzte, Qt.TextElideMode.ElideRight, w)
+        gekuerzt = True
+    return f, "\n".join(zeilen), Qt.AlignmentFlag.AlignCenter, gekuerzt
 
 
 def _badge_text_right_inset(has_gobo: bool, gobo_w: int, has_badge: bool,
@@ -466,6 +597,9 @@ class VCButton(VCWidget):
         # VCB-48: Kennung (popup_id) des Pop-up-Felds fuer POPUP_TOGGLE —
         # nicht der Name, damit Umbenennen die Verknuepfung nicht bricht.
         self.popup_target: str = ""
+        # VJ-1f: Ziel und Modus von BILDSCHIRM_SCHWARZ. Leer = alle Bildschirme.
+        self.bildschirm_fids: list[int] = []
+        self.bildschirm_modus: str = "latch"      # "latch" | "flash"
         # VCB-11: Ziel einer BLACKOUT-Taste — einzelne Geraete (fids) und/oder
         # Fixture-Gruppen (zur Laufzeit aufgeloest). Alles leer = globaler
         # Blackout wie bisher (alte Layouts ohne die Felder laden genau so).
@@ -1020,7 +1154,37 @@ class VCButton(VCWidget):
                 return True
         except Exception:
             pass
+        # UI-138: gekuerzte Beschriftung -> Volltext im Tooltip.
+        if e.type() == e.Type.ToolTip and self.beschriftung_gekuerzt():
+            from PySide6.QtWidgets import QToolTip
+            QToolTip.showText(e.globalPos(), self.beschriftung_tooltip(), self)
+            return True
         return super().event(e)
+
+    # ── UI-138: Beschriftung einpassen ───────────────────────────────────────
+    def _beschriftung(self, text_rect: QRect, text: str):
+        """(Schrift, Text, Flags) fuer die Beschriftung — zwischengespeichert
+        je (Text, Groesse des Textrechtecks)."""
+        key = (text, text_rect.width(), text_rect.height(), self.logicalDpiY())
+        cache = getattr(self, "_beschriftung_cache", None)
+        if cache is None or cache[0] != key:
+            f, t, flags, gekuerzt = beschriftung_einpassen(
+                text, text_rect.width(), text_rect.height(), self)
+            cache = (key, f, t, flags, gekuerzt)
+            self._beschriftung_cache = cache
+        return cache[1], cache[2], cache[3]
+
+    def beschriftung_gekuerzt(self) -> bool:
+        """True, wenn die Beschriftung zuletzt nicht vollstaendig passte."""
+        cache = getattr(self, "_beschriftung_cache", None)
+        return bool(cache and cache[4] and cache[0][0])
+
+    def beschriftung_tooltip(self) -> str:
+        """Volltext der Beschriftung (plus eigener Tooltip, falls gesetzt)."""
+        cache = getattr(self, "_beschriftung_cache", None)
+        voll = cache[0][0] if cache else self.caption
+        eigen = self.toolTip()
+        return f"{voll}\n\n{eigen}" if eigen else voll
 
     # ── UI-129: Sternchen „Effekt live bearbeitet" ───────────────────────────
     def live_stern_fid(self):
@@ -1389,6 +1553,7 @@ class VCButton(VCWidget):
         """VCB-11: eigenen gezielten Blackout freigeben (no-op wenn keiner)."""
         _clear_target_blackout_slot(id(self))
 
+    @abbau_still
     def hideEvent(self, event):
         super().hideEvent(event)
         # VCB-11: BEWUSST keine Teil-Blackout-Freigabe hier. hideEvent kommt auch,
@@ -1599,6 +1764,8 @@ class VCButton(VCWidget):
         if f is None or not f.popup_offen():
             return False
         cv = self._find_canvas()
+        if cv is not None and hasattr(cv, "bank_sichtbar"):
+            return bool(cv.bank_sichtbar(f))   # VCB-45: geloeste Bank sichtbar
         if cv is not None and hasattr(cv, "on_active_bank"):
             return bool(cv.on_active_bank(f))
         return True
@@ -1614,8 +1781,11 @@ class VCButton(VCWidget):
             vc_popup.hinweis(self, vc_popup.HINWEIS_ZIEL_FEHLT)
             return
         cv = self._find_canvas()
-        if (cv is not None and hasattr(cv, "on_active_bank")
-                and not cv.on_active_bank(f)):
+        # VCB-45: ein Feld im Fenster einer geloesten Bank ist sichtbar und
+        # darf umgeschaltet werden, auch wenn oben eine andere Seite steht.
+        sichtbar = getattr(cv, "bank_sichtbar", None) or getattr(
+            cv, "on_active_bank", None)
+        if sichtbar is not None and not sichtbar(f):
             # Feld liegt auf einer anderen Bank: nichts unsichtbar umschalten.
             vc_popup.hinweis(self, vc_popup.HINWEIS_FELD_ANDERE_BANK)
             return
@@ -1773,6 +1943,18 @@ class VCButton(VCWidget):
                 # zurueck, was diese Taste gesetzt hat. Steht der Blackout am
                 # Pult oder haelt ihn eine andere Taste, bleibt es dunkel.
                 state.output_manager.halte_blackout(id(self), bool(press))
+            return
+
+        if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+            # VJ-1f: nur die Bildschirm-Ausgabe; eigener Halter je Taste (wie
+            # VCB-43) — Loslassen/Ausrasten nimmt nur das eigene Schwarz zurueck.
+            slot = id(self)
+            if self.bildschirm_modus == "flash":
+                state.vj_schwarz_halten(slot, bool(press), self.bildschirm_fids)
+            elif press:
+                state.vj_schwarz_halten(slot, not state.vj_schwarz_gehalten(slot),
+                                        self.bildschirm_fids)
+            self.update()
             return
 
         if self.action == ButtonAction.STOP_ALL:
@@ -2271,6 +2453,9 @@ class VCButton(VCWidget):
         try:
             if self.action == ButtonAction.POPUP_TOGGLE:
                 return self.popup_offen()    # VCB-48: offen = Taste leuchtet
+            if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+                from src.core.app_state import get_state as _gs
+                return _gs().vj_schwarz_gehalten(id(self))
             if self.action == ButtonAction.FREEZE:
                 # EINE Quelle: der globale Freeze-Zustand (er friert den Tempo-Bus
                 # mit, die Anzeige darf also nicht mehr am Bus haengen).
@@ -2358,8 +2543,6 @@ class VCButton(VCWidget):
             p.drawRoundedRect(brect, br, br)
 
         p.setPen(self._fg_color)
-        font = QFont("Segoe UI", 9, QFont.Weight.Bold)
-        p.setFont(font)
 
         # Snapshot-Index anzeigen wenn Snapshot-Aktion
         display = self.caption
@@ -2384,11 +2567,14 @@ class VCButton(VCWidget):
         _mz_h = 16
         if _modify and face.height() >= 3 * _mz_h:
             text_rect = text_rect.adjusted(0, 0, 0, -(_mz_h + 2))
-        p.drawText(text_rect, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, display)
+        # UI-138: Schrift/Text passend zum Textrechteck (je Taste zwischen-
+        # gespeichert — gesucht wird nur bei neuem Text oder neuer Groesse).
+        font, display, _tflags = self._beschriftung(text_rect, display)
+        p.setFont(font)
+        p.drawText(text_rect, _tflags, display)
         # UI-129: belegte Flaeche der Beschriftung (mit IHRER Schrift gemessen) —
         # das Live-Sternchen weicht ihr aus.
-        _text_bb = (p.boundingRect(text_rect, Qt.AlignmentFlag.AlignCenter
-                                   | Qt.TextFlag.TextWordWrap, display)
+        _text_bb = (p.boundingRect(text_rect, _tflags, display)
                     if display else None)
 
         # Gobo-Icon (oben rechts), wenn dieser Button einen Gobo setzt.
@@ -2425,6 +2611,8 @@ class VCButton(VCWidget):
             bar_color = QColor("#ff2222")
         elif self.action == ButtonAction.LASER_ESTOP:
             bar_color = QColor("#ff2222")
+        elif self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+            bar_color = QColor("#3a6cff")      # VJ-1f: Bildschirm-Familie
         elif self.action == ButtonAction.LASER_PATTERN:
             # LAS-18: Laser-Muster-Abruf = gedämpftes Lila (Laser-Familie).
             bar_color = QColor("#a371f7")
@@ -2728,6 +2916,34 @@ class VCButton(VCWidget):
             "Welches Pop-up-Feld diese Taste öffnet und wieder schließt. Ein Rahmen "
             "wird in seinen Einstellungen zum Pop-up-Feld.")
 
+        # VJ-1f: „Bildschirm schwarz“ — Ziel (alle oder ein Bildschirm) und Modus.
+        bs_ziel_combo = QComboBox()
+        bs_ziel_combo.addItem("Alle Bildschirme", -1)
+        try:
+            from src.core.app_state import get_state as _gs_bs
+            from src.core.vj.bildschirm_profil import ist_bildschirm as _ist_bs
+            for _fx in _gs_bs().get_patched_fixtures():
+                if _ist_bs(_fx):
+                    bs_ziel_combo.addItem(
+                        f"{getattr(_fx, 'label', '') or 'Bildschirm'} (#{_fx.fid})",
+                        int(_fx.fid))
+        except Exception:
+            pass
+        _bs_ist = self.bildschirm_fids[0] if self.bildschirm_fids else -1
+        if _bs_ist != -1 and bs_ziel_combo.findData(_bs_ist) < 0:
+            bs_ziel_combo.addItem(f"(Bildschirm #{_bs_ist} nicht gepatcht)", _bs_ist)
+        bs_ziel_combo.setCurrentIndex(max(0, bs_ziel_combo.findData(_bs_ist)))
+        bs_ziel_combo.setToolTip(
+            "Welcher Bildschirm schwarz wird. „Alle Bildschirme“ wirkt auch auf "
+            "später gepatchte. DMX-Lampen bleiben unberührt.")
+        bs_modus_combo = QComboBox()
+        for _k, _lbl in BILDSCHIRM_MODI:
+            bs_modus_combo.addItem(_lbl, _k)
+        bs_modus_combo.setCurrentIndex(max(0, bs_modus_combo.findData(self.bildschirm_modus)))
+        bs_modus_combo.setToolTip(
+            "Einrasten: ein Druck schwarz, der nächste wieder an. "
+            "Nur gehalten: schwarz, solange die Taste gedrückt ist.")
+
         # LAS-18: Auswahl des Laser-Musters (PaletteType.LASER) für LASER_PATTERN.
         laser_pal_combo = QComboBox()
         laser_pal_combo.setEditable(True)
@@ -2885,6 +3101,7 @@ class VCButton(VCWidget):
         LP = ButtonAction.LASER_PATTERN   # LAS-18: Laser-Muster abrufen
         BO = ButtonAction.BLACKOUT        # VCB-11: Blackout mit optionalem Ziel
         PT = ButtonAction.POPUP_TOGGLE    # VCB-48: Pop-up-Feld öffnen/schließen
+        BS = ButtonAction.BILDSCHIRM_SCHWARZ  # VJ-1f: Bildschirm schwarz
 
         # VCB-44: ob ein Blackout OHNE Ziel ausdruecklich bestaetigt wurde
         # (Rueckfrage beim OK des Dialogs). ``apply`` liest es.
@@ -2903,6 +3120,15 @@ class VCButton(VCWidget):
                 act.blockSignals(False)
             self.action = _neu
             self.popup_target = (popup_combo.currentData() or "") if _neu == PT else ""
+            # VJ-1f: ein gehaltenes Schwarz dieser Taste freigeben (Ziel/Modus/
+            # Aktion koennten sich gerade geaendert haben), dann neu uebernehmen.
+            _loese_bildschirm_schwarz(id(self))
+            if _neu == BS:
+                _bz = bs_ziel_combo.currentData()
+                self.bildschirm_fids = [int(_bz)] if _bz not in (None, -1) else []
+                self.bildschirm_modus = bs_modus_combo.currentData() or "latch"
+            else:
+                self.bildschirm_fids, self.bildschirm_modus = [], "latch"
             try:
                 _fid = int(slot.text())
                 self.function_id = _fid if _fid >= 0 else None
@@ -3009,6 +3235,8 @@ class VCButton(VCWidget):
                 blackout_editor:  a == BO,
                 laser_pal_combo:  a == LP,
                 popup_combo:      a == PT,
+                bs_ziel_combo:    a == BS,
+                bs_modus_combo:   a == BS,
                 bus_combo:        a in (TB, SB, AB),
                 edit_slot_edit:   a in (FT, FF, EA),
                 exclusive_cb:     a in (FT, FF),
@@ -3045,6 +3273,8 @@ class VCButton(VCWidget):
             blackout_editor.changed.connect(lambda *_: _live())
             laser_pal_combo.currentTextChanged.connect(lambda *_: _live())
             popup_combo.currentIndexChanged.connect(lambda *_: _live())
+            bs_ziel_combo.currentIndexChanged.connect(lambda *_: _live())
+            bs_modus_combo.currentIndexChanged.connect(lambda *_: _live())
             bus_combo.currentIndexChanged.connect(lambda *_: _live())
             edit_slot_edit.textChanged.connect(lambda *_: _live())
             exclusive_cb.toggled.connect(lambda *_: _live())
@@ -3064,6 +3294,8 @@ class VCButton(VCWidget):
             "update_visibility": update_visibility,
             "action_combo": act,
             "popup_combo": popup_combo,
+            "bs_ziel_combo": bs_ziel_combo,
+            "bs_modus_combo": bs_modus_combo,
             "pad_combo": pad_style_combo,
             "ueberschneidungs_hinweis": ueberschn_hinweis,
             "top": [("Beschriftung:", cap), ("Aktion:", act)],
@@ -3079,6 +3311,8 @@ class VCButton(VCWidget):
                     ("Blackout-Ziel:", blackout_editor),
                     ("Laser-Muster (Palette):", laser_pal_combo),
                     ("Pop-up-Feld:", popup_combo),
+                    ("Bildschirm:", bs_ziel_combo),
+                    ("Tasten-Modus (Bildschirm):", bs_modus_combo),
                     ("Tempo-Bus:", bus_combo),
                     ("Live-Edit-Slot:", edit_slot_edit),
                     ("Exklusiv:", exclusive_cb),
@@ -3328,6 +3562,10 @@ class VCButton(VCWidget):
         # VCB-48: nur bei der Pop-up-Taste — andere Tasten bleiben byte-gleich.
         if self.action == ButtonAction.POPUP_TOGGLE:
             d["popup_target"] = self.popup_target
+        # VJ-1f: nur bei „Bildschirm schwarz“ — andere Tasten bleiben byte-gleich.
+        if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
+            d["bildschirm_fids"] = list(self.bildschirm_fids)
+            d["bildschirm_modus"] = self.bildschirm_modus
         # VCB-11: Ziel der Blackout-Taste (leer = global).
         d["blackout_fids"] = list(self.blackout_fids)
         jetzt = self._blackout_ziele_nachziehen()   # VCB-42: Umbenanntes mitnehmen
@@ -3418,6 +3656,19 @@ class VCButton(VCWidget):
         self.laser_palette = d.get("laser_palette", "")
         _pt = d.get("popup_target", "")
         self.popup_target = _pt if isinstance(_pt, str) else ""
+        # VJ-1f: fehlende/kaputte Felder = alle Bildschirme, einrastend.
+        _bsf = []
+        _bsf_roh = d.get("bildschirm_fids", None)
+        for i in (_bsf_roh if isinstance(_bsf_roh, (list, tuple)) else []):
+            try:
+                iv = int(i)
+            except (TypeError, ValueError):
+                continue
+            if iv not in _bsf:
+                _bsf.append(iv)
+        self.bildschirm_fids = _bsf
+        _bsm = d.get("bildschirm_modus", "latch")
+        self.bildschirm_modus = _bsm if _bsm in ("latch", "flash") else "latch"
         # VCB-11: Blackout-Ziel; fehlende Felder (altes Layout) = globaler Blackout.
         _bf = []
         _bf_roh = d.get("blackout_fids", None)

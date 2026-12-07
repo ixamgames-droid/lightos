@@ -12,7 +12,7 @@ von keinem Generator erzeugt wird. Lege den Effekt wie unten beschrieben selbst 
 die Zielwerte sind:
 
 - Effekt: **Farb wechsel**
-- Algorithmus: **Color Fade**
+- Algorithmus: **Farbüberblendung** (in der Show-Datei `Color Fade`)
 - Farben: **Weiß → Rot**
 - Tempo-Bus: **Global**
 - Tempo-Multiplikator: **1×**
@@ -23,25 +23,25 @@ die Zielwerte sind:
 | Einstellung | Wirkung |
 |---|---|
 | **Fade ein+aus (s)** | Blendet den **gesamten Effekt** beim Starten und Stoppen ein oder aus. |
-| **Color Fade** | Überblendet während des laufenden Effekts weich von einer Farbe zur nächsten. |
+| **Farbüberblendung** | Überblendet während des laufenden Effekts weich von einer Farbe zur nächsten. |
 | **Übergangs-Pause** | Bestimmt, wie lange eine Farbe stehen bleibt, bevor übergeblendet wird. |
 | **Schweif (%)** | Erzeugt bei einem **Chase** nur einen nachlaufenden Schweif hinter dem Läufer. |
 
-Für einen laufenden Weiß-Rot-Farbverlauf wird daher **Color Fade + Übergangs-Pause**
+Für einen laufenden Weiß-Rot-Farbverlauf wird daher **Farbüberblendung + Übergangs-Pause**
 verwendet. Der Start-/Stop-Fade ist davon unabhängig.
 
-## 1. Matrix auf „Color Fade“ stellen
+## 1. Matrix auf „Farbüberblendung“ stellen
 
 1. Öffne **Programmer → Matrix**. Eine gespeicherte Matrix behält dabei ihr
    Raster, egal was im Programmer gewählt ist — neue Geräte bekommt sie nur über
    **Auswahl übernehmen**.
 2. Wähle den vorhandenen Effekt, beispielsweise **Farb wechsel**.
-3. Stelle **Algorithmus** auf **Color Fade**.
+3. Stelle **Algorithmus** auf **Farbüberblendung**.
 4. Lasse den Stil auf **RGB** oder **RGBW**.
 5. Stelle unter **Bewegung & Parameter** die **Übergangs-Pause auf 0,00**.
 6. Speichere den Matrix-Effekt.
 
-![Algorithmus Color Fade](img/01_algorithmus_color_fade.png)
+![Algorithmus Farbüberblendung](img/01_algorithmus_color_fade.png)
 
 `0,00` bedeutet: Die komplette Zeit zwischen zwei Farbpunkten wird zum
 Überblenden verwendet. Es gibt keinen harten Farbsprung.
@@ -94,7 +94,7 @@ sollen, setze im Matrix-Editor **Einblenden** und **Ausblenden** auf `0,00 s`.
 
 ## Für neue Effekte merken
 
-1. Im Matrix-Editor **Color Fade** als Algorithmus wählen und **💾 Speichern**.
+1. Im Matrix-Editor **Farbüberblendung** als Algorithmus wählen und **💾 Speichern**.
    (Das Fenster beim Ziehen auf die VC hat keine Algorithmus-Wahl.)
 2. Die Matrix auf die virtuelle Konsole ziehen und im Fenster **„Effekt einrichten"**
    **„Farben ändern…"** und **„Tempo-Multiplikator (×½ ×2)…"** ankreuzen. Nicht

@@ -45,6 +45,12 @@ Hilfen:
   **Bearbeiten…** (oder Doppelklick auf eine Zeile; am Touchscreen: Zeile lange drücken) öffnet
   *Gerät bearbeiten* (Label, Modus, Universum, DMX-Adresse, bei Movern auch Pan/Tilt invertieren/tauschen,
   bei Lasern die Laser-Ausrichtung — siehe unten).
+  Mehrkopf-Geräte bekommen beim Patchen ihre Kopf-Gruppe *Label* · Köpfe — ein Panel mit
+  hinterlegter Rasterform gleich als Rechteck (z. B. 12 × 4) nach Pixel-Reihenfolge und
+  Montage, alle anderen als eine Zeile. Stellst du bei einem Panel Pixel-Reihenfolge oder
+  Montage nachträglich um, fragt LightOS beim Speichern, ob diese Gruppe neu aufgebaut werden
+  soll (**Nein** ist vorgewählt; Strg+Z nimmt Änderung und Neuaufbau zusammen zurück).
+  Details: [Gruppen und Matrizen](../anleitung_gruppen_matrizen/ANLEITUNG_GRUPPEN_MATRIZEN.md).
 - Die Leiste **„Belegte DMX-Kanäle — Universum:"** unten (mit der Universum-Auswahl direkt daneben)
   zeigt pro Universum als farbige Blöcke, welche Kanäle belegt sind. **Adresskonflikte** erkennst du
   direkt in der **Tabelle**: betroffene Zeilen werden rot eingefärbt und die FID mit **⚠** markiert.
@@ -182,10 +188,12 @@ oben rechts (Felder **Spalten:** und **Zeilen:**) bestimmst du die Anordnung.
 
 **Wichtig — Speichern:** Geänderte Platzierungen und Rastergröße werden **nicht** automatisch
 persistiert. Klick zum Sichern auf **Speichern** (LightOS bestätigt mit *„Gruppe … gespeichert."*).
-Ungespeicherte Änderungen gehen **ohne Rückfrage** verloren, sobald du die Gruppe wechselst,
-**Umbenennen**, **Ordner…**, **+ Neu**, **⧉ Matrizen zusammenlegen…** oder **Bearbeiten…** benutzt
-oder sich der Patch ändert —
-also vorher **Speichern**. (**Bearbeiten…** speichert seine eigenen Änderungen sofort.)
+Beim Wechsel von Gruppe, Reiter oder Sektion, bei **+ Neu**, **⧉ Matrizen zusammenlegen…** und
+**Bearbeiten…** sowie beim Schließen fragt LightOS bei ungespeicherten Änderungen nach:
+**Speichern**, **Verwerfen** oder **Zurück**. **Umbenennen** und **Ordner…** gelten sofort und
+lassen das Raster stehen. (**Bearbeiten…** speichert seine eigenen Änderungen sofort.)
+**↶ Rückgängig** / **↷ Wiederholen** über dem Raster (Strg+Z / Strg+Y im Editor) nehmen Änderungen
+an Raster und Rastergröße zurück, getrennt vom Rückgängig der Show.
 
 ![Fixture-Gruppe „Alle Mover" mit Raster](img/02_gruppen.png)
 

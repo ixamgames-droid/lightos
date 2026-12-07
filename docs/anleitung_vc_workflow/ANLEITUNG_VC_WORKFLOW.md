@@ -32,9 +32,9 @@ lassen sich auswählen / verschieben / per Rechtsklick bearbeiten.
 > **keinen** Dialog. Vor dem Editieren also sicherstellen, dass
 > „MIDI Lernen" **aus** ist (nur Umriss, nicht gefüllt).
 >
-> Nicht verwechseln: Der Eintrag **„🎹 MIDI Teach..."** (mit Tastatur-Emoji) ist eine
-> **separate Kontextmenü-Funktion** (Rechtsklick auf ein Widget) und öffnet erst dann
-> den eigentlichen Teach-Dialog mit APC-mini-Abbild.
+> Nicht verwechseln: Der gleichnamige Eintrag **„🎹 MIDI Lernen..."** im Kontextmenü
+> (Rechtsklick auf ein Widget, mit Tastatur-Emoji) ist eine **separate Funktion**: Er
+> schaltet nichts scharf, sondern öffnet den Lern-Dialog mit APC-mini-Abbild.
 
 ---
 
@@ -92,9 +92,9 @@ verdrahteten Knopfes führt LightOS dann durch den Aufbau:
   (beide Effekte am selben Regler, eine Gruppe/ein Tempo) oder **„Neues Widget daneben"**
   (lässt den Regler in Ruhe, legt ein eigenes Bedien-Element an).
 
-![Drop-Karte „Effekt einrichten"](img/17_drop_karte.png)
+![Drop-Karte „Effekt einrichten"](../anleitung_vc/img/03_drop_karte.png)
 
-![Widget-Galerie](img/18_widget_galerie.png)
+![Widget-Galerie](../anleitung_vc/img/04_widget_galerie.png)
 
 > Der in den folgenden Abschnitten gezeigte Weg über die **Bearbeiten-Toolbar** und das
 > **Doppelklick**-Einstellen bleibt weiterhin gültig — als **manueller Alternativweg**,
@@ -108,7 +108,7 @@ verdrahteten Knopfes führt LightOS dann durch den Aufbau:
    Canvas-Mitte. Bei Bedarf an die gewünschte Stelle **ziehen**.
 2. Die neue Taste **doppelklicken** → Dialog **„Button Einstellungen"**.
 
-![Button-Dialog](img/05_button_dialog.png)
+![Button-Dialog](../anleitung_vc/img/06_button_einstellungen.png)
 
 3. Feld **„Aktion:"** aufklappen und **„Funktion an/aus"** wählen (das ist der
    Umschalter — einmal drücken = an, nochmal = aus).

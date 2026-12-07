@@ -37,9 +37,11 @@ from src.ui.visualizer.visualizer_window import (
     install_scene_start_guard, max_beam_range_pref, create_dmx_push,
     strobe_mode_pref,
     apply_push_tier, quality_tier_pref,
+    create_screen_preview, screen_preview_active,
 )
 from src.ui.visualizer.visualizer_service import get_visualizer_service, VisualizerTarget
 from src.ui.weak_slots import weak_slot_fwd
+from src.ui.abbau import abbau_still
 
 
 class Visualizer3DView(QWidget):
@@ -220,6 +222,8 @@ class Visualizer3DView(QWidget):
         target_name = getattr(self, "_target_name", "live_view_mirror")
         # VIZ-71: eigener Push-Kanal je Seite (s. VisualizerWindow).
         self._dmx_push = create_dmx_push(self)
+        # VJ-1g: Bild der Bildschirme (eigener Takt, s. bildschirm_vorschau.py).
+        self._bildschirm_vorschau = create_screen_preview(self)
         self._target = VisualizerTarget(
             target_name, self._bridge.dmxBatch.emit,
             on_reset_interaction=self._reset_own_interaction_state,
@@ -387,6 +391,7 @@ class Visualizer3DView(QWidget):
         target = getattr(self, "_target", None)
         if svc is not None and target is not None:
             svc.set_target_active(target, True)
+        screen_preview_active(self, True)         # VJ-1g
         # A3D-23: Ein Wechsel der Render-Qualitaet laedt nur die AKTIVEN Targets
         # neu (`reload_all_targets` filtert auf `t.active`) — dieser Spiegel ist
         # im 2D-Modus/auf einem anderen Tab aber inaktiv und wird uebersprungen.
@@ -442,6 +447,7 @@ class Visualizer3DView(QWidget):
         target = getattr(self, "_target", None)
         if svc is not None and target is not None:
             svc.set_target_active(target, False)
+        screen_preview_active(self, False)        # VJ-1g
         try:
             self._bridge.dispose()
         except Exception:
@@ -555,6 +561,7 @@ class VisualizerPopoutWindow(QMainWindow):
         except Exception:
             pass
 
+    @abbau_still
     def closeEvent(self, event):
         # Deterministischer Teil des Teardowns; idempotent gegen doppelte
         # Zustellung (Fenster-X UND Owner-seitiges close()). Die eigentliche

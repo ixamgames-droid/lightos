@@ -32,6 +32,13 @@ entstehen aus dem Code am echten Bildschirm
    eine Lage haben, erscheinen sofort im Raum. Die Statuszeile unten zählt mit:
    „13 Fixture(s) in Szene | 8 Bühnen-Elemente".
 
+> **Rechner ohne Grafikbeschleunigung (VIZ-115):** Beim Start prüft LightOS unter Linux
+> in einem kurzen Testprozess, ob die Grafik WebGL kann. Geht es nur ohne Beschleunigung,
+> öffnet sich die 3D-Ansicht mit Software-Grafik (langsamer, Qualitätsstufe automatisch
+> niedrig) und die Statuszeile sagt das. Geht es gar nicht, bleibt die 2D-Bühne stehen und
+> eine Meldung erklärt den Grund — die App läuft weiter. Schalter für Fachleute:
+> `LIGHTOS_3D_PROBE=0` (keine Prüfung), `LIGHTOS_3D_ERZWINGEN=1` (3D trotzdem laden).
+
 ## Ansehen und Bauen
 
 Der Visualizer hat **zwei Modi**:
@@ -235,6 +242,33 @@ verschieben je Achse bzw. in der Höhe, die Ringe drehen (mit `Strg` frei, ohne 
 echten Aufbau angleichst, steht in [Moving Heads einmessen](../anleitung_einmessen/ANLEITUNG_EINMESSEN.md).
 Mehrere gewählte Geräte lassen sich über **⬄ Ausrichten** auf eine Linie legen,
 gleichmäßig verteilen oder als Reihe, Raster oder Kreis anordnen.
+
+### LED-Matrizen in ihrer Bauform
+
+Eine Matrix aus dem **LED-Matrix-Assistenten** (Patch → **LED-Matrix…**) steht im 3D in
+der Bauform und Größe aus ihrem Profil — Pixel Breite × Höhe, Fläche in cm, Bauform:
+
+| Bauform | So sieht sie aus | Maße |
+|---|---|---|
+| **Panel / Kachel** | Gehäuse mit quadratischen Pixeln | Breite × Höhe = Fläche, 5 cm tief |
+| **Pixel-Leiste / Stab** | flaches Profil ohne Rand | Breite × Höhe = Fläche, 2,5 cm tief |
+| **LED-Vorhang** | je Pixel-Spalte eine Bahn, Pixel als Punkte, oben eine Schiene | Breite × Höhe = Fläche |
+| **Ring** | Pixel rundum im Uhrzeigersinn ab oben, Zeile 1 außen | Breite = Außendurchmesser, Höhe = Breite des Pixel-Bands |
+| **Säule / Zylinder** | Pixel rundum ab vorne nach rechts, Zeile 1 oben | Breite = Durchmesser, Höhe = Höhe |
+
+- **Nummerierung wie in 2D:** Jedes Pixel sitzt im 3D an derselben Stelle wie in der
+  Vorschau des Assistenten und in der Gruppe **„… · Matrix“** — mit Verdrahtung
+  (Schlangenlinie) und Startecke.
+- **Große Matrizen (mehrere Universen):** Jeder Teil („T1“, „T2“ …) ist ein eigenes
+  Gerät, zeichnet seine Zeilen aber an ihrer Stelle in der **ganzen** Matrix. Setze
+  alle Teile einer Matrix auf **dieselbe Position** (gleiche `X`/`Y`/`Z` und Drehung),
+  dann setzt sich die Matrix von selbst zusammen.
+- **Geräte ohne Assistenten-Angaben** (alle Panels aus der Bibliothek) sehen aus wie
+  bisher. Ein Profil mit Bauform, aber ohne Fläche, bekommt 3 cm Pixelabstand.
+- **Viele Pixel:** Alle Pixel eines Teils werden in einem Rutsch gezeichnet. Ein
+  LED-Vorhang mit 40 × 80 Pixeln (20 Universen) braucht auf **Niedrig** gemessen etwa
+  13 ms je Bild (leere Bühne 8 ms; vorher mit Einzel-Pixeln 57 ms). Auf Niedrig haben
+  runde Pixel weniger Ecken, die Pixelzahl bleibt.
 
 ## Teil C — Kamera
 
@@ -470,11 +504,11 @@ der Live View gleichermaßen; nach dem Umstellen lädt die Szene einmal neu.
 Unter der Auswahl steht, welche Stufe gerade **aktiv** ist (bei „Automatisch" das
 Ergebnis der Erkennung).
 
-| Stufe | Lichtupdates | Bildschärfe (Pixeldichte) | Echte Lichter | Schlagschatten | Gobo-Muster | Beim Drehen der Kamera |
-|---|---|---|---|---|---|---|
-| **Niedrig** | 15 pro Sekunde | höchstens 1,25-fach | 4 hellste | 4, einfach | flacher Fleck | immer kurz gröber |
-| **Hoch** (Standard) | 30 pro Sekunde | höchstens 2-fach | 8 hellste | 8, weich | projiziert (echte Lichter) | gröber nur, wenn die Grafikkarte nicht nachkommt (sie verpasst regelmäßig Bilder gegenüber dem Bildschirmtakt) |
-| **Maximal** | 44 pro Sekunde | volle Bildschirmdichte | 16 hellste | 16, weich | projiziert (echte Lichter) | nie gröber |
+| Stufe | Lichtupdates | Bildschärfe (Pixeldichte) | Echte Lichter | Schlagschatten | Gobo-Muster | Lichtkegel | Beim Drehen der Kamera |
+|---|---|---|---|---|---|---|---|
+| **Niedrig** | 15 pro Sekunde | höchstens 1,25-fach | 4 hellste | 4, einfach | flacher Fleck | wie bisher (harter Rand) | immer kurz gröber |
+| **Hoch** (Standard) | 30 pro Sekunde | höchstens 2-fach | 8 hellste | 8, weich | projiziert (echte Lichter) | weicher Rand | gröber nur, wenn die Grafikkarte nicht nachkommt (sie verpasst regelmäßig Bilder gegenüber dem Bildschirmtakt) |
+| **Maximal** | 44 pro Sekunde | volle Bildschirmdichte | 16 hellste | 16, weich | projiziert (echte Lichter) | weicher Rand + Schatten im Strahl (8 hellste Kegel) | nie gröber |
 
 **Echte Lichter** heißt: so viele Strahlen beleuchten höchstens gleichzeitig die
 Umgebung (siehe [Was bei großen Rigs anders aussieht](#was-bei-großen-rigs-anders-aussieht)).
@@ -505,6 +539,43 @@ Kegel, Bodenflecken und Linsen zeigen alle Geräte auf jeder Stufe.
   Kamera-Ansicht (Oben, Vorne, …) zählt nicht als Fahrt.
 - **Maximal** nur auf einer starken Desktop-Grafikkarte wählen. Ruckelt die
   Ansicht, zurück auf **Hoch**.
+- **Weicher Kegelrand (ab Hoch):** ein Lichtkegel ist in der Mitte am
+  hellsten und läuft zu seinem Rand hin weich aus, wie ein Strahl im Dunst.
+  Schaut man von unten oder oben längs in den Strahl, bleibt er hell. Auf
+  **Niedrig** sieht der Kegel genau aus wie bisher.
+- **Schatten im Strahl (nur Maximal):** steht ein Bühnenkörper (Podest, Box,
+  Traverse, Wand) nur teilweise im Kegel, ist der Strahl dahinter dunkel —
+  der Körper schneidet einen Schatten in den sichtbaren Lichtkegel. Das gilt
+  für die **8 hellsten** Kegel und je Kegel für die **4 nächsten** Körper;
+  Mehrkopf-Geräte (Bars, Spider) bleiben ohne. Trifft die Strahl-Mitte einen
+  Körper, endet der Kegel wie bisher dort. Nur Darstellung — an der
+  DMX-Ausgabe ändert sich nichts.
+
+## Bildschirme und Beamer im 3D
+
+Ein gepatchter Bildschirm (siehe
+[Ausgabe einrichten → Bildschirm anlegen](../anleitung_ausgabe_einrichten/ANLEITUNG.md#bildschirm-anlegen-und-ausgabe-einschalten))
+steht in der 3D-Ansicht als **senkrechte Bildfläche** in seiner Größe (Breite
+und Höhe aus „Bildschirm einstellen…“). Feine Linien zeigen seine Bereiche
+(z. B. 2 × 2). Die Fläche zeigt **dasselbe Bild wie das Ausgabefenster**,
+verkleinert:
+
+| Stufe | Bildgröße in der Vorschau | Bilder pro Sekunde |
+|---|---|---|
+| **Niedrig** | 64 × 36 | 6 |
+| **Hoch** | 128 × 72 | 10 |
+| **Maximal** | 160 × 90 | 15 |
+
+- Ist die 3D-Ansicht sichtbar, rechnet LightOS das Bild auch dann, wenn die
+  Ausgabe des Bildschirms aus ist — so lässt sich ein Inhalt vorher ansehen.
+  **Texte** erscheinen in der Vorschau erst, wenn die Ausgabe des Bildschirms
+  an ist.
+- **BLACKOUT** und **Bildschirm schwarz** machen auch die Vorschau schwarz.
+- Steht das Bild (Freeze), wird nichts neu übertragen.
+- Kommt (noch) kein Bild an, färbt die Ansicht die Bereiche in ihrer Farbe
+  und Helligkeit (Farbe × Bereichs-Dimmer × Master).
+- In der **Draufsicht (2D)** und in der **Live View** ist ein Bildschirm ein
+  Rechteck mit seinen Bereichen als Zellen.
 
 ## Strobe im 3D (Tab „Einstellungen" → „Render-Qualität")
 
@@ -543,9 +614,17 @@ Frequenz blitzen gemeinsam.
 - **Rechenlast:** Eine ruhende Szene zeichnet nichts. Solange etwas blitzt,
   entsteht bei jedem Wechsel ein neues Bild; auf schwacher Grafik sinkt die
   Bildrate dabei spürbar. „Gedämpft" ändert die Helligkeit achtmal je Welle.
-- **2D-Ansicht der Live View:** Sie zeichnet zehn Bilder je Sekunde und blinkt
-  nach derselben Regel — also höchstens gut dreimal je Sekunde (ein Bild an,
-  zwei aus), bei langsamerem Strobe in dessen Frequenz, und gleichmäßig.
+- **2D-Ansicht der Live View:** Sie blinkt nach derselben Regel, gleichmäßig
+  in ganzen Bildern. Wie viele Bilder sie zeichnet, hängt davon ab, wie lange
+  ein Bild dauert: Normal belegt sie höchstens ein Viertel der Rechenzeit der
+  Oberfläche. Bei hoher Bildschirmskalierung und vielen Geräten sind das etwa
+  7–8 Bilder je Sekunde, also höchstens gut zwei Blitze. Solange ein Gerät
+  sichtbar blinkt — es muss dabei auch leuchten — und kein 3D-Fenster offen
+  ist, zeichnet sie schneller (alle 50 ms, höchstens ein Drittel der
+  Rechenzeit). Gemessen bei 250 % und 68 blinkenden Geräten waren das rund 11
+  statt 8 Bilder je Sekunde; die Bedienung reagierte dabei gleich schnell. Bei
+  Blackout oder Dimmer auf null bleibt sie beim ruhigeren Takt. Ebenso bei
+  offenem 3D-Fenster — das zeigt den Strobe dann selbst.
 - **Nur die Helligkeit** wird getaktet. Farbe und Dimmerwert bleiben, wie sie
   sind; ein Dimmer-Effekt, der selbst an- und ausschaltet, sieht aus wie bisher.
 - **Einstellung „Strobe im 3D zeigen":**

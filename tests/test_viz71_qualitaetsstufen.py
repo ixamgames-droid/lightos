@@ -71,6 +71,18 @@ class TabelleTest(unittest.TestCase):
         self.assertEqual([QT.push_tick_ms(t) for t in ("low", "high", "max")], [66, 33, 22])
         self.assertEqual(QT.push_tick_ms("auto"), 33, "auto bis zur Meldung = Hoch")
 
+    def test_bildschirm_vorschau_je_stufe(self):
+        """VJ-1g: Groesse und Takt des Bildschirm-Bilds — Python und JS gleich."""
+        self.assertEqual(QT.VORSCHAU, {"low": (64, 36, 6), "high": (128, 72, 10),
+                                       "max": (160, 90, 15)})
+        js = _js_tabelle()
+        for stufe, (b, h, hz) in QT.VORSCHAU.items():
+            self.assertEqual((int(js[stufe]["screenB"]), int(js[stufe]["screenH"]),
+                              int(js[stufe]["screenHz"])), (b, h, hz), stufe)
+        # nie schneller als die Lichtdaten derselben Stufe
+        for stufe, (_b, _h, hz) in QT.VORSCHAU.items():
+            self.assertLess(hz, QT.PUSH_HZ[stufe])
+
     def test_maximal_ist_der_dmx_ausgabetakt(self):
         from src.core.dmx.output_manager import TARGET_HZ
         self.assertEqual(QT.PUSH_HZ["max"], TARGET_HZ,

@@ -12,6 +12,7 @@ from .database.models import PatchedFixture, create_all_idempotent
 from .database.fixture_db import get_channels
 from .dmx.universe import Universe
 from .engine import wer_gewinnt as _wer_gewinnt
+from .engine import zeichen_ebene as _zeichen_ebene
 from .dmx.output_manager import OutputManager
 from .dmx.enttec_pro import diagnose_port as diagnose_enttec_port
 from .dmx import adapter_zeilen
@@ -217,6 +218,13 @@ INPUT_SOURCE_TIMEOUT_S = 2.5
 # Drift mehr): genau diese Gruppe MINUS shutter/strobe. Die Beziehung lockt
 # tests/test_dim_intensity_sentinel.py -> aendert jemand attr_groups, schlaegt er an.
 _DIM_INTENSITY_ATTRS = frozenset(ATTR_GROUPS["Intensity"]) - frozenset({"shutter", "strobe"})
+
+
+def _geraet_geaendert_text(label) -> str:
+    """UI-145: Rueckgaengig-Text fuer eine Geraete-Aenderung. Frueher stand im
+    Menue „Rückgängig: Fixture ~PAR 6“ — die Tilde verstand niemand."""
+    label = str(label or "").strip()
+    return f"Gerät „{label}“ geändert" if label else "Gerät geändert"
 
 
 def ist_dimmer_attribut(attr) -> bool:
@@ -683,6 +691,10 @@ class AppState:
         # Der Renderer steigt dann sofort aus; die Dauer wird beim Auftauen
         # gebraucht, um die Show-Zeit-Anker nachzuziehen (ENG-33).
         self._freeze_since: float | None = None
+        # VJ-1d: Bildschirm-Ausgabe (Renderer je gepatchtem Bildschirm). Erst
+        # angelegt, wenn ein Bildschirm gepatcht ist; Threads laufen erst,
+        # wenn Fenster/Vorschau ``starten()`` rufen. Abbau: vj_beenden().
+        self.vj_ausgabe = None
         # F-26: Feature-Dimmer-Master pro Slot (stabile Slider-ID -> FeatureDimmer).
         # Effekt-unabhaengiger Helligkeits-/Feature-Master, s. Render-Schritt 4b².
         # STAB-13: _fd_lock schuetzt feature_dimmers gegen den lock-freien Renderer
@@ -1264,7 +1276,12 @@ class AppState:
         werden (FM-16 Vision). Idempotent: existiert bereits eine Gruppe, die diesen
         ``fid`` pro-Kopf adressiert, wird deren id zurueckgegeben (kein Duplikat bei
         Re-Patch). Rueckgabe: neue/bestehende Gruppen-id, oder ``None`` wenn kein
-        Multi-Head oder keine Show-DB."""
+        Multi-Head oder keine Show-DB.
+
+        FM-21: das Raster kommt aus ``head_matrix_layout`` — bei hinterlegter
+        Rasterform ``rows x cols`` ueber ``place_element``. Eine VORHANDENE
+        Gruppe aendert diese Funktion nie (Idempotenz); dafuer gibt es
+        :meth:`auto_kopfgruppe_neu_aufbauen`, nur nach Rueckfrage."""
         eng = getattr(self, "_show_engine", None)
         if eng is None:
             return None
@@ -1321,6 +1338,157 @@ class AppState:
             except Exception:
                 pass
         return gid
+
+    # ── FM-21: die Auto-Kopf-Gruppe nach einer Geraeteaenderung neu aufbauen ──
+    #
+    # Entscheidung 17.11.2026: aendert sich NACH dem Patchen Nummerierung,
+    # Montage oder Geometrie, wird die vorhandene Auto-Gruppe neu aufgebaut —
+    # aber nur mit Rueckfrage (der Bediener kann sie laengst umgebaut haben).
+    # Die Rueckfrage sitzt in der Oberflaeche; hier stehen nur die reine
+    # Abfrage („wuerde sie sich aendern?") und der Neuaufbau selbst. Beim
+    # LADEN einer Show laeuft keins von beiden: alte 1xN-Gruppen bleiben.
+
+    def kopfgruppe_soll(self, fixture) -> dict | None:
+        """Das Raster, das ``create_head_matrix_group`` fuer ``fixture`` JETZT
+        anlegen wuerde: ``{"cols", "rows", "positions"}`` (``positions`` mit
+        Schluesseln ``"c,r"`` und Werten ``"fid:kopf"``) — oder ``None``
+        (kein Mehrkopf-Geraet, Fehler). Rein lesend."""
+        try:
+            n = int(color_head_count(fixture))
+            fid = int(getattr(fixture, "fid"))
+        except Exception as e:
+            debug_swallow("app_state.kopfgruppe_soll", e)
+            return None
+        if n < 2:
+            return None
+        cols, rows, plaetze, _ring = head_matrix_layout(fixture, n)
+        return {"cols": int(cols), "rows": int(rows),
+                "positions": {f"{c},{r}": f"{fid}:{h}"
+                              for h, (c, r) in plaetze.items()}}
+
+    @staticmethod
+    def _raster_gleich(a: dict | None, b: dict | None) -> bool:
+        """Zwei Raster ``{"cols","rows","positions"}`` gleich? Zellwerte als
+        Text verglichen (der Gruppen-Editor schreibt ``int``, die Automatik
+        ``str``)."""
+        if a is None or b is None:
+            return False
+        norm = (lambda p: {str(k): str(v) for k, v in (p or {}).items()})
+        return (int(a.get("cols") or 0) == int(b.get("cols") or 0)
+                and int(a.get("rows") or 0) == int(b.get("rows") or 0)
+                and norm(a.get("positions")) == norm(b.get("positions")))
+
+    def _gruppen_raster(self, gid: int) -> dict | None:
+        import json as _json
+        from src.core.database.models import FixtureGroup as _FG
+        with self._session() as s:
+            g = s.get(_FG, int(gid))
+            if g is None:
+                return None
+            try:
+                pos = _json.loads(g.positions_json or "{}")
+            except Exception:
+                pos = {}
+            return {"cols": int(g.cols or 0), "rows": int(g.rows or 0),
+                    "positions": pos if isinstance(pos, dict) else {},
+                    "name": g.name or ""}
+
+    def auto_kopfgruppe_abweichung(self, fid, alt_soll: dict | None = None):
+        """FM-21, rein lesend: wuerde ein Neuaufbau die Auto-Gruppe von ``fid``
+        veraendern?
+
+        ``alt_soll`` = :meth:`kopfgruppe_soll` VOR der Feldaenderung. Gefragt
+        wird nur, wenn sich das Soll-Raster durch die Aenderung WIRKLICH
+        verschoben hat — eine bloße Umbenennung darf eine vom Bediener
+        umgebaute Gruppe nicht zur Rueckfrage machen. Ohne ``alt_soll`` (der
+        Knopf „Wiederherstellen") zaehlt allein, ob Gruppe und Soll abweichen.
+
+        Rueckgabe ``None`` = nichts zu tun (keine Auto-Gruppe, kein Soll,
+        Soll unveraendert oder Gruppe entspricht schon dem neuen Soll); sonst
+        ``{"gid", "name", "unveraendert"}`` — ``unveraendert`` heisst: die
+        Gruppe ist noch genau die alte Automatik (bisheriges Soll oder die
+        1xN-Reihe aus Shows vor FM-21), der Bediener hat sie nicht umgebaut."""
+        try:
+            fid_i = int(fid)
+        except (TypeError, ValueError):
+            return None
+        fx = next((f for f in self._patch_cache if f.fid == fid_i), None)
+        if fx is None:
+            return None
+        neu = self.kopfgruppe_soll(fx)
+        if neu is None:
+            return None
+        if alt_soll is not None and self._raster_gleich(alt_soll, neu):
+            return None
+        gid = self.find_head_matrix_group(fid_i, dedicated=True)
+        if gid is None:
+            return None
+        try:
+            ist = self._gruppen_raster(gid)
+        except Exception as e:
+            debug_swallow("app_state.auto_kopfgruppe_abweichung", e)
+            return None
+        if ist is None or self._raster_gleich(ist, neu):
+            return None
+        n = len(neu["positions"])
+        reihe = {"cols": n, "rows": 1,
+                 "positions": {f"{h},0": f"{fid_i}:{h}" for h in range(n)}}
+        unveraendert = (self._raster_gleich(ist, alt_soll)
+                        or self._raster_gleich(ist, reihe))
+        return {"gid": int(gid), "name": ist["name"],
+                "unveraendert": bool(unveraendert)}
+
+    def _gruppen_raster_setzen(self, gid: int, raster: dict) -> bool:
+        import json as _json
+        from src.core.database.models import FixtureGroup as _FG
+        with self._session() as s:
+            g = s.get(_FG, int(gid))
+            if g is None:
+                return False
+            g.cols = int(raster["cols"])
+            g.rows = int(raster["rows"])
+            g.positions_json = _json.dumps(raster["positions"])
+            s.commit()
+        try:
+            self.notify_groups_changed()
+        except Exception as e:
+            debug_swallow("app_state._gruppen_raster_setzen.notify", e)
+        return True
+
+    def auto_kopfgruppe_neu_aufbauen(self, fid, undoable: bool = True) -> bool:
+        """FM-21: die Auto-Gruppe von ``fid`` auf das jetzige Soll-Raster
+        setzen. Name, Ordner und id bleiben (Verweise auf die Gruppe bleiben
+        gueltig); nur Spalten, Zeilen und Zellen werden ersetzt. Ein eigener
+        Rueckgaengig-Schritt — der Aufrufer legt ihn mit der Feldaenderung in
+        EINE ``UndoStack.gruppe``. Rueckgabe: ob etwas geaendert wurde."""
+        try:
+            fid_i = int(fid)
+        except (TypeError, ValueError):
+            return False
+        fx = next((f for f in self._patch_cache if f.fid == fid_i), None)
+        if fx is None:
+            return False
+        neu = self.kopfgruppe_soll(fx)
+        gid = self.find_head_matrix_group(fid_i, dedicated=True)
+        if neu is None or gid is None:
+            return False
+        try:
+            vorher = self._gruppen_raster(gid)
+            if vorher is None or self._raster_gleich(vorher, neu):
+                return False
+            self._gruppen_raster_setzen(gid, neu)
+        except Exception as e:
+            debug_swallow("app_state.auto_kopfgruppe_neu_aufbauen", e)
+            return False
+        if undoable:
+            alt = {k: vorher[k] for k in ("cols", "rows", "positions")}
+            self._push_undo(
+                label=f"Kopf-Gruppe „{vorher.get('name', '')}“ neu aufgebaut",
+                do=lambda: None,
+                undo=lambda g=gid, r=alt: self._gruppen_raster_setzen(g, r),
+                redo=lambda g=gid, r=dict(neu): self._gruppen_raster_setzen(g, r),
+            )
+        return True
 
     @staticmethod
     def _raster_signatur(positions: dict) -> frozenset:
@@ -1443,7 +1611,8 @@ class AppState:
         merged = drop_whole_cells_with_heads(merged)
         return max_cols, max(1, total_rows), merged
 
-    def merge_head_matrix_groups(self, gids, name=None, *, emit: bool = True):
+    def merge_head_matrix_groups(self, gids, name=None, *, emit: bool = True,
+                                  als_bloecke: bool = False):
         """FM-16e (Kopf-Matrizen ZUSAMMENLEGEN, David-Wunsch 2026-07-18): fasst
         mehrere (Kopf-)Matrix-Gruppen zu EINER groesseren Matrix zusammen — die N
         Raster werden in ``gids``-Reihenfolge untereinander gestapelt (Zeilen),
@@ -1463,7 +1632,15 @@ class AppState:
         Alt-Show-Gruppe beide Formen schon selbst mit, faellt die Ganz-Zelle
         ebenso — auch wenn die zweite Gruppe voellig unbeteiligt ist. Das ist
         gewollt (die Regel gilt dem Ergebnis) und stand vorher enger im Text,
-        als der Code sie umsetzt; gefunden in der Gegenpruefung."""
+        als der Code sie umsetzt; gefunden in der Gegenpruefung.
+
+        FM-20 ``als_bloecke=True``: statt die Zellen zu KOPIEREN, steht jede
+        Quellgruppe als Verweis-Block (``"g:<uid>"``) an ihrem Zeilen-Offset im
+        Ergebnis. Das ist die Provenienz: woher jede Zeile kommt, steht im Raster
+        selbst, „Block aufteilen" ist reines Aufloesen, und eine spaetere
+        Aenderung der Quellgruppe wirkt im Ergebnis nach. Die FM-32/37-Bereinigung
+        (ein Geraet nur in einer Form/Zelle) gilt hier NICHT ueber Blockgrenzen;
+        Standard bleibt das Kopieren."""
         eng = getattr(self, "_show_engine", None)
         if eng is None:
             return None
@@ -1479,14 +1656,16 @@ class AppState:
                     _select(_FG).where(_FG.id.in_(gids))).scalars().all()}
                 grids: list[tuple[int, int, dict]] = []
                 names: list[str] = []
+                uids: list[str] = []
                 for gid in gids:                      # Reihenfolge = Stapel-Reihenfolge
                     g = by_id.get(gid)
                     if g is None:
                         continue
                     try:
-                        pos_raw = _json.loads(g.positions_json or "{}")
+                        from src.core.database.models import aufgeloestes_raster  # FM-20
+                        g_cols, g_rows, pos_raw = aufgeloestes_raster(g, s)
                     except Exception:
-                        pos_raw = {}
+                        g_cols, g_rows, pos_raw = int(g.cols or 1), int(g.rows or 1), {}
                     positions: dict = {}
                     for k, v in pos_raw.items():
                         try:
@@ -1494,12 +1673,23 @@ class AppState:
                             positions[(int(c), int(r))] = v
                         except Exception:
                             continue
-                    grids.append((int(g.cols or 1), int(g.rows or 1), positions))
+                    grids.append((g_cols, g_rows, positions))
                     names.append(g.name or "")
+                    uids.append(g.uid or "")
                 if len(grids) < 2:
                     return None
-                cols, rows, merged = self._stack_group_grids(grids)
-                merged_json = _json.dumps({f"{c},{r}": v for (c, r), v in merged.items()})
+                if als_bloecke and all(uids):
+                    from .group_cells import gruppen_verweis
+                    cols = max(c for c, _r, _p in grids)
+                    rows, bloecke = 0, {}
+                    for (_c, r_n, _p), u in zip(grids, uids):
+                        bloecke[f"0,{rows}"] = gruppen_verweis(u)
+                        rows += r_n
+                    merged_json = _json.dumps(bloecke)
+                else:
+                    cols, rows, merged = self._stack_group_grids(grids)
+                    merged_json = _json.dumps(
+                        {f"{c},{r}": v for (c, r), v in merged.items()})
                 label = name or (" + ".join(n for n in names if n)[:60] or "Matrix")
                 ng = _FG(name=label, cols=cols, rows=rows,
                          positions_json=merged_json, folder="Matrizen")
@@ -1719,8 +1909,15 @@ class AppState:
             "pan_range_deg", "tilt_range_deg", "pan_zero_dmx", "tilt_zero_dmx",
             "aim_offset_pan", "aim_offset_tilt",
             "protocol", "net_host",
+            # VJ-1e: Monitor, Texte, Weiss-Grenze aus dem Bildschirm-Dialog.
+            "bildschirm_angaben",
         }
         values = {k: v for k, v in changes.items() if k in allowed}
+        if "bildschirm_angaben" in values:
+            from src.core.vj.bildschirm_profil import angaben_aus_json
+            values["bildschirm_angaben"] = (
+                angaben_aus_json(values["bildschirm_angaben"]).als_json()
+                if values["bildschirm_angaben"] else "")
         if "element_rotation" in values:
             from .pixel_order import normalize_element_rotation
             values["element_rotation"] = normalize_element_rotation(
@@ -1778,6 +1975,8 @@ class AppState:
             )
             s.commit()
         self._reload_patch_cache()
+        if "bildschirm_angaben" in values:
+            self._all_white_bildschirm_auffrischen(fid)
         self._emit("patch_changed")
 
         if undoable:
@@ -1789,7 +1988,7 @@ class AppState:
             before_kw = {k: v for k, v in before.items() if k != "fid"}
             after_kw = {k: v for k, v in after.items() if k != "fid"}
             self._push_undo(
-                label=f"Fixture ~{before.get('label', '')}",
+                label=_geraet_geaendert_text(before.get('label', '')),
                 do=lambda: None,
                 undo=lambda b=before_kw: self.update_fixture(fid, undoable=False, **b),
                 redo=lambda a=after_kw: self.update_fixture(fid, undoable=False, **a),
@@ -1834,6 +2033,8 @@ class AppState:
             "fixture_type": f.fixture_type,
             "protocol": getattr(f, "protocol", "dmx") or "dmx",
             "net_host": getattr(f, "net_host", "") or "",
+            # VJ-1: ohne dies verliert Loeschen+Undo Monitor, Texte, Groesse.
+            "bildschirm_angaben": getattr(f, "bildschirm_angaben", "") or "",
         }
 
     def _restore_fixture_dict(self, d: dict):
@@ -1871,6 +2072,7 @@ class AppState:
             fixture_type=d.get("fixture_type", "other"),
             protocol=d.get("protocol", "dmx") or "dmx",
             net_host=d.get("net_host", "") or "",
+            bildschirm_angaben=d.get("bildschirm_angaben", "") or "",
         )
         return self.add_fixture(f, undoable=False)
 
@@ -2339,6 +2541,19 @@ class AppState:
                         for _u, _s in _m.items():
                             _union[_u] = _union.get(_u, frozenset()) | frozenset(_s)
                     self._push_laser_estop_mask(target_active=True, target_addrs=_union)
+            # VJ-1 (Pruefung): Bildschirm-Universen VOR dem Veroeffentlichen
+            # des Plans sperren (alt ∪ neu) — sonst kann zwischen Plan und
+            # Sperre unten ein Frame mit Bildschirmwerten an einen Ausgang
+            # gehen (neu gepatcht) bzw. ein alter Bildschirm-Frame (entfernt).
+            try:
+                _om_bu = getattr(self.output_manager, "bildschirm_universen", None)
+                _setze_bu = getattr(self.output_manager,
+                                    "setze_bildschirm_universen", None)
+                if _om_bu is not None and _setze_bu is not None:
+                    from src.core.vj.bildschirm_profil import bildschirm_universen
+                    _setze_bu(set(_om_bu()) | set(bildschirm_universen(plan_patch)))
+            except Exception as e:
+                print(f"[AppState] pre-set bildschirm universen error: {e}")
             with self._get_plan_lock():
                 # OUT-62 (Review): die zum Plan gehoerende Maske SOFORT merken —
                 # wirft unten etwas, bezoege sich der naechste Uebergang sonst
@@ -2379,6 +2594,31 @@ class AppState:
                 {u: frozenset(s) for u, s in gm_mask.items()})
         except Exception as e:
             print(f"[AppState] set gm mask error: {e}")
+        # VJ-1: Bildschirm-Universen melden — der OutputManager sendet sie auf
+        # KEINEM Ausgabeweg (auch nicht, wenn die Ausgangs-Konfiguration dort
+        # Art-Net/sACN/DMX anlegt). Nur Anzeige/Bildschirm lesen sie.
+        # VJ-1 (Pruefung a): laeuft ein CDX-22-Fenster, werden die alten
+        # Adressen eines entfernten Bildschirms erst bei dessen Ende genullt
+        # (``_flush_deferred_release``). Bis dahin bleibt sein Universum
+        # gesperrt — sonst ginge der alte Bildschirm-Inhalt kurz an einen
+        # echten Ausgang auf diesem Universum.
+        try:
+            setze_bu = getattr(self.output_manager, "setze_bildschirm_universen", None)
+            if setze_bu is not None:
+                from src.core.vj.bildschirm_profil import bildschirm_universen
+                neu_bu = set(bildschirm_universen(plan_patch))
+                if getattr(self, "_defer_release_depth", 0) > 0:
+                    lies_bu = getattr(self.output_manager, "bildschirm_universen", None)
+                    alt_bu = set(lies_bu()) if lies_bu is not None else set()
+                    nachlauf = set(getattr(self, "_vj_sperre_nachlauf", None) or ())
+                    nachlauf |= alt_bu - neu_bu
+                    self._vj_sperre_nachlauf = nachlauf
+                    neu_bu |= nachlauf
+                setze_bu(neu_bu)
+        except Exception as e:
+            print(f"[AppState] set bildschirm universen error: {e}")
+        # VJ-1d: Renderer der Bildschirme nachziehen (neu/weg/geaendert).
+        self._vj_patch_melden(plan_patch)
         # LAS-24: Laser ohne Dimmer/Farbe — bei GM 0 Betriebsart auf „aus“.
         try:
             setze_aus = getattr(self.output_manager, "set_gm_laser_aus_mask", None)
@@ -2790,7 +3030,25 @@ class AppState:
         if deferred:
             self._release_unpatched_addrs(
                 deferred, getattr(self, "_patched_set", {}) or {})
+        self._vj_sperre_nachlauf_aufheben()
         self._flush_deferred_engine_extra()
+
+    def _vj_sperre_nachlauf_aufheben(self):
+        """VJ-1 (Pruefung a): Sperre entfernter Bildschirm-Universen erst
+        NACH dem Nullen ihrer alten Adressen aufheben (Ende CDX-22-Fenster)."""
+        nachlauf = getattr(self, "_vj_sperre_nachlauf", None)
+        self._vj_sperre_nachlauf = set()
+        if not nachlauf:
+            return
+        try:
+            setze_bu = getattr(self.output_manager, "setze_bildschirm_universen", None)
+            if setze_bu is not None:
+                from src.core.vj.bildschirm_profil import bildschirm_universen
+                with self._get_plan_lock():
+                    patch = list(getattr(self, "_plan_patch", None) or ())
+                setze_bu(bildschirm_universen(patch))
+        except Exception as e:
+            print(f"[AppState] bildschirm sperre nachlauf error: {e}")
 
     def _flush_deferred_engine_extra(self):
         """CDX-22b: gibt die im Fenster gemerkten Roh-Adressen frei — aber nur die,
@@ -3030,6 +3288,13 @@ class AppState:
                 elif output == "sACN":
                     self.output_manager.add_sacn(num, patch or None,
                                                  out_universe=out_u)
+                elif output == "DDP" and patch:
+                    # OUT-82: ``patch`` = Ziel-IP (z. B. WLED), Spalte
+                    # „Ext. Universum“ = Byte-Offset im DDP-Strom (leer =
+                    # hinter dem vorigen Universum derselben IP).
+                    add_ddp = getattr(self.output_manager, "add_ddp", None)
+                    if callable(add_ddp):
+                        add_ddp(num, patch, offset=out_u)
             except Exception as e:
                 print(f"[app_state] apply_output_config: Universe {num} "
                       f"({output}) fehlgeschlagen: {e}")
@@ -4279,7 +4544,8 @@ class AppState:
                     return None, {}
                 # Attribute NOCH IN der Session lesen (nach dem Schliessen kann eine
                 # expire_on_commit-Session sie nicht mehr nachladen).
-                return g.id, (json.loads(g.positions_json or "{}") or {})
+                from .database.models import aufgeloeste_positionen  # FM-20
+                return g.id, (aufgeloeste_positionen(g, s) or {})
         except Exception:
             return None, {}
 
@@ -4315,6 +4581,28 @@ class AppState:
     def group_fids_by_name(self, name: str) -> list[int]:
         """Fids einer Gruppe (Name) in Raster-Reihenfolge; [] wenn unbekannt."""
         return self._group_lookup(name)[1]
+
+    def gruppen_raster(self, name_or_ref):
+        """VCB-51: ``(cols, rows, {"c,r": zellwert})`` einer Gruppe in
+        aufgeloester Form (FM-20: Untergruppen-Bloecke aufgeloest, Raster waechst
+        mit); ``None``, wenn die Gruppe unbekannt ist."""
+        gid_hint, name = (name_or_ref if isinstance(name_or_ref, tuple)
+                          else (None, name_or_ref))
+        try:
+            from sqlalchemy import select
+            from .database.models import FixtureGroup, aufgeloestes_raster
+            with self._session() as s:
+                if gid_hint is not None:
+                    g = s.get(FixtureGroup, gid_hint)
+                else:
+                    g = s.execute(select(FixtureGroup).where(
+                        FixtureGroup.name == name)).scalars().first()
+                if g is None:
+                    return None
+                cols, rows, pos = aufgeloestes_raster(g, s)
+                return int(cols), int(rows), dict(pos or {})
+        except Exception:
+            return None
 
     def group_cells_by_name(self, name_or_ref) -> list[str]:
         """FEINE Zellen einer Gruppe in Raster-Reihenfolge: ``"fid"`` (ganzes
@@ -4469,7 +4757,8 @@ class AppState:
                     # FM16E-HEADCOUNT: Kopf-Zellen "fid:head" mitzaehlen (eine
                     # Parse-Quelle) — sonst leerer Preset-Browser-Eintrag.
                     try:
-                        _pos = json.loads(g.positions_json or "{}") or {}
+                        from .database.models import aufgeloeste_positionen  # FM-20
+                        _pos = aufgeloeste_positionen(g, s) or {}
                         fids = base_fids_in_grid_order(_pos)
                         # ★★ FM-41: DANEBEN die zweite, groesszuegige Antwort —
                         # "wird hier ueberhaupt erwaehnt". `fids` sagt, was die
@@ -4841,6 +5130,55 @@ class AppState:
                 remote = self._remote_input_channels = {}
             remote.setdefault(universe, set()).add(channel)
 
+    # ── VJ-1d: Bildschirm-Ausgabe (Lebenszyklus) ──────────────────────────────
+
+    def _vj_patch_melden(self, fixtures) -> None:
+        """Patch -> Renderer. Legt die Ausgabe erst an, wenn ein Bildschirm
+        gepatcht ist; danach meldet sie jeden Patch (auch ``alle weg``)."""
+        try:
+            from src.core.vj.bildschirm_profil import ist_bildschirm
+            if getattr(self, "vj_ausgabe", None) is None:
+                if not any(ist_bildschirm(f) for f in fixtures or ()):
+                    return
+                from src.core.vj.ausgabe import VjAusgabe
+                self.vj_ausgabe = VjAusgabe(self)
+            self.vj_ausgabe.aktualisieren(fixtures)
+        except Exception as e:
+            print(f"[AppState] vj patch error: {e}")
+
+    def vj_show_wechsel(self) -> None:
+        """Show-Wechsel (``show_file._reset_state``): neue Generation, Text-
+        Cache leeren, jeder Bildschirm sofort schwarz — eine fid der neuen
+        Show zeigt nie ein Bild der alten."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is not None:
+            ausgabe.show_wechsel()
+
+    def vj_schwarz_halten(self, slot, an: bool, fids=None) -> None:
+        """VJ-1f: „Bildschirm schwarz“ eines Halters (VC-Taste, Kuerzel).
+        ``fids`` leer = alle Bildschirme. Legt die Ausgabe bei Bedarf an —
+        ein Schwarz, das vor dem ersten Bildschirm gedrueckt wird, gilt dann
+        auch fuer ihn."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is None:
+            if not an:
+                return
+            from src.core.vj.ausgabe import VjAusgabe
+            ausgabe = self.vj_ausgabe = VjAusgabe(self)
+        ausgabe.halte_schwarz(slot, bool(an), fids)
+
+    def vj_schwarz_gehalten(self, slot) -> bool:
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        return bool(ausgabe is not None and ausgabe.haelt_schwarz(slot))
+
+    def vj_beenden(self, timeout: float = 1.0) -> bool:
+        """Renderer anhalten (join mit Timeout), Blackout-Abo abmelden.
+        Beim Schliessen VOR ``output_manager.stop``. Idempotent."""
+        ausgabe = getattr(self, "vj_ausgabe", None)
+        if ausgabe is None:
+            return True
+        return ausgabe.beenden(timeout)
+
     def is_frozen(self) -> bool:
         """True, solange der globale Freeze den Output haelt."""
         return bool(getattr(self, "_freeze_since", None) is not None)
@@ -4966,6 +5304,28 @@ class AppState:
             self._all_white_map = None
             return 0
         return len(self._all_white_map)
+
+    def _all_white_bildschirm_auffrischen(self, fid: int) -> None:
+        """VJ-1: Weiss-Grenze eines Bildschirms bei AKTIVEM „Alles Weiss“
+        geaendert — seinen Eintrag sofort neu bauen (nicht erst beim naechsten
+        Einschalten). Nur Bildschirme, die schon in der Schicht stehen (also
+        nicht von einer gebundenen Funktion gedeckt); die Freigabe nimmt die
+        Schicht weiterhin ganz weg und stellt so den Vorzustand her. Die
+        Schicht wird als neues dict ersetzt, nie in place geaendert (Render-
+        Thread liest sie ohne Sperre)."""
+        weiss = getattr(self, "_all_white_map", None)
+        if not weiss or int(fid) not in weiss:
+            return
+        try:
+            from src.core.vj.bildschirm_profil import ist_bildschirm, weiss_attrs_fuer
+            fx = next((f for f in self.get_patched_fixtures() if int(f.fid) == int(fid)), None)
+            if fx is None or not ist_bildschirm(fx):
+                return
+            neu = dict(weiss)
+            neu[int(fid)] = weiss_attrs_fuer(fx)
+            self._all_white_map = neu
+        except Exception as e:
+            print(f"[AppState] all_white auffrischen error: {e}")
 
     def clear_remote_input(self):
         """WEB-01: Die von Web/OSC ueber ``set_input_channel`` gesetzten Einzel-
@@ -5370,6 +5730,11 @@ class AppState:
             entry = fix_index.get(fidi)
             if not entry:
                 continue
+            if (getattr(entry[0], "fixture_type", "") or "") == "screen":
+                # VJ-1: beim Bildschirm ist die Farbe eine EINFAERBUNG, kein
+                # Licht. Alt-Shows laden mit implicit_brightness=True — ohne
+                # diese Zeile ginge der Bereich beim Farbe-Setzen auf voll.
+                continue
             univ = entry[0].universe
             touched = func_touched.get(univ, ())
             if any(a in touched for a in dims):
@@ -5420,6 +5785,16 @@ class AppState:
                 _modify_anwenden(scratch)
             except Exception as exc:
                 print(f"[AppState] render modify error: {exc}")
+        # 4a²c. VCB-51: Zeichen-Ebenen der VC-Pixelraster — gemalte Farben mit
+        #      eigenem Pegel UEBER dem fertigen Bild (auch ueber laufenden
+        #      Matrix-Effekten, die der Programmer bewusst nicht ueberschreibt),
+        #      VOR Mastern/Blackout/NOT-AUS. Nur Farbkanaele, nie ein Dimmer.
+        if _zeichen_ebene.EBENEN.aktiv():
+            try:
+                _zeichen_ebene.EBENEN.anwenden(scratch, fix_index,
+                                               fixture_uses_dmx=fixture_uses_dmx)
+            except Exception as exc:
+                print(f"[AppState] render zeichen-ebene error: {exc}")
 
         # 4a³. Szenen-Vorschau (QA-LIVE): einmalige UI-Vorschau als Render-Layer.
         # Liegt nach Funktionen/Programmer/impliziter Helligkeit, aber VOR allen
@@ -6576,6 +6951,73 @@ class AppState:
         self._emit("cue_stack_changed", None)
         return cue
 
+    def ersetze_cue(self, stack, number: float, label: str = ""):
+        """UI-147 (3): Programmer-Inhalt in die BESTEHENDE Cue ``number``
+        schreiben (Zeiten, Kurve, Follow, Timecode bleiben). Gibt es die
+        Nummer nicht, wird normal aufgenommen. Rueckgaengig: alte Werte."""
+        import copy
+        alt = next((c for c in stack.cues if abs(c.number - number) < 0.001), None)
+        if alt is None:
+            return self.record_cue(stack, number, label)
+        with self._prog_lock:
+            values = {fid: dict(attrs) for fid, attrs in self.programmer.items()}
+        neu = copy.copy(alt)
+        # Pruefung UI-147: eigene Kopien der Delay-Tabellen — sonst teilten
+        # alte und neue Cue dieselben dicts, und ein Bearbeiten der neuen
+        # Cue veraenderte still den Rueckgaengig-Stand.
+        neu.attr_delays = copy.deepcopy(alt.attr_delays)
+        neu.attr_delays_out = copy.deepcopy(alt.attr_delays_out)
+        neu.values = values
+        if label:
+            neu.label = label
+        stack.update_cue(neu)
+        self._emit("cue_recorded", (stack, neu))
+        self._emit("cue_stack_changed", None)
+
+        def _tausch(c):
+            if stack in self.cue_stacks:
+                stack.update_cue(c)
+                self._emit("stacks_changed", None)
+                self._emit("cue_stack_changed", None)
+
+        self._push_undo(label=f"Cue {number:g} ersetzt",
+                        do=lambda: None, undo=lambda: _tausch(alt),
+                        redo=lambda: _tausch(neu))
+        return neu
+
+    def loesche_cues(self, stack, cues) -> int:
+        """UI-147 (6): Cues aus einer Cueliste loeschen — mit Rueckgaengig
+        (Strg+Z holt dieselben Cue-Objekte zurueck). Rueckgabe: Anzahl."""
+        weg = [c for c in cues if c in stack.cues]
+        if not weg:
+            return 0
+        for c in weg:
+            stack.remove_cue(c.number)
+
+        def _zurueck():
+            if stack not in self.cue_stacks:
+                return
+            for c in weg:
+                if not any(abs(x.number - c.number) < 0.001 for x in stack.cues):
+                    stack.add_cue(c)
+            self._emit("stacks_changed", None)
+            self._emit("cue_stack_changed", None)
+
+        def _wieder():
+            if stack not in self.cue_stacks:
+                return
+            for c in weg:
+                if c in stack.cues:
+                    stack.remove_cue(c.number)
+            self._emit("stacks_changed", None)
+            self._emit("cue_stack_changed", None)
+
+        name = (f"Cue {weg[0].number:g} gelöscht" if len(weg) == 1
+                else f"{len(weg)} Cues gelöscht")
+        self._push_undo(label=name, do=lambda: None, undo=_zurueck, redo=_wieder)
+        self._emit("cue_stack_changed", None)
+        return len(weg)
+
     def notify_groups_changed(self, data=None):
         """Zentrale Benachrichtigung bei Fixture-Gruppen-Aenderungen (erstellt/
         geaendert/geloescht). Alle gruppen-konsumierenden Views (Programmer,
@@ -6711,6 +7153,9 @@ def _ausgabe_nachfolger(output: str, patch: str, out_u):
         return ("artnet", patch or "255.255.255.255", out_u)
     if output == "sACN":
         return ("sacn", patch or "", out_u)
+    if output == "DDP" and str(patch or "").strip():
+        # OUT-82: ``out_u`` ist hier der Byte-Offset im DDP-Strom.
+        return ("ddp", str(patch).strip(), out_u)
     return None
 
 
@@ -6733,6 +7178,8 @@ def clear_channel_cache():
     # ueber denselben Weg invalidiert werden, sonst zeigt das 3D-Panel nach einem
     # Modus-Wechsel die Form des alten Modus.
     _panel_grid_cache.clear()
+    # VIZ-114: Bauform/Masse haengen am selben Profil.
+    _matrix_form_cache.clear()
     # FM-17: die Kopf-Karte haengt an genau diesen Kanal-Listen — zusammen
     # invalidieren, sonst zeigt sie auf Kanaele eines alten Modus (der Schluessel
     # ist die Objekt-Identitaet der gecachten Liste, siehe head_channel_map).
@@ -7112,6 +7559,35 @@ def _mode_raster_for(fixture, feld_rows: str, feld_cols: str) -> tuple:
         return (0, 0)
     _panel_grid_cache[key] = grid
     return grid
+
+
+# VIZ-114: Cache (profile_id, mode_name) -> matrixForm-Dict (led_matrix.viz_form).
+_matrix_form_cache: dict = {}
+
+
+def matrix_form_for(fixture) -> dict:
+    """VIZ-114: Bauform + Masse des Matrix-Profils fuer das 3D-Modell
+    (``led_matrix.viz_form``). ``{}`` = kein Profil/Fehler -> Bestands-Panel.
+    Gecached pro (Profil, Modus); ``clear_channel_cache`` leert mit."""
+    pid = getattr(fixture, "fixture_profile_id", None)
+    if pid is None:
+        return {}
+    key = (pid, getattr(fixture, "mode_name", None))
+    cached = _matrix_form_cache.get(key)
+    if cached is not None:
+        return dict(cached)
+    try:
+        from .database.fixture_db import engine
+        from .database.models import FixtureProfile
+        from . import led_matrix
+        with Session(engine()) as s:
+            prof = s.get(FixtureProfile, pid)
+            val = led_matrix.viz_form(prof, key[1] or "") if prof else {}
+    except Exception:
+        # Wie beim Raster: Fehlerfall nicht einfrieren.
+        return {}
+    _matrix_form_cache[key] = val
+    return dict(val)
 
 
 def panel_grid_for(fixture) -> tuple:
@@ -8357,6 +8833,10 @@ def head_matrix_layout(fixture, n_heads: int) -> tuple:
     **Gewoehnliches Mehrkopf-Geraet** (Spider, Mover-Bar, Hydrabeam): 1xN in
     DMX-Reihenfolge, Kopf 0 inbegriffen — Bestandsverhalten, unveraendert.
 
+    **Panel mit hinterlegter Rasterform** (FM-21, ``grid_rows x grid_cols ==
+    Kopfzahl``): das Rechteck ueber ``place_element`` — Nummerierung und
+    Montage-Drehung/-Spiegelung wirken also schon in der Auto-Gruppe.
+
     **Pixel-Kopf**: das RING-Raster aus ``core.pixel_order.waben_raster``
     (Zeile = Ring, Spalte = Winkel), gebaut ueber die PIXEL — Kopf h traegt
     Pixel h, also Wabenindex h-1. Ohne Ausnahme: auch ein Pixel-Kopf mit nur
@@ -8380,7 +8860,48 @@ def head_matrix_layout(fixture, n_heads: int) -> tuple:
         from .pixel_order import waben_raster
         cols, rows, plaetze = waben_raster(n - 1)
         return cols, rows, {i + 1: plaetze[i] for i in sorted(plaetze)}, True
+    # FM-21 (a), Entscheidung 17.11.2026: kennt das Profil die Rasterform
+    # (``grid_rows``/``grid_cols``) und passt sie GENAU zur Kopfzahl, liegt die
+    # Auto-Gruppe gleich als Rechteck — ueber ``place_element``, also mit der
+    # Nummerierung des Geraets (``pixel_order``) UND seiner Montage
+    # (``element_rotation``/``element_flip``). Dieselbe Rechnung wie „als
+    # Block…" im Gruppen-Editor, keine zweite Fassung.
+    #
+    # ★ Ohne (passende) Form bleibt es 1xN in DMX-Reihenfolge, OHNE
+    # ``place_element``: „Gespiegelt" drehte sonst die Reihe um und 90° machte
+    # aus 1xN ein Nx1 — eine Form, die niemand hinterlegt hat (FM-21-Befund 1).
+    form = kopf_rasterform(fixture, n)
+    if form is not None:
+        from .pixel_order import place_element
+        rows, cols = form
+        order = getattr(fixture, "pixel_order", "rowwise") or "rowwise"
+        drehung = getattr(fixture, "element_rotation", 0) or 0
+        flip = bool(getattr(fixture, "element_flip", False))
+        plaetze: dict = {}
+        eff_rows, eff_cols = rows, cols
+        for h in range(n):
+            r, c, eff_rows, eff_cols = place_element(h, cols, rows, order,
+                                                     drehung, flip)
+            plaetze[h] = (c, r)
+        return eff_cols, eff_rows, plaetze, False
     return n, 1, {i: (i, 0) for i in range(n)}, False
+
+
+def kopf_rasterform(fixture, n_heads: int):
+    """FM-21: hinterlegte Rasterform ``(rows, cols)`` der Farbkoepfe — oder
+    ``None``, wenn nichts hinterlegt ist oder sie nicht GENAU zur Kopfzahl
+    passt (dieselbe Regel wie ``FixtureGroupView._hinterlegte_form``: ein
+    Panel als falsches Rechteck abzulegen saehe richtig aus und waere es
+    nicht)."""
+    try:
+        rows, cols = panel_grid_for(fixture)
+        rows, cols = int(rows or 0), int(cols or 0)
+    except Exception:
+        return None
+    n = int(n_heads or 0)
+    if rows < 1 or cols < 1 or n < 2 or rows * cols != n:
+        return None
+    return rows, cols
 
 
 def tilt_head_count(fixture) -> int:

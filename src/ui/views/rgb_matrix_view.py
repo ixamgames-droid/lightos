@@ -1,11 +1,13 @@
 """Matrix View — GUI for LED grid effects (RGB/RGBW/Dimmer/Shutter)."""
 from __future__ import annotations
 from src.ui.touch_keyboard import touch_hoehe, touch_schrift  # UI-119 (C-14)
+from src.ui.touch_keyboard import is_touch_mode  # UI-139
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QSplitter,
                                 QListWidget, QListWidgetItem, QPushButton, QGroupBox,
                                 QFormLayout, QDoubleSpinBox, QSpinBox,
                                 QComboBox, QLineEdit, QLabel, QScrollArea,
-                                QColorDialog, QFrame, QSlider, QCheckBox, QDialog)
+                                QColorDialog, QFrame, QSlider, QCheckBox, QDialog,
+                                QGridLayout, QMessageBox)
 from PySide6.QtCore import Qt, QTimer, QRect, Signal
 from PySide6.QtGui import QPainter, QColor, QFont, QPen, QBrush
 from src.core.engine.rgb_matrix import (RgbMatrixInstance, RgbAlgorithm, MatrixStyle,
@@ -25,6 +27,55 @@ from src.ui.widgets.stufe_auswahl import StufeAuswahl, stufen_melder
 from src.ui.head_cell_colors import (
     fixture_cell_color, head_count_suffix, head_counts,
 )
+from src.ui import dialog_hilfe
+from src.ui.abbau import abbau_still
+
+# FM-85 (4): deutsche Anzeigenamen der Algorithmen. NUR Anzeige — gespeichert
+# wird weiter der Enum-Wert (``RgbAlgorithm.value``), alte Shows laden unveraendert.
+ALGO_ANZEIGE = {
+    RgbAlgorithm.PLAIN: "Einfarbig",
+    RgbAlgorithm.WIPE: "Wischen",
+    RgbAlgorithm.WAVE: "Welle",
+    RgbAlgorithm.GRADIENT: "Farbverlauf",
+    RgbAlgorithm.RAINBOW: "Regenbogen",
+    RgbAlgorithm.FILL: "Füllen",
+    RgbAlgorithm.RANDOM: "Zufall",
+    RgbAlgorithm.COLORFADE: "Farbüberblendung",
+    RgbAlgorithm.SINEPLASMA: "Plasma (Sinus)",
+}
+
+
+def algo_anzeige(algo) -> str:
+    """Anzeigename eines Algorithmus (FM-85)."""
+    try:
+        algo = RgbAlgorithm(algo)
+    except ValueError:
+        return str(algo)
+    return ALGO_ANZEIGE.get(algo, algo.value)
+
+
+class _AlgoCombo(QComboBox):
+    """FM-85 (4): zeigt deutsche Namen, haelt als Daten den gespeicherten
+    Schluessel. ``wert()`` liefert den Schluessel; ``setCurrentText`` nimmt
+    Schluessel ODER Anzeigename (Aufrufer und Tests setzen den Schluessel)."""
+
+    wertGeaendert = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.currentIndexChanged.connect(
+            lambda _i: self.wertGeaendert.emit(self.wert()))
+
+    def wert(self) -> str:
+        d = self.currentData()
+        return d if isinstance(d, str) else self.currentText()
+
+    def setCurrentText(self, text: str) -> None:  # noqa: N802 (Qt-Name)
+        i = self.findData(text)
+        if i < 0:
+            i = self.findText(text)
+        if i >= 0:
+            self.setCurrentIndex(i)
 
 
 # UI-12 / ENG-08 / #6: Parameter, die NICHT mehr dynamisch im "Bewegung &
@@ -34,6 +85,9 @@ from src.ui.head_cell_colors import (
 # color_order/color_interval ziehen mit color_cycle in die Farben-Gruppe um, damit
 # alle Farb-Sequenz-Steuerungen beieinander stehen (statt verstreut im Bewegungs-
 # Block). engineseitig (list_params/VC) bleiben sie unveraendert verfuegbar.
+#: UI-139 (Klick-Test 16.11.2026, Fund 6): Listen-Knoepfe am Finger.
+MATRIX_KNOPF_TOUCH = 44
+
 _PROMOTED_PARAM_KEYS = frozenset({"color_cycle", "dimmer_cycle",
                                   "color_order", "color_interval",
                                   # ENG-37: Schrittweite des Lauflichts — festes
@@ -804,9 +858,19 @@ class RgbMatrixView(QWidget):
             return
         gname, _ = self._group_context()
         if gname:
+            # FM-85 (2): die Liste zeigt neben den Matrizen DIESER Gruppe auch
+            # ungebundene und verwaiste (damit nie ein Effekt unsichtbar wird).
+            # Der Titel sagt das ehrlich und nennt die Anzahl.
+            vis = self._visible_instances()
+            eigene = sum(1 for m in vis
+                         if (getattr(m, "source_group", None) or None) == gname)
+            fremde = len(vis) - eigene
             txt = f"Matrizen der Gruppe „{gname}“"
-            if not self._visible_instances():
+            if not vis:
                 txt += " — noch keine. „+ Neu“ erstellt eine."
+            elif fremde:
+                txt = (f"Gruppe „{gname}“: {eigene} eigene + {fremde} ohne "
+                       f"Gruppenbindung")
         else:
             txt = "Alle Matrizen (keine Gruppe gewählt)"
         self._group_header.setText(txt)
@@ -851,6 +915,8 @@ class RgbMatrixView(QWidget):
         try:
             vis = self._visible_instances()
             prev_id = self._saved.id if self._saved is not None else None
+            gruppe_jetzt = (self._group_context()[0]
+                            if self._follow_selection else None)
             self._list.blockSignals(True)
             self._list.clear()
             for m in vis:
@@ -862,6 +928,10 @@ class RgbMatrixView(QWidget):
                 sg = getattr(m, "source_group", None) or None
                 if not self._follow_selection and sg:
                     label = f"{m.name}   · {sg}"
+                elif self._follow_selection and sg != gruppe_jetzt and \
+                        gruppe_jetzt is not None:
+                    # FM-85 (2): nicht an diese Gruppe gebunden -> kenntlich.
+                    label = f"{m.name}   · ohne Gruppe"
                 self._list.addItem(label)
             self._list.blockSignals(False)
             if not vis:
@@ -893,6 +963,7 @@ class RgbMatrixView(QWidget):
             except RuntimeError:
                 pass
 
+    @abbau_still
     def hideEvent(self, event):
         # UI-91: Wer den Reiter verlaesst, hat die frisch angelegte Matrix
         # fertig gebunden — beim Wiederkommen folgt sie nicht mehr von selbst.
@@ -927,17 +998,37 @@ class RgbMatrixView(QWidget):
         self._list.currentRowChanged.connect(self._select)
         ll.addWidget(self._list)
 
-        for label, cb in [("+ Neu", self._add), ("Löschen", self._delete),
-                          ("▶ Start", self._start), ("■ Stop", self._stop)]:
-            btn = QPushButton(label)
-            btn.setFixedHeight(touch_hoehe(26))
-            btn.setStyleSheet(touch_schrift("""
+        # UI-139 (Klick-Test 16.11.2026, Fund 6): am Finger stehen die vier
+        # Knoepfe 2 x 2 (44 px hoch, Hoehe im eigenen Stil — sonst machte das
+        # Fenster-Stylesheet sie 52 px hoch und sie lagen bei 1280 x 800
+        # uebereinander). Mit der Maus wie bisher untereinander.
+        touch = is_touch_mode()
+        knopf_qss = """
                 QPushButton { background:#21262d; color:#e6edf3; border:1px solid #30363d;
                               border-radius:3px; font-size:10px; }
                 QPushButton:hover { background:#30363d; }
-            """))
+            """
+        if touch:
+            knopf_qss += ("QPushButton { padding: 0 6px; "
+                          f"min-height: {MATRIX_KNOPF_TOUCH - 2}px; }}")
+        knopf_raster = QGridLayout()
+        knopf_raster.setContentsMargins(0, 0, 0, 0)
+        knopf_raster.setSpacing(4)
+        for i, (label, cb) in enumerate([("+ Neu", self._add), ("Löschen", self._delete),
+                                         ("▶ Start", self._start), ("■ Stop", self._stop)]):
+            btn = QPushButton(label)
+            btn.setFixedHeight(MATRIX_KNOPF_TOUCH if touch else touch_hoehe(26))
+            btn.setStyleSheet(touch_schrift(knopf_qss))
             btn.clicked.connect(cb)
-            ll.addWidget(btn)
+            if touch:
+                knopf_raster.addWidget(btn, i // 2, i % 2)
+            else:
+                knopf_raster.addWidget(btn, i, 0)
+        ll.addLayout(knopf_raster)
+        # Die Liste darf schrumpfen (Qt-Vorgabe ~126 px) — so passt die
+        # Spalte bei 1280 x 800 (Touch) und 1366 x 768 (Maus) ohne dass die
+        # Knoepfe sich ueberlappen.
+        self._list.setMinimumHeight(60)
 
         left.setMaximumWidth(200)
         splitter.addWidget(left)
@@ -1014,10 +1105,10 @@ class RgbMatrixView(QWidget):
         self._name_edit.textChanged.connect(self._name_change)
         fg.addRow("Name:", self._name_edit)
 
-        self._algo_combo = QComboBox()
+        self._algo_combo = _AlgoCombo()
         for a in RgbAlgorithm:
-            self._algo_combo.addItem(a.value)
-        self._algo_combo.currentTextChanged.connect(self._on_algo_change)
+            self._algo_combo.addItem(algo_anzeige(a), a.value)
+        self._algo_combo.wertGeaendert.connect(self._on_algo_change)
         fg.addRow("Algorithmus:", self._algo_combo)
 
         self._style_combo = QComboBox()
@@ -1349,7 +1440,6 @@ class RgbMatrixView(QWidget):
         fm_.addRow("Stärke:", self._modify_strength_spin)
         # ENG-40: Kanalwahl „Wirkt auf" — feste Felder, nur im Stil RGB/RGBW
         # sichtbar. Vorgabe: die Modify-Farbe bestimmt die Kanaele (ENG-38).
-        from PySide6.QtWidgets import QGridLayout
         self._modify_kanal_box = QWidget()
         _kg = QGridLayout(self._modify_kanal_box)
         _kg.setContentsMargins(0, 0, 0, 0)
@@ -1572,8 +1662,61 @@ class RgbMatrixView(QWidget):
         # Liste und selektiert automatisch einen Nachbarn (oder leert bei n==0).
         self._fm.remove(vis[row].id)
 
+    def _ist_dirty(self) -> bool:
+        return (self._saved is not None and self._current is not None
+                and self._editor_dict(self._current) != self._editor_dict(self._saved))
+
+    def _frage_ungespeichert(self) -> str:
+        """FM-85 (1): Rueckfrage bei ungespeicherten Aenderungen. Liefert
+        ``"speichern"``, ``"verwerfen"`` oder ``"zurueck"`` (Test-Naht)."""
+        name = self._saved.name if self._saved is not None else ""
+        box = QMessageBox(QMessageBox.Icon.Question, "Ungespeicherte Änderungen",
+                          f"„{name}“ hat ungespeicherte Änderungen.\n"
+                          "Vor dem Wechsel speichern?",
+                          QMessageBox.StandardButton.Save
+                          | QMessageBox.StandardButton.Discard
+                          | QMessageBox.StandardButton.Cancel, self)
+        for knopf, text in ((QMessageBox.StandardButton.Save, "Speichern"),
+                            (QMessageBox.StandardButton.Discard, "Verwerfen"),
+                            (QMessageBox.StandardButton.Cancel, "Zurück")):
+            b = box.button(knopf)
+            if b is not None:
+                b.setText(text)
+        # Sicher vorbelegt: Enter/Esc gehen zurueck, nichts geht verloren.
+        box.setDefaultButton(QMessageBox.StandardButton.Cancel)
+        box.setEscapeButton(QMessageBox.StandardButton.Cancel)
+        with dialog_hilfe.offen(box):
+            box.exec()
+            geklickt = box.standardButton(box.clickedButton())
+        if geklickt == QMessageBox.StandardButton.Save:
+            return "speichern"
+        if geklickt == QMessageBox.StandardButton.Discard:
+            return "verwerfen"
+        return "zurueck"
+
     def _select(self, row: int):
         vis = self._visible_instances()
+        # FM-85 (1): Wechsel auf einen ANDEREN Effekt mit offenem Entwurf ->
+        # erst fragen. Gleiche Matrix (Neuaufbau der Liste) bleibt still.
+        if (0 <= row < len(vis) and self._saved is not None
+                and vis[row].id != self._saved.id and self._ist_dirty()):
+            ziel_id = vis[row].id
+            alt_id = self._saved.id
+            antwort = self._frage_ungespeichert()
+            if antwort == "zurueck":
+                alt = next((i for i, m in enumerate(self._visible_instances())
+                            if m.id == alt_id), -1)
+                self._list.blockSignals(True)
+                self._list.setCurrentRow(alt)
+                self._list.blockSignals(False)
+                return
+            if antwort == "speichern":
+                self._save_edit()   # kann die Liste neu aufbauen (FUNCTION_CHANGED)
+                vis = self._visible_instances()
+                row = next((i for i, m in enumerate(vis) if m.id == ziel_id), -1)
+                if row >= 0 and self._list.currentRow() != row:
+                    self._list.setCurrentRow(row)
+                    return
         if row < 0 or row >= len(vis):
             self._saved = None
             self._current = None
@@ -1600,7 +1743,7 @@ class RgbMatrixView(QWidget):
         # Der Style bestimmt mit, welche Algorithmus-Parameter relevant sind
         # (z. B. Random: Color- vs. Dimmer-Modus) -> Felder neu aufbauen.
         try:
-            algo = RgbAlgorithm(self._algo_combo.currentText())
+            algo = RgbAlgorithm(self._algo_combo.wert())
         except ValueError:
             algo = RgbAlgorithm.PLAIN
         self._rebuild_param_fields(algo)
@@ -1751,15 +1894,115 @@ class RgbMatrixView(QWidget):
                 w.valueChanged.connect(self._param_change)
                 self._param_form.addRow(spec.label + ":", w)
             self._param_widgets[spec.key] = w
+        if algo == RgbAlgorithm.MEDIA:
+            self._medien_zeile_bauen()
         self._param_box.setVisible(True)
         self._apply_schweif_hinweis()
+
+    # ── FM-81: Medium (Bild/GIF/Video) waehlen ──────────────────────────────
+    def _medien_zeile_bauen(self):
+        """Knopf „Medium wählen …" + Statuszeile fuer die Art „Bild/Video".
+        Die Datei wird in den Medien-Ordner kopiert; die Show speichert nur
+        den relativen Namen (``params["media_path"]``)."""
+        from PySide6.QtWidgets import QPushButton, QLabel, QWidget, QVBoxLayout
+        traeger = QWidget()
+        lay = QVBoxLayout(traeger)
+        lay.setContentsMargins(0, 0, 0, 0)
+        knopf = QPushButton("Medium wählen …")
+        knopf.setToolTip("Bild (PNG/JPG), animiertes GIF oder Video (MP4, MOV, WebM, "
+                         "MKV, AVI …) auf die Matrix legen. Die Datei wird in den "
+                         "Medien-Ordner neben den Show-Daten kopiert.")
+        try:
+            from src.ui.touch_keyboard import is_touch_mode
+            if is_touch_mode():
+                knopf.setMinimumHeight(44)
+        except Exception:
+            pass
+        knopf.clicked.connect(self._medium_waehlen)
+        status = QLabel()
+        status.setWordWrap(True)
+        lay.addWidget(knopf)
+        lay.addWidget(status)
+        self._medien_knopf = knopf
+        self._medien_status = status
+        self._param_form.addRow("Medium:", traeger)
+        self._medien_status_auffrischen()
+
+    def _medien_status_auffrischen(self):
+        lbl = getattr(self, "_medien_status", None)
+        if lbl is None or self._current is None:
+            return
+        from src.core.engine import matrix_media
+        m = self._current
+        rel = str(m.params.get("media_path", "") or "")
+        erg = matrix_media.bilder(rel, m.cols, m.rows,
+                                  str(m.params.get("media_fit", "fit")),
+                                  m.params.get("media_rotation", "0"))
+        if erg.video is not None and not erg.laedt:
+            text = f"{rel} — {erg.video.beschreibung()}"
+        elif erg.folge is not None:
+            n = len(erg.folge.bilder)
+            text = f"{rel} — {n} Bild{'er' if n != 1 else ''}"
+        elif erg.laedt:
+            text = f"{rel} — wird geladen …"
+        else:
+            text = erg.meldung
+        try:
+            lbl.setText(text)
+        except RuntimeError:
+            return
+        if erg.laedt:
+            # Das Dekodieren laeuft im Hintergrund: Status nachziehen, bis es
+            # fertig ist. Kontext = Statuszeile — wird sie abgebaut (andere Art,
+            # anderer Effekt), verfaellt der Nachlauf von selbst.
+            try:
+                QTimer.singleShot(150, lbl, self._medien_status_auffrischen)
+            except RuntimeError:
+                pass
+
+    def medium_setzen(self, pfad: str) -> str:
+        """Weist dem aktuellen Matrix-Effekt ein Medium zu (Datei wird in den
+        Medien-Ordner kopiert, Dekodieren startet sofort im Hintergrund).
+        Liefert den gespeicherten relativen Namen."""
+        from src.core.engine import matrix_media
+        if self._current is None or not pfad:
+            return ""
+        # FM-85 (3): erst pruefen, dann kopieren. Unbrauchbares (kaputtes Bild
+        # oder Video, Video ohne PyAV) landet nicht im Medien-Ordner, das alte
+        # Medium bleibt.
+        fehler = matrix_media.pruefen(pfad)
+        if fehler:
+            lbl = getattr(self, "_medien_status", None)
+            if lbl is not None:
+                try:
+                    lbl.setText(f"Nicht übernommen: {fehler}")
+                except RuntimeError:
+                    pass
+            return ""
+        rel = matrix_media.import_file(pfad)
+        m = self._current
+        m.params["media_path"] = rel
+        matrix_media.vorbereiten(rel, m.cols, m.rows,
+                                 str(m.params.get("media_fit", "fit")),
+                                 m.params.get("media_rotation", "0"))
+        self._medien_status_auffrischen()
+        self._update_dirty()
+        return rel
+
+    def _medium_waehlen(self):
+        from PySide6.QtWidgets import QFileDialog
+        pfad, _ = QFileDialog.getOpenFileName(
+            self, "Medium für die Matrix wählen", "",
+            _medien_filter())
+        if pfad:
+            self.medium_setzen(pfad)
 
     def _apply_runner_step_visibility(self, algo=None):
         """ENG-37: Feld „Schrittweite“ nur beim Lauflicht mit linearer Bewegung
         (normal/Ping-Pong) zeigen. Reines Ein-/Ausblenden eines festen Feldes."""
         if algo is None:
             try:
-                algo = RgbAlgorithm(self._algo_combo.currentText())
+                algo = RgbAlgorithm(self._algo_combo.wert())
             except ValueError:
                 algo = None
         params = self._current.params if self._current is not None else {}
@@ -1978,7 +2221,7 @@ class RgbMatrixView(QWidget):
                 style = MatrixStyle.RGB
         is_color = style in (MatrixStyle.RGB, MatrixStyle.RGBW)
         try:
-            algo = RgbAlgorithm(self._algo_combo.currentText())
+            algo = RgbAlgorithm(self._algo_combo.wert())
         except ValueError:
             algo = RgbAlgorithm.PLAIN
         meta = ALGO_META.get(algo)
@@ -2176,7 +2419,7 @@ class RgbMatrixView(QWidget):
     def _param_change(self):
         if self._current is None or self._loading:
             return
-        self._current.algorithm = RgbAlgorithm(self._algo_combo.currentText())
+        self._current.algorithm = RgbAlgorithm(self._algo_combo.wert())
         try:
             self._current.style = MatrixStyle(self._style_combo.currentText())
         except ValueError:
@@ -2263,7 +2506,7 @@ class RgbMatrixView(QWidget):
         if self._current is None:
             return
         try:
-            algo = RgbAlgorithm(self._algo_combo.currentText())
+            algo = RgbAlgorithm(self._algo_combo.wert())
         except ValueError:
             return
         from src.core.engine.rgb_matrix_meta import visible_specs
@@ -2427,7 +2670,12 @@ class RgbMatrixView(QWidget):
         # unter dieser Gruppe. Bindung per Name (stabil ueber Show-Save/Load).
         if self._follow_selection:
             gname, _ = self._group_context()
-            if gname:
+            # FM-85 (Pruefung): nur binden, wenn die Matrix in DIESER Gruppe
+            # ueberhaupt gelistet ist. Nach einem Gruppenwechsel mit offenem
+            # Entwurf (Rueckfrage -> Speichern/Zurueck) gehoert sie weiter zu
+            # ihrer alten Gruppe und darf nicht umgebunden werden.
+            sid = self._saved.id
+            if gname and any(m.id == sid for m in self._visible_instances()):
                 self._saved.source_group = gname
                 self._current.source_group = gname  # Draft synchron (kein dirty)
         # UI-91: gespeichert = fest gebunden, folgt der Auswahl nicht mehr.
@@ -2609,16 +2857,22 @@ class RgbMatrixView(QWidget):
                         grids_from_positions, weiss_grid_from_positions)
                     with Session(eng) as s:
                         g = s.get(FixtureGroup, gid)
+                        # FM-20: Untergruppen-Bloecke aufloesen, solange die
+                        # Session offen ist.
+                        # Das Raster waechst mit einem ueberstehenden Block mit
+                        # (sonst verwirft grids_from_positions dessen Zellen).
+                        from src.core.database.models import aufgeloestes_raster
+                        g_cols, g_rows, positions = (
+                            aufgeloestes_raster(g, s) if g is not None else (1, 1, {}))
                     if g is not None:
-                        positions = json.loads(g.positions_json or "{}")
                         # FM-16: fixture_grid + head_grid parallel (Pro-Kopf-Zellen
                         # "fid:head" tragen einen Kopf-Index; reine fids -> None).
-                        grid, head_grid = grids_from_positions(positions, g.cols, g.rows)
+                        grid, head_grid = grids_from_positions(positions, g_cols, g_rows)
                         # ★ FM-41: die Weiss-Zellen kommen als EIGENE Liste
                         # daneben. In `grid` sind sie bewusst Luecken (None) —
                         # so sieht jeder Konsument ohne Achsenkenntnis nichts
                         # statt etwas Falsches (s. `weiss_grid_from_positions`).
-                        weiss_grid = weiss_grid_from_positions(positions, g.cols, g.rows)
+                        weiss_grid = weiss_grid_from_positions(positions, g_cols, g_rows)
                         n = sum(1 for f in grid if f is not None)
                         n_weiss = sum(1 for w in weiss_grid if w is not None)
                         # FM-41: Weiss-Zellen sind in `grid` Luecken — sie hier
@@ -2626,9 +2880,9 @@ class RgbMatrixView(QWidget):
                         # irrefuehrend („da fehlt was", obwohl da etwas steht).
                         luecken = len(grid) - n - n_weiss
                         _weiss_text = f", {n_weiss} Weiß-Segmente" if n_weiss else ""
-                        return (dict(cols=g.cols, rows=g.rows, fixture_grid=grid,
+                        return (dict(cols=g_cols, rows=g_rows, fixture_grid=grid,
                                      head_grid=head_grid, weiss_grid=weiss_grid),
-                                f"{g.rows}×{g.cols} = {n} Fixtures{_weiss_text}, "
+                                f"{g_rows}×{g_cols} = {n} Fixtures{_weiss_text}, "
                                 f"{luecken} Lücken (Gruppe »{g.name}«)")
                 except Exception as e:
                     print(f"[rgb_matrix_view] ERROR: Gruppen-Grid: {e}")
@@ -2758,18 +3012,19 @@ class RgbMatrixView(QWidget):
                 "ein einzonisches Gerät ergäbe ein 1×1-Raster.")
             return
         dlg = PanelGridDialog(cands, self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        cols, rows, fixture_grid, head_grid = dlg.result_grid()
-        if not fixture_grid:
-            self._grid_label.setText("Raster leer — nichts übernommen.")
-            return
-        cand = dlg.candidate()
-        belegt = sum(1 for f in fixture_grid if f is not None)
-        name = cand.label if cand is not None else ""
-        self._apply_panel_grid(
-            cols, rows, fixture_grid, head_grid,
-            f"{rows}×{cols} = {belegt} Zonen aus »{name}«")
+        with dialog_hilfe.offen(dlg):
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            cols, rows, fixture_grid, head_grid = dlg.result_grid()
+            if not fixture_grid:
+                self._grid_label.setText("Raster leer — nichts übernommen.")
+                return
+            cand = dlg.candidate()
+            belegt = sum(1 for f in fixture_grid if f is not None)
+            name = cand.label if cand is not None else ""
+            self._apply_panel_grid(
+                cols, rows, fixture_grid, head_grid,
+                f"{rows}×{cols} = {belegt} Zonen aus »{name}«")
 
     def _pattern_wizard(self):
         """FM-22 (2): Muster-Assistent -> Szenen + Chaser mit harten Kanten."""
@@ -2783,16 +3038,27 @@ class RgbMatrixView(QWidget):
         dlg = PatternWizardDialog(m.cols, m.rows,
                                   default_name=f"{m.name} Lauflicht",
                                   parent=self)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        res = dlg.result()
-        ch, szenen = build_pattern_chaser(
-            self._fm, m, dlg.frames(), name=res.name, color=res.color,
-            hold=res.hold)
-        if ch is None:
+        with dialog_hilfe.offen(dlg):
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            res = dlg.result()
+            ch, szenen = build_pattern_chaser(
+                self._fm, m, dlg.frames(), name=res.name, color=res.color,
+                hold=res.hold)
+            if ch is None:
+                self._grid_label.setText(
+                    "Kein Schritt erzeugt — im Raster steht kein gepatchtes Gerät.")
+                return
+            self._notify_change()
             self._grid_label.setText(
-                "Kein Schritt erzeugt — im Raster steht kein gepatchtes Gerät.")
-            return
-        self._notify_change()
-        self._grid_label.setText(
-            f"Chaser »{ch.name}« mit {len(szenen)} Schritten angelegt.")
+                f"Chaser »{ch.name}« mit {len(szenen)} Schritten angelegt.")
+
+
+def _medien_filter() -> str:
+    """FM-81: Dateifilter fuer „Medium wählen …" — aus den Endungslisten von
+    ``matrix_media``, damit Dialog und Pruefung nie auseinanderlaufen."""
+    from src.core.engine import matrix_media
+    bild = " ".join(f"*{e}" for e in sorted(matrix_media.BILD_ENDUNGEN))
+    video = " ".join(f"*{e}" for e in sorted(matrix_media.VIDEO_ENDUNGEN))
+    return (f"Bilder, GIFs und Videos ({bild} {video});;Bilder und GIFs ({bild});;"
+            f"Videos ({video});;Alle Dateien (*)")

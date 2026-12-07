@@ -1,8 +1,8 @@
 {
   "anleitung": "szenen_cues",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "07a09e56",
-  "schrift": "Noto Sans (statt Roboto Condensed)",
+  "stand": "62a8aa7f",
+  "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py szenen_cues'.",
   "bilder": [
@@ -24,7 +24,7 @@
           "beschriftung": "Ordner +"
         }
       ],
-      "md5": "e6e088209d1ffb9d8eb0b09ae15308f6"
+      "md5": "1ebcf080b2c98f45079840a7d484dd81"
     },
     {
       "datei": "02_kanaele.png",
@@ -48,7 +48,7 @@
           "beschriftung": "OK"
         }
       ],
-      "md5": "e195d7bb92eb747bf659a765a6c414f7"
+      "md5": "6d287fa76f0868b5dc8e7ea5b8f3ec32"
     },
     {
       "datei": "03_snap_abrufen.png",
@@ -72,7 +72,7 @@
           "beschriftung": "Szene"
         }
       ],
-      "md5": "0f5d655d303771acc3b2fec644c65cc3"
+      "md5": "03353b85af852f9b52aa8b1da6c236d6"
     },
     {
       "datei": "04_assistent.png",
@@ -100,7 +100,7 @@
           "beschriftung": "Stop"
         }
       ],
-      "md5": "41eb19cf41d031d905344afb6b5c7029"
+      "md5": "791c68dfebff3c6fcfb763ef9f9c6bdd"
     },
     {
       "datei": "05_snapshots.png",
@@ -120,7 +120,7 @@
           "beschriftung": "leerer Slot"
         }
       ],
-      "md5": "fca2d8f8ce1d2a64f5693519c28c1f00"
+      "md5": "4f63d29b4b66a40aace85589b075a603"
     },
     {
       "datei": "06_preset_browser.png",
@@ -144,7 +144,7 @@
           "beschriftung": "Status"
         }
       ],
-      "md5": "a765575fbd39648633bc32faf73a4b9b"
+      "md5": "4eaf8dd0af2c2d606903582985517bf1"
     },
     {
       "datei": "07_cueliste_neu.png",
@@ -168,7 +168,7 @@
           "beschriftung": "Quick-Rec"
         }
       ],
-      "md5": "5786286b24a4e8ce3fc0bb2fd85e21cb"
+      "md5": "033f140dc2b9203608f56132b6d6d4c5"
     },
     {
       "datei": "08_executor.png",
@@ -188,7 +188,7 @@
           "beschriftung": "Executor 1"
         }
       ],
-      "md5": "79289954ec2a0a419840da8250fe15ed"
+      "md5": "292b884ab9950508929e3dcf04f7d3b0"
     },
     {
       "datei": "09_go.png",
@@ -216,7 +216,7 @@
           "beschriftung": "Aktive Cue"
         }
       ],
-      "md5": "3d7fc3ef82a0b916fbf5995d80cc309c"
+      "md5": "a0b80499d973aab1d8c3c36b1f246954"
     },
     {
       "datei": "10_vc_cueliste.png",
@@ -236,7 +236,7 @@
           "beschriftung": "GO"
         }
       ],
-      "md5": "3403e6023ac12b5faf7036d7571a8262"
+      "md5": "bc79c03ff4afcd690c4a28c61520d72c"
     },
     {
       "datei": "11_go_ohne_executor.png",
@@ -260,7 +260,7 @@
           "beschriftung": "Executor 1"
         }
       ],
-      "md5": "270240bd0b2865013601a27610ca9c71"
+      "md5": "a7e8d015e201fdf4f13e855e5d1fa823"
     },
     {
       "datei": "12_go_fader_null.png",
@@ -280,7 +280,7 @@
           "beschriftung": "Executor 1"
         }
       ],
-      "md5": "aac19ae7fbd5317ab5119a1460efa804"
+      "md5": "429ec27342d050430b4eba981b673b3f"
     },
     {
       "datei": "13_go_ohne_executor_ablauf.gif",
@@ -326,7 +326,7 @@
           }
         ]
       ],
-      "md5": "1fb539876b70f3efd5d01b96f227d642",
+      "md5": "29713b6bdbdbcad0a8fc44176428c2d9",
       "frames": 3,
       "dauern_ms": [
         1500,

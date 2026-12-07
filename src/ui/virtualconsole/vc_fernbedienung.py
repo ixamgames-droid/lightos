@@ -192,6 +192,9 @@ def _halteart(widget) -> str:
         return "halten"
     if a == A.LIBRARY_SNAP and getattr(widget, "snap_mode", "") == "flash":
         return "halten"
+    if (a == A.BILDSCHIRM_SCHWARZ
+            and getattr(widget, "bildschirm_modus", "") == "flash"):
+        return "halten"
     return "tippen"
 
 
@@ -214,7 +217,8 @@ def _harmlose_tastenaktionen():
     return {A.BLACKOUT, A.STOP_ALL, A.CLEAR, A.TAP, A.AUDIO_BPM, A.BPM_NUDGE_UP,
             A.BPM_NUDGE_DOWN, A.BPM_MODE_TOGGLE, A.SELECT_GROUP, A.MEDIA_PLAY_PAUSE,
             A.MEDIA_NEXT, A.MEDIA_PREV, A.TAP_BUS, A.SYNC_BUS, A.ARM_BUS, A.FREEZE,
-            A.STOP_EFFECTS, A.AUTO_SYNC, A.LASER_ESTOP, A.LASER_ARM}
+            A.STOP_EFFECTS, A.AUTO_SYNC, A.LASER_ESTOP, A.LASER_ARM,
+            A.BILDSCHIRM_SCHWARZ}
 
 
 _snapshot_cache: tuple = (None, None, {})   # (Pfad, mtime, {index: fids})
@@ -716,7 +720,41 @@ def _ausschaltbar(widget, frei: set) -> bool:
         from src.core.app_state import get_state
         if get_state().output_manager.blackout_schalter:
             return False
+    if _absolut_an(widget):
+        return False
     return True
+
+
+# CDX-77: Effekt-Aktionen, die ABSOLUT einschalten (ENG-23). Die Taste leuchtet,
+# solange ihr Effekt eingefroren ist; ein Tipp friert nur erneut ein — vom Handy
+# laesst sie sich nicht ausschalten.
+_ABSOLUT_AN_SCHLUESSEL = frozenset({"freeze"})
+
+
+_UMSCHALT_FREEZE_SCHLUESSEL = frozenset({"toggle_freeze", "toggleFreeze"})
+
+
+def _absolut_an(widget) -> bool:
+    """CDX-77: ist das eine Taste, die ein Tipp nie ausschaltet? Dazu zaehlt
+    auch eine „Einfrieren an/aus"-Taste mit mehreren Effekten, von denen nur
+    ein Teil steht: sie leuchtet („einer reicht"), ein Tipp kehrt jeden
+    Effekt einzeln um — danach steht ein anderer, die Taste leuchtet weiter."""
+    from .vc_button import ButtonAction
+    if getattr(widget, "action", None) != ButtonAction.EFFECT_ACTION:
+        return False
+    key = getattr(widget, "effect_action_key", None)
+    if key in _ABSOLUT_AN_SCHLUESSEL:
+        return True
+    if key in _UMSCHALT_FREEZE_SCHLUESSEL:
+        try:
+            from src.core.engine.function_manager import get_function_manager
+            fm = get_function_manager()
+            fids = widget._all_function_ids()
+            return not all(bool(getattr(fm.get(f), "_frozen", False))
+                           for f in fids)
+        except Exception:
+            return True                 # im Zweifel nicht anfassen
+    return False
 
 
 def _druck_wird_abgelehnt(widget) -> bool:
@@ -791,8 +829,11 @@ def _gruppe_ausfuehren(canvas, widget, aktion) -> dict:
         if _gruppe_aus(w, widget):
             aus.append(w.widget_id)
         if w.leuchtet():
+            # CDX-77: bliebe die Taste an, leuchteten nach dem Druck zwei
+            # Kacheln der Gruppe — der neue Druck wird abgelehnt.
             print(f"[vc_fernbedienung] Handy-Gruppe: {w.widget_id} bleibt an "
-                  f"(Taste laesst sich nicht ausschalten)")
+                  f"(Taste laesst sich nicht ausschalten) — Druck abgelehnt")
+            return _nein(GRUPPE_BLOCKIERT)
     ergebnis = ausfuehren(widget, aktion)
     if not ergebnis.get("ok"):
         return ergebnis

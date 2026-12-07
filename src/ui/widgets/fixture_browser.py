@@ -35,6 +35,7 @@ _TYP_NAMEN = {
     "matrix":      "Matrix",
     "smoke":       "Nebel",
     "hazer":       "Hazer",
+    "screen":      "Bildschirm",
     "other":       "Sonstiges",
 }
 
@@ -207,6 +208,7 @@ class FixtureBrowserDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Gerät hinzufügen")
         self.setMinimumSize(700, 500)
+        self.resize(820, 540)           # FM-83 Nr. 5: Platz fuer „Kanäle“
         self.result_fixture: PatchedFixture | None = None
         self._next_fid = next_fid
         self._selected_profile: FixtureProfile | None = None
@@ -299,7 +301,9 @@ class FixtureBrowserDialog(QDialog):
         form.addRow("Adress-Offset:", self._spin_offset)
 
         splitter.addWidget(right)
-        splitter.setSizes([400, 300])
+        # FM-83 Nr. 5: Spalten Geraet (280) + Typ (>= 80) + Kanaele brauchen
+        # gut 450 px — bei 400 war die Kanal-Spalte abgeschnitten.
+        splitter.setSizes([480, 300])
         layout.addWidget(splitter)
 
         # Buttons

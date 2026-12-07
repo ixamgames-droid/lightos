@@ -4,10 +4,40 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTabWidget,
                                 QScrollArea, QGridLayout, QPushButton, QLabel,
                                 QLineEdit, QInputDialog, QMessageBox, QSizePolicy)
 from PySide6.QtCore import Qt, QSize
-from PySide6.QtGui import QColor, QPainter, QFont
+from PySide6.QtGui import QColor, QPainter, QFont, QFontMetrics
 from src.core.engine.palette import PaletteManager, Palette, PaletteType, get_palette_manager
 from src.ui.layout_leeren import layout_leeren
 from src.ui.weak_slots import weak_slot
+
+
+#: UI-139 (Klick-Test 16.11.2026, Fund 16): Leerzustand eines Paletten-Reiters.
+LEER_TEXT = ("Noch keine Paletten.\n"
+             "Gerät wählen, Wert einstellen, dann „+ Neu aufzeichnen“.")
+#: UI-139: „+ Neu aufzeichnen“ am Finger.
+NEU_KNOPF_TOUCH = 44
+
+
+def eindeutiger_name(name: str, vorhandene, ausser=None) -> str:
+    """UI-146 (7): ``name`` eindeutig machen — bei Gleichstand ``Name (2)``,
+    ``Name (3)`` … ``vorhandene`` sind Paletten desselben Typs; ``ausser`` ist
+    die Palette, die gerade umbenannt wird (zaehlt nicht als Doppel)."""
+    name = (name or "").strip()
+    belegt = {(getattr(p, "name", "") or "").strip().casefold()
+              for p in vorhandene if p is not ausser}
+    if name.casefold() not in belegt:
+        return name
+    n = 2
+    while f"{name} ({n})".casefold() in belegt:
+        n += 1
+    return f"{name} ({n})"
+
+
+def _touch() -> bool:
+    try:
+        from src.ui.touch_keyboard import is_touch_mode
+        return bool(is_touch_mode())
+    except Exception:
+        return False
 
 
 class PaletteButton(QPushButton):
@@ -52,7 +82,14 @@ class PaletteButton(QPushButton):
             QPushButton:hover {{ border: 2px solid #58a6ff; }}
             QPushButton:pressed {{ border: 2px solid #1f6feb; background: #4d8dff; }}
         """)
-        self.setText(p.name)
+        # UI-146 (8): lange Namen sauber mit „…" kuerzen (vorher zeigte die
+        # Kachel ein abgeschnittenes Mittelstueck); voller Name im Tooltip.
+        f = QFont(self.font())
+        f.setPixelSize(9)
+        f.setBold(True)
+        self.setText(QFontMetrics(f).elidedText(
+            p.name or "", Qt.TextElideMode.ElideRight, self.SIZE - 12))
+        self.setToolTip(p.name)
 
     def apply(self, fids: list[int] | None = None):
         self.palette.apply_to_programmer(fids)
@@ -72,14 +109,29 @@ class PalettePage(QWidget):
         # Toolbar
         tbar = QHBoxLayout()
         btn_new = QPushButton("+ Neu aufzeichnen")
-        btn_new.setFixedHeight(26)
-        btn_new.setStyleSheet("""
+        qss = """
             QPushButton { background:#21262d; color:#3fb950; border:1px solid #30363d;
                           border-radius:3px; font-size:10px; }
             QPushButton:hover { background:#30363d; }
-        """)
+        """
+        if _touch():
+            # UI-139 (Klick-Test 16.11.2026, Fund 16): am Finger 44 px hoch
+            # (Hoehe im eigenen Stil, sonst schlaegt sie das Fenster-Stylesheet).
+            btn_new.setFixedHeight(NEU_KNOPF_TOUCH)
+            qss += ("QPushButton { font-size:13px; padding:0 12px; "
+                    f"min-height:{NEU_KNOPF_TOUCH - 2}px; }}")
+        else:
+            btn_new.setFixedHeight(26)
+        btn_new.setStyleSheet(qss)
+        self._btn_new = btn_new
         btn_new.clicked.connect(self._record_new)
         tbar.addWidget(btn_new)
+        # UI-146 (7): ruhiger Hinweis, wenn ein Name schon vergeben war.
+        self._hinweis = QLabel("")
+        self._hinweis.setObjectName("paletteHinweis")
+        self._hinweis.setTextFormat(Qt.TextFormat.PlainText)
+        self._hinweis.setStyleSheet("color:#d29922; font-size:10px; padding:0 6px;")
+        tbar.addWidget(self._hinweis)
         tbar.addStretch()
         # F-1: Such-/Filterfeld (filtert nach Paletten-Name und Ordner).
         self._search = QLineEdit()
@@ -101,6 +153,8 @@ class PalettePage(QWidget):
         self._grid = QGridLayout(self._grid_widget)
         self._grid.setContentsMargins(4, 4, 4, 4)
         self._grid.setSpacing(6)
+        # UI-146 (8): Kacheln oben links statt unter einem grossen Leerraum.
+        self._grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         scroll.setWidget(self._grid_widget)
         layout.addWidget(scroll)
 
@@ -150,6 +204,23 @@ class PalettePage(QWidget):
             if col >= col_count:
                 col = 0
                 row += 1
+        # UI-139 (Fund 16): ohne Kacheln ein Hinweis statt leerer schwarzer
+        # Flaeche — sonst sieht man nicht, ob noch geladen wird.
+        self._leer_hinweis = None
+        if not palettes:
+            if q:
+                text = (f"Keine Palette passt zu „{self._search.text().strip()}“.")
+            else:
+                text = LEER_TEXT
+            lbl = QLabel(text)
+            lbl.setObjectName("paletteLeer")
+            # Suchtext steht im Hinweis -> nie als Rich Text deuten.
+            lbl.setTextFormat(Qt.TextFormat.PlainText)
+            lbl.setWordWrap(True)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setStyleSheet("color:#8b949e; font-size:13px; padding:24px;")
+            self._grid.addWidget(lbl, 0, 0, 1, col_count)
+            self._leer_hinweis = lbl
 
     def _on_tile_context_menu(self, pos):
         # sender()-Adapter statt Lambda (STAB-09): Palette haengt als Attribut am Button.
@@ -216,8 +287,10 @@ class PalettePage(QWidget):
             self._weiss_hinweis()
             return
         name, ok = QInputDialog.getText(self, "Palette aufzeichnen", "Name:")
+        name = (name or "").strip()
         if not ok or not name:
             return
+        name = self._name_pruefen(name)
         pal = Palette(name=name, type=self.ptype)
         # aus der Auswahl aufzeichnen (None = gesamter Programmer, falls nichts gewaehlt)
         pal.record_from_programmer(self._target_fids())
@@ -231,6 +304,9 @@ class PalettePage(QWidget):
         menu.addAction("Überschreiben (Programmer)").triggered.connect(
             lambda: self._overwrite(pal)
         )
+        menu.addAction("Umbenennen…").triggered.connect(
+            lambda: self._rename(pal)
+        )
         menu.addAction("In Ordner verschieben…").triggered.connect(
             lambda: self._set_folder(pal)
         )
@@ -239,6 +315,32 @@ class PalettePage(QWidget):
             lambda: (self.manager.remove(pal), self._refresh())
         )
         menu.exec(btn.mapToGlobal(btn.rect().center()))
+
+    def _name_pruefen(self, name: str, ausser=None) -> str:
+        """UI-146 (7): doppelten Namen mit Zusatz eindeutig machen und das
+        sichtbar sagen (kein modaler Dialog)."""
+        frei = eindeutiger_name(name, self.manager.get_by_type(self.ptype), ausser)
+        if frei != name:
+            self._hinweis.setText(
+                f"„{name}“ gab es schon – gespeichert als „{frei}“.")
+        else:
+            self._hinweis.setText("")
+        return frei
+
+    def _rename(self, pal: Palette):
+        """UI-146 (7): Palette umbenennen (Kontextmenue)."""
+        alt = pal.name or ""
+        name, ok = QInputDialog.getText(self, "Palette umbenennen", "Name:",
+                                        text=alt)
+        name = (name or "").strip()
+        if not ok or not name or name == alt:
+            return
+        pal.name = self._name_pruefen(name, ausser=pal)
+        if pal.type == PaletteType.LASER:
+            # VC-Tasten verweisen per Namen auf Laser-Paletten — mitziehen.
+            _laser_bezug_umbenennen(alt, pal.name)
+        self._refresh()
+        self.manager._notify_palettes_changed()
 
     def _set_folder(self, pal: Palette):
         """FLD-01c: Palette einem (verschachtelten) Ordner zuordnen (Pfad mit /)."""
@@ -255,6 +357,20 @@ class PalettePage(QWidget):
             get_sync().emit(SyncEvent.PALETTE_CHANGED, None)
         except Exception:
             pass
+
+
+def _laser_bezug_umbenennen(alt: str, neu: str) -> int:
+    """UI-146 (7): VC-Tasten mit ``laser_palette == alt`` auf ``neu`` setzen."""
+    n = 0
+    try:
+        from PySide6.QtWidgets import QApplication
+        for w in QApplication.allWidgets():
+            if getattr(w, "laser_palette", None) == alt and alt:
+                w.laser_palette = neu
+                n += 1
+    except Exception:
+        pass
+    return n
 
 
 class PaletteView(QWidget):

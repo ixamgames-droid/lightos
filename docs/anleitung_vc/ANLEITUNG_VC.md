@@ -108,7 +108,9 @@ passen (z. B. Tempo: Speed-Rad oder Fader), per **Rechtsklick → „↔ Widget 
 
 **Mehrere Elemente wählen:** mit Strg/Umschalt-Klick, einem Rahmen auf freier Fläche oder am
 Finger über „Mehrfach“ bzw. Halten + Antippen (hat der gehaltene Finger die Auswahl dabei ein paar Pixel mitgezogen, rückt die ganze Auswahl wieder an ihren Platz). Gewählte Elemente tragen einen bernsteinfarbenen
-Rahmen mit Haken oben links, bei mehreren steht „3 gewählt“ daneben. Ein Raum-Pad mit
+Rahmen und einen Haken auf ihrer Ecke oben links (halb außerhalb, damit er keine Beschriftung
+verdeckt). Bei mehreren zeigt der Knopf **Ausrichten** in der Werkzeugleiste die Anzahl, etwa
+„Ausrichten · 3 gewählt ▾“. Ein Raum-Pad mit
 „Lock AUS“ zeigt nach dem Loslassen einen gestrichelten grauen Ring und kurz „freigegeben“ —
 die Köpfe zielen dann nicht mehr.
 
@@ -256,6 +258,45 @@ Platz gemerkt, und das Fenster bleibt dort, auch wenn der Bildschirm zurückkomm
 ersten guten Sekunde nach dem Wegfall zählt eine Bewegung noch nicht als deine – in dieser
 Zeit räumt das Betriebssystem die Fenster um.
 
+### Eine einzelne Bank lösen (eigenes Fenster)
+
+Statt der ganzen Konsole kannst du auch **eine Bank** in ein eigenes Fenster legen, zum
+Beispiel deine Effekt-Bank auf den Touch-Bildschirm unten: Bank oben wählen, das
+Bank-Etikett (**Bank 1** zwischen ◀ und ▶) antippen und **⇲ Bank … lösen (eigenes Fenster)**
+wählen. Alle Elemente dieser Bank (auch Kästen samt Inhalt)
+wandern in das neue Fenster; Elemente auf „Alle Banks" bleiben im Hauptfenster. Oben
+blätterst du danach ganz normal weiter – das gelöste Fenster bleibt stehen und zeigt immer
+seine Bank. Steht oben gerade die gelöste Bank, steht dort ein kurzer Hinweis statt der
+Elemente.
+
+**Im gelösten Fenster blättern:** Das Fenster hat oben links eigene Knöpfe **◀** und **▶**.
+Damit zeigt es eine andere Bank – unabhängig davon, welche Bank oben gewählt ist. Die bisher
+gezeigte Bank kommt dabei an ihren Platz im Hauptfenster zurück, die neue wandert ins Fenster.
+Jedes Element liegt immer nur an einer Stelle: Zeigt das Fenster gerade die Bank, die auch
+oben gewählt ist, liegen ihre Elemente im Fenster, und oben steht der Hinweis. Eine Bank, die
+schon ein anderes gelöstes Fenster zeigt, wird übersprungen; bei Bank 1 und Bank 10 ist
+Schluss. Eine Bank ohne Elemente zeigt im Fenster „· leer". Ein gehaltener Moment-Taster der
+Bank, von der du wegblätterst, wird losgelassen – wie beim Blättern oben.
+
+**Zurück:** **⇱ Andocken** im gelösten Fenster, das Fenster schließen oder – wenn oben die
+gelöste Bank gewählt ist – **⇱ Bank … andocken** im Bank-Menü. Die Elemente liegen
+danach wieder genau dort, wo sie vorher waren.
+
+- **Jede Bank merkt sich ihre eigene Lage** (Bildschirm, Platz, Größe, maximiert), genau wie
+  das Popout, aber getrennt davon. Ohne Gemerktes öffnet sie bei zwei Bildschirmen maximiert
+  auf dem Bildschirm ohne Hauptfenster. Blätterst du im Fenster, gilt sein Platz ab dann auch
+  für die neu gezeigte Bank.
+- **Das APC mini** bedient weiter die Bank, die **oben** gewählt ist – auch wenn deren
+  Elemente gerade im gelösten Fenster liegen. Am Finger bedienst du das gelöste Fenster
+  direkt. Blättern im Fenster ändert daran nichts: MIDI, Tastenkürzel und die Pad-LEDs folgen
+  nur der Seite oben.
+- **Bearbeiten:** Beim Einschalten von **Bearbeiten** kommen gelöste Bänke vorläufig zurück
+  ins Hauptfenster (bearbeitet wird dort); beim Ausschalten gehen sie wieder an ihren Platz.
+- Welche Bank gelöst ist und wo ihr Fenster liegt, ist eine Einstellung **dieses Rechners**,
+  nicht der Show – dieselbe Show auf dem Laptop mit einem Bildschirm sieht aus wie immer.
+  Nach einem Neustart sind alle Bänke wieder angedockt; beim nächsten Lösen kommt das Fenster
+  an seinen gemerkten Platz.
+
 ## 5. APC mini anbinden
 
 Es gibt **zwei Wege**, ein VC-Widget auf eine APC-mini-Taste/-Fader zu legen:
@@ -264,11 +305,11 @@ Es gibt **zwei Wege**, ein VC-Widget auf eine APC-mini-Taste/-Fader zu legen:
 VC-**Button** anklicken → am APC mini die Taste **drücken** → Bindung wird gespeichert (Note). Fader
 (CC) bindest du über Weg B.
 
-**B — Per MIDI-Teach-Dialog (mit APC-Abbild):** im **Bearbeiten**-Modus das Widget **rechtsklicken**
-→ **🎹 MIDI Teach...**. Es öffnet sich ein Abbild der APC mini — entweder am Gerät die Taste/den Fader
+**B — Per Lern-Dialog (mit APC-Abbild):** im **Bearbeiten**-Modus das Widget **rechtsklicken**
+→ **🎹 MIDI Lernen...**. Es öffnet sich ein Abbild der APC mini — entweder am Gerät die Taste/den Fader
 betätigen **oder** das Element im Bild direkt anklicken (geht auch **ohne** angeschlossene APC):
 
-![MIDI-Teach-Dialog (APC mini Abbild)](img/09_midi_teach.png)
+![Lern-Dialog (APC mini Abbild)](img/09_midi_teach.png)
 
 1. Das APC-mini-Abbild: Pad-Grid, Track-Tasten, Scene-Tasten, Fader.
 2. **Bindung entfernen** — löst eine vorhandene Bindung.

@@ -2,18 +2,24 @@
 from __future__ import annotations
 import json
 import re
+import time
+from contextlib import contextmanager
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem,
     QPushButton, QComboBox, QSpinBox, QInputDialog, QMessageBox, QGroupBox,
     QFormLayout, QFrame, QSizePolicy, QGridLayout,
     QDialog, QListWidget, QListWidgetItem, QAbstractItemView, QDialogButtonBox,
     QMenu, QApplication, QStyle, QStyledItemDelegate, QStyleOptionViewItem,
+    QScrollArea,
 )
-from PySide6.QtCore import Qt, QMimeData, QSize, QPoint, QRect, Signal
+from PySide6.QtCore import Qt, QEvent, QMimeData, QSize, QPoint, QRect, Signal
 from PySide6.QtGui import (
     QPainter, QColor, QPen, QDrag, QFont, QBrush, QFontMetrics,
 )
 from src.core.app_state import get_state
+from src.core.qt_plattform import ohne_bildschirm
+from src.ui import undo_kuerzel
+from src.ui.abbau import abbau_still_filter
 from src.ui.widgets.menue_knopf import MenueKnopf
 from src.core.database.models import FixtureGroup
 from src.core.group_cells import (base_fids_in_grid_order,
@@ -25,11 +31,14 @@ from src.ui.widgets import mini_icons as _mini
 from src.ui.widgets.group_edit_dialog import raster_ohne_spalten
 from sqlalchemy.orm import Session
 from sqlalchemy import select, delete
+from src.core.group_cells import (parse_gruppen_verweis, gruppen_verweis,
+                                   block_ausmass, aufloesen, waere_zyklus)
 
 
 from src.core.group_cells import (          # noqa: E402  (nach den Qt-Importen)
     ACHSE_FARBE, ACHSE_WEISS, parse_zelle, zelle_fuer, zelle_gehoert_zu,
 )
+from src.ui import dialog_hilfe
 
 
 def _split_cell(v):
@@ -202,8 +211,14 @@ class FixtureGridWidget(QWidget):
         self.setMinimumSize(320, 320)
         self.setAcceptDrops(True)
         self.setMouseTracking(True)         # FM-14b: Tooltip ohne Klick
+        # FM-84: ein Klick/Tipp ins Raster holt den Tastaturfokus in den Editor,
+        # damit Strg+Z dort wirkt und nicht im Verlauf der Show.
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self._labels: dict[int, str] = {}
         self._models: dict[int, str] = {}   # FM-14b: fid -> Render-Modell
+        # FM-20: uid -> (Name, cols, rows) der Gruppen, die als Block in diesem
+        # Raster stehen koennen (fuer Aufschrift und Flaeche des Blocks).
+        self.bloecke: dict[str, tuple] = {}
 
         # Internal drag state
         self._drag_from: tuple[int, int] | None = None
@@ -236,6 +251,9 @@ class FixtureGridWidget(QWidget):
         Eigene Methode statt einer Zeile im ``paintEvent``: eine GEMALTE
         Aufschrift laesst sich nicht zurueckmessen, eine berechnete schon.
         """
+        uid, _d = parse_gruppen_verweis(wert)
+        if uid is not None:                       # FM-20: Untergruppen-Block
+            return "▣ " + str((self.bloecke.get(uid) or ("fehlt",))[0])
         fid, achse, index = parse_zelle(wert)
         if fid is None:
             return str(wert)
@@ -692,7 +710,27 @@ class FixtureGridWidget(QWidget):
         # `group_cells.referenzierte_fids`.)
         fid_order = referenzierte_fids_in_grid_order(
             {f"{c},{r}": v for (c, r), v in self.positions.items()})
+        # FM-20: Untergruppen-Bloecke zuerst als Flaeche mit Rahmen — direkte
+        # Zellen liegen darueber, wie in der Aufloesung (direkt gewinnt).
         for (c, r), v in self.positions.items():
+            uid, d = parse_gruppen_verweis(v)
+            if uid is None:
+                continue
+            _n, bc0, br0 = self.bloecke.get(uid) or ("fehlt", 1, 1)
+            bc, br = block_ausmass(bc0, br0, d)
+            rect = QRect(int(c * cw) + 2, int(r * ch) + 2,
+                         int(bc * cw) - 4, int(br * ch) - 4)
+            farbe = QColor("#ff8c00") if self._drag_from == (c, r) else QColor(70, 110, 180, 120)
+            p.fillRect(rect, QBrush(farbe))
+            p.setPen(QPen(QColor("#8fb4ff"), 2, Qt.PenStyle.DashLine))
+            p.drawRect(rect)
+            p.setPen(QColor("#ffffff"))
+            p.setFont(font)
+            p.drawText(rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                       " " + self.zell_beschriftung(v) + (f" ({d}°)" if d else ""))
+        for (c, r), v in self.positions.items():
+            if parse_gruppen_verweis(v)[0] is not None:
+                continue
             fid, achse, index = parse_zelle(v)
             head = index if achse == ACHSE_FARBE else None
             x = c * cw
@@ -953,10 +991,26 @@ class FixtureTreeWithDrag(QTreeWidget):
 # ── Group View ────────────────────────────────────────────────────────────────
 
 class FixtureGroupView(QWidget):
+    #: FM-84: so viele Schritte merkt sich der Editor je Gruppe.
+    MAX_SCHRITTE = 50
+    #: Aenderungen an DEMSELBEN Groessenfeld innerhalb dieser Zeit (s) sind ein
+    #: Schritt — Drehfeld halten oder „12" tippen soll nicht viele Schritte geben.
+    GROESSE_BUENDELN_S = 1.0
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._state = get_state()
         self._current_group: FixtureGroup | None = None
+        # FM-84: Aenderungsverfolgung und eigener Verlauf. Ein Stand ist
+        # (Spalten, Zeilen, Zellen); Name und Ordner schreiben sofort.
+        self._geladen = None            # Show-DB-Stand, aus dem geladen wurde
+        self._undo_staende: list = []
+        self._redo_staende: list = []
+        self._basis = None              # zuletzt geladener/gespeicherter Stand
+        self._letzter = None            # zuletzt im Verlauf bekannter Stand
+        self._groesse_lauf = None       # (Feld, Zeit) der laufenden Groessenaenderung
+        self._sammelt = False
+        self._fragt = False
         self._setup_ui()
         self._reload_group_list()
 
@@ -968,6 +1022,9 @@ class FixtureGroupView(QWidget):
             sync.subscribe(SyncEvent.PATCH_CHANGED, lambda *_: self._sync_refresh())
             # Gruppe anderswo erstellt/geaendert (Live View, …) -> Liste auffrischen.
             sync.subscribe(SyncEvent.GROUP_CHANGED, lambda *_: self._reload_group_list())
+            # FM-84: andere Show -> der Entwurf gehoert nicht mehr dazu.
+            sync.subscribe_widget(SyncEvent.SHOW_LOADED, self,
+                                  lambda *_: self._show_geladen())
         except Exception as e:
             print(f"[fixture_group_view] sync subscribe error: {e}")
 
@@ -999,6 +1056,16 @@ class FixtureGroupView(QWidget):
         # sonst nur ~43px breit -> die Labels wurden zu unleserlichen Fragmenten
         # beschnitten. 2 Spalten verdoppeln die Button-Breite -> Text lesbar.
         btns = QGridLayout()
+        # UI-141: im Touch-Modus 8 px Zeilenabstand zwischen den 44-px-Knoepfen
+        # (waagerecht bleibt der Standard — sonst passt „Umbenennen" nicht mehr).
+        try:
+            from src.ui.touch_keyboard import is_touch_mode
+            _touch = bool(is_touch_mode())
+        except Exception as e:
+            print(f"[fixture_group_view] ERROR: Touch-Zustand: {e}")
+            _touch = False
+        if _touch:
+            btns.setVerticalSpacing(8)
         b_new = QPushButton("+ Neu")
         b_new.clicked.connect(self._new_group)
         btns.addWidget(b_new, 0, 0)
@@ -1034,6 +1101,8 @@ class FixtureGroupView(QWidget):
         # Fixture tree (Universe-Ordner)
         left.addWidget(QLabel("Fixtures (drag auf Raster):"))
         self._fixture_list = FixtureTreeWithDrag()
+        # UI-141: der Baum darf in der Bildlaufspalte nicht auf null schrumpfen.
+        self._fixture_list.setMinimumHeight(160)
         left.addWidget(self._fixture_list, 1)
 
         # FM-HEADLAYOUT Slice 3: Köpfe eines Multi-Head-Geräts als EINZELNE Zellen
@@ -1069,7 +1138,11 @@ class FixtureGroupView(QWidget):
             # Menue-Pfeil loeste unter Windows "QFont::setPointSize: Point
             # size <= 0 (-1)" aus (s. widgets/menue_knopf.py); der Pfeil steht
             # als "▾" schon im Text.
-            _btn = MenueKnopf(_titel)
+            # UI-141: Touch-Innenabstand + 14-px-Schrift sprengen die 260 px
+            # breite Spalte ("Weiß-Segmente einzeln → Raster ▾" war links
+            # abgeschnitten) -> dort zweizeilig. Der Wortlaut bleibt (Anleitung).
+            _zweizeilig = _touch and _achse == ACHSE_WEISS
+            _btn = MenueKnopf(_titel.replace(" → ", "\n→ ", 1) if _zweizeilig else _titel)
             _btn.setToolTip(_hilfe)
             _menu = QMenu(_btn)
             # FM-40: die im Gerät hinterlegte Form steht OBEN — sie ist die
@@ -1118,8 +1191,23 @@ class FixtureGroupView(QWidget):
 
         left_w = QWidget()
         left_w.setLayout(left)
+        # UI-141: die Spalte scrollt senkrecht statt ihre Knoepfe unter die
+        # Mindesthoehe zu quetschen — bei 1280x800 im Touch-Modus lagen sie
+        # sonst uebereinander. Breite bleibt 260 px (Inhalt), die Bildlaufleiste
+        # kommt nur bei Bedarf dazu.
+        self._left_scroll = QScrollArea()
+        self._left_scroll.setWidgetResizable(True)
+        self._left_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._left_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self._left_scroll.setWidget(left_w)
         left_w.setFixedWidth(260)
-        root.addWidget(left_w)
+        # Platz fuer die Bildlaufleiste (Touch-QSS: 24 px breit), damit die
+        # 260 px Inhalt nie rechts angeschnitten werden.
+        _leiste = max(self._left_scroll.verticalScrollBar().sizeHint().width(),
+                      24 if _touch else 0)
+        self._left_scroll.setFixedWidth(260 + _leiste)
+        root.addWidget(self._left_scroll)
 
         # ── Right: container with grid + floating panel ───────────────────
         right_w = QWidget()
@@ -1137,8 +1225,27 @@ class FixtureGroupView(QWidget):
         self._panel_reserve = QWidget()
         self._panel_reserve.setFixedHeight(0)
         right_inner.addWidget(self._panel_reserve)
-        right_inner.addWidget(
+        kopf = QHBoxLayout()
+        kopf.addWidget(
             QLabel("Raster (Drag&Drop für Platzierung, Rechtsklick zum Entfernen):"))
+        kopf.addStretch(1)
+        # FM-84: eigener Verlauf des Editors, auch ohne Tastatur erreichbar.
+        self._btn_undo = QPushButton("↶ Rückgängig")
+        self._btn_undo.setToolTip(
+            "Letzte Änderung an Raster oder Rastergröße zurücknehmen "
+            f"({undo_kuerzel.undo_text()}, solange der Editor den Fokus hat)")
+        self._btn_undo.clicked.connect(self._rueckgaengig)
+        self._btn_redo = QPushButton("↷ Wiederholen")
+        self._btn_redo.setToolTip(
+            f"Zurückgenommene Änderung wiederholen ({undo_kuerzel.redo_text()})")
+        self._btn_redo.clicked.connect(self._wiederholen)
+        for b in (self._btn_undo, self._btn_redo):
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setEnabled(False)
+            if _touch:
+                b.setMinimumHeight(44)
+            kopf.addWidget(b)
+        right_inner.addLayout(kopf)
 
         self._grid_widget = FixtureGridWidget(right_w)
         self._grid_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -1168,6 +1275,11 @@ class FixtureGroupView(QWidget):
 
         # Signal: Raster-Änderungen → Hervorhebung aktualisieren
         self._grid_widget.positions_changed.connect(self._highlight_group_members)
+        # FM-84: jede Rasteraenderung ist ein Schritt im Verlauf des Editors.
+        self._grid_widget.positions_changed.connect(self._zellen_geaendert)
+        self.installEventFilter(self)
+        self._spin_cols.installEventFilter(self)
+        self._spin_rows.installEventFilter(self)
         # FM-20: Rechtsklick auf eine Zelle → Kontextmenü (siehe _on_cell_menu)
         self._grid_widget.cell_context_menu.connect(self._on_cell_menu)
 
@@ -1180,6 +1292,168 @@ class FixtureGroupView(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self._reposition_float_panel()
+
+    # ── FM-84: Änderungsverfolgung und eigener Verlauf ───────────────────────
+
+    @abbau_still_filter
+    def eventFilter(self, obj, ev):
+        """Strg+Z/Strg+Y, solange der Fokus im Editor liegt.
+
+        ``ShortcutOverride`` läuft vom Fokus-Widget durch die Eltern und kommt
+        hier VOR dem Fenster an — angenommen erreicht es Bearbeiten →
+        Rückgängig nicht mehr. Die Größenfelder brauchen den eigenen Zweig: ihr
+        Eingabefeld nähme die Taste sonst für sein Text-Rückgängig, das nach den
+        Pfeilknöpfen leer ist."""
+        art = None
+        if ev.type() in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress):
+            art = undo_kuerzel.kuerzel_art(ev)
+        if art is not None:
+            if ev.type() == QEvent.Type.ShortcutOverride:
+                (self._wiederholen if art == "redo" else self._rueckgaengig)()
+            ev.accept()
+            return True
+        return super().eventFilter(obj, ev)
+
+    def _stand(self) -> tuple:
+        gw = self._grid_widget
+        return gw.cols, gw.rows, dict(gw.positions)
+
+    def hat_aenderungen(self) -> bool:
+        """Weicht der Editor von der geladenen/gespeicherten Gruppe ab?"""
+        return (self._current_group is not None and self._basis is not None
+                and self._stand() != self._basis)
+
+    def _verlauf_neu(self):
+        """Der jetzige Stand ist der Ausgangspunkt; Verlauf leer."""
+        self._basis = self._letzter = self._stand()
+        self._undo_staende.clear()
+        self._redo_staende.clear()
+        self._groesse_lauf = None
+        self._verlauf_knoepfe()
+
+    def _verlauf_knoepfe(self):
+        self._btn_undo.setEnabled(bool(self._undo_staende))
+        self._btn_redo.setEnabled(bool(self._redo_staende))
+
+    def _schritt_ablegen(self, stand):
+        self._undo_staende.append(stand)
+        del self._undo_staende[:-self.MAX_SCHRITTE]
+
+    def _zellen_geaendert(self):
+        self._stand_merken()
+
+    def _stand_merken(self, groesse: bool = False):
+        if self._sammelt or self._letzter is None:
+            return
+        neu, alt = self._stand(), self._letzter
+        if neu == alt:
+            return
+        lauf = None
+        if groesse:
+            jetzt = time.monotonic()
+            feld = (neu[0] != alt[0], neu[1] != alt[1])
+            vorher = self._groesse_lauf
+            if not (vorher is not None and vorher[0] == feld
+                    and jetzt - vorher[1] < self.GROESSE_BUENDELN_S
+                    and self._undo_staende):
+                self._schritt_ablegen(alt)
+            elif self._undo_staende[-1] == neu:
+                self._undo_staende.pop()        # wieder am Anfang des Laufs
+                feld = None                     # sonst haengt sich der naechste
+                #                                 an den Schritt DAVOR an
+            lauf = (feld, jetzt) if feld else None
+        else:
+            self._schritt_ablegen(alt)
+        self._groesse_lauf = lauf
+        self._redo_staende.clear()
+        self._letzter = neu
+        self._verlauf_knoepfe()
+
+    @contextmanager
+    def _ein_schritt(self):
+        """Zellen und Rastergröße zusammen als EIN Schritt."""
+        self._sammelt = True
+        try:
+            yield
+        finally:
+            self._sammelt = False
+        self._stand_merken()
+
+    def _stand_setzen(self, stand):
+        cols, rows, positions = stand
+        gw = self._grid_widget
+        # Eine gerade laufende Verschiebung zeigt auf Zellen des alten Stands.
+        gw._drag_from = gw._drag_fid = gw._drag_current = None
+        for spin, wert in ((self._spin_cols, cols), (self._spin_rows, rows)):
+            spin.blockSignals(True)
+            spin.setValue(wert)
+            spin.blockSignals(False)
+        gw.set_grid(cols, rows)
+        gw.positions = dict(positions)
+        gw.update()
+        self._letzter = self._stand()
+        self._groesse_lauf = None
+        self._highlight_group_members()
+        self._verlauf_knoepfe()
+
+    def _rueckgaengig(self, _checked: bool = False):
+        self._stand_merken()            # still gewachsenes Raster nicht verlieren
+        if self._undo_staende:
+            self._redo_staende.append(self._stand())
+            self._stand_setzen(self._undo_staende.pop())
+
+    def _wiederholen(self, _checked: bool = False):
+        self._stand_merken()
+        if self._redo_staende:
+            self._schritt_ablegen(self._stand())
+            self._stand_setzen(self._redo_staende.pop())
+
+    def _frage_ungespeichert(self) -> str:
+        """Rückfrage; Antwort ``"speichern"``, ``"verwerfen"`` oder ``"zurueck"``
+        (Voreinstellung, auch Esc und Schließen des Fensters)."""
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Ungespeicherte Änderungen")
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(f'Die Gruppe "{getattr(self._current_group, "name", "") or ""}" '
+                    "hat ungespeicherte Änderungen am Raster.")
+        b_save = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
+        b_weg = box.addButton("Verwerfen", QMessageBox.ButtonRole.DestructiveRole)
+        b_back = box.addButton("Zurück", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_back)
+        box.setEscapeButton(b_back)
+        from src.ui.touch_keyboard import is_touch_mode
+        if is_touch_mode():
+            for b in (b_save, b_weg, b_back):
+                b.setMinimumHeight(44)
+        with dialog_hilfe.offen(box):
+            box.exec()
+            geklickt = box.clickedButton()
+            if geklickt is b_save:
+                return "speichern"
+            return "verwerfen" if geklickt is b_weg else "zurueck"
+
+    def darf_verlassen(self) -> bool:
+        """Vor Gruppenwechsel, Reiterwechsel und Schließen: True = weitermachen.
+
+        Fragt nur bei echten Änderungen. Ohne Bildschirm nie — ein modaler
+        Dialog erreicht dort niemanden (wie beim Beenden der App)."""
+        if self._fragt:
+            return False
+        if not self.hat_aenderungen() or ohne_bildschirm():
+            return True
+        self._fragt = True
+        try:
+            antwort = self._frage_ungespeichert()
+        finally:
+            self._fragt = False
+        if antwort == "speichern":
+            return self._speichern()
+        if antwort == "verwerfen":
+            self._stand_setzen(self._basis)
+            self._verlauf_neu()
+            return True
+        return False
 
     _PANEL_TOP = 8       # Abstand des Panels zur Oberkante
     _PANEL_GAP = 6       # Luft zwischen Panel-Unterkante und Raster
@@ -1257,7 +1531,11 @@ class FixtureGroupView(QWidget):
         lg = getattr(self, "_legend", None)
         if lg is None:
             return
-        order = self._group_fids()
+        # FM-84: DIESELBE Reihenfolge wie der Renderer (paintEvent) — Raster-
+        # Reihenfolge, nicht Einfuegereihenfolge in `positions`. Sonst verrutscht
+        # die Farbzuordnung (z. B. nach dem Loeschen einer Untergruppe).
+        order = referenzierte_fids_in_grid_order(
+            {f"{c},{r}": v for (c, r), v in self._grid_widget.positions.items()})
         if len(order) < 2:
             lg.hide()
             lg.setText("")
@@ -1338,6 +1616,7 @@ class FixtureGroupView(QWidget):
         if s is None:
             self._combo_group.blockSignals(False)
             self._current_group = None
+            self._geladen = None
             return
         try:
             with s:
@@ -1364,13 +1643,48 @@ class FixtureGroupView(QWidget):
             if idx >= 0:
                 self._combo_group.setCurrentIndex(idx)
         self._combo_group.blockSignals(False)
-        if self._current_group is not None:
-            self._load_group(self._current_group)
+        g = self._current_group
+        if g is None:
+            self._geladen = None
+            self._verlauf_neu()
+            return
+        # FM-84: dieselbe Gruppe, in der Show-DB unveraendert (Umbenennen, Ordner,
+        # andere Gruppe geaendert, Patch geaendert …) -> Entwurf und Verlauf
+        # behalten. Frueher verwarf jeder solche Neuaufbau still den Entwurf.
+        if self._geladen is not None and self._geladen == self._db_stand(g):
+            self._bloecke_laden()
+            self._highlight_group_members()
+            return
+        # Woanders geaendert: die Show gilt; der Entwurf bleibt ueber Strg+Z da.
+        entwurf = None
+        if (self._geladen is not None and self._geladen[:2] == self._db_stand(g)[:2]
+                and self._stand() != self._basis):
+            entwurf = self._stand()
+        self._load_group(g)
+        if entwurf is not None:
+            self._schritt_ablegen(entwurf)
+            self._verlauf_knoepfe()
+
+    @staticmethod
+    def _db_stand(g) -> tuple:
+        return (getattr(g, "id", None), getattr(g, "uid", None),
+                g.cols, g.rows, g.positions_json or "{}")
+
+    def _show_geladen(self):
+        self._geladen = None
+        self._reload_group_list()
 
     def _on_group_selected(self, idx: int):
         gid = self._combo_group.itemData(idx)
         if gid is None:
             return
+        # FM-84: die Liste zeigt waehrend der Rueckfrage weiter die Gruppe, um
+        # die es geht. (Speichern baut die Liste neu — darum ueber die ID.)
+        if self._current_group is not None and self.hat_aenderungen():
+            self._combo_auf(self._current_group.id)
+            if not self.darf_verlassen():
+                return
+            self._combo_auf(gid)
         s = self._session()
         if s is None:
             return
@@ -1382,6 +1696,13 @@ class FixtureGroupView(QWidget):
                     self._load_group(g)
         except Exception as e:
             print(f"[FixtureGroupView] select error: {e}")
+
+    def _combo_auf(self, gid):
+        idx = self._combo_group.findData(gid)
+        if idx >= 0:
+            self._combo_group.blockSignals(True)
+            self._combo_group.setCurrentIndex(idx)
+            self._combo_group.blockSignals(False)
 
     def _load_group(self, g: FixtureGroup):
         self._spin_cols.blockSignals(True)
@@ -1414,12 +1735,17 @@ class FixtureGroupView(QWidget):
                     continue
         self._grid_widget.set_grid(g.cols, g.rows)
         self._grid_widget.positions = positions
+        self._geladen = self._db_stand(g)
+        self._verlauf_neu()
+        self._bloecke_laden()
         self._grid_widget.update()
         self._highlight_group_members()
 
     def _new_group(self):
         name, ok = QInputDialog.getText(self, "Neue Gruppe", "Name:")
         if not ok or not name.strip():
+            return
+        if not self.darf_verlassen():       # FM-84: wechselt zur neuen Gruppe
             return
         s = self._session()
         if s is None:
@@ -1521,6 +1847,8 @@ class FixtureGroupView(QWidget):
         if self._current_group is None:
             QMessageBox.information(self, "Bearbeiten", "Erst eine Gruppe auswählen.")
             return
+        if not self.darf_verlassen():       # FM-84: der Dialog liest die Show-DB
+            return
         from src.ui.widgets.group_edit_dialog import GroupEditDialog
         labels = {f.fid: f.label for f in self._state.get_patched_fixtures()}
         dlg = GroupEditDialog(
@@ -1531,50 +1859,55 @@ class FixtureGroupView(QWidget):
             patched_labels=labels,
             parent=self,
         )
-        if not dlg.exec():
-            return
-        name = dlg.result_name()
-        if not name:
-            QMessageBox.warning(self, "Bearbeiten", "Der Name darf nicht leer sein.")
-            return
-        pos_json, cols, rows = dlg.result_positions()
-        s = self._session()
-        if s is None:
-            return
-        try:
-            with s:
-                if name != (self._current_group.name or ""):
-                    dup = s.execute(
-                        select(FixtureGroup)
-                        .where(FixtureGroup.name == name)
-                        .where(FixtureGroup.id != self._current_group.id)
-                    ).scalars().first()
-                    if dup is not None:
-                        if QMessageBox.question(
-                            self, "Doppelter Name",
-                            f'Eine Gruppe "{name}" existiert bereits. Trotzdem verwenden?',
-                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                        ) != QMessageBox.StandardButton.Yes:
-                            return
-                g = s.get(FixtureGroup, self._current_group.id)
-                if g is None:
-                    return
-                g.name = name
-                g.positions_json = pos_json
-                g.cols = cols
-                g.rows = rows
-                s.commit()
-        except Exception as e:
-            QMessageBox.warning(self, "Fehler", str(e))
-            return
-        self._reload_group_list()
-        self._notify_groups_changed()
+        with dialog_hilfe.offen(dlg):
+            if not dlg.exec():
+                return
+            name = dlg.result_name()
+            if not name:
+                QMessageBox.warning(self, "Bearbeiten", "Der Name darf nicht leer sein.")
+                return
+            pos_json, cols, rows = dlg.result_positions()
+            s = self._session()
+            if s is None:
+                return
+            try:
+                with s:
+                    if name != (self._current_group.name or ""):
+                        dup = s.execute(
+                            select(FixtureGroup)
+                            .where(FixtureGroup.name == name)
+                            .where(FixtureGroup.id != self._current_group.id)
+                        ).scalars().first()
+                        if dup is not None:
+                            if QMessageBox.question(
+                                self, "Doppelter Name",
+                                f'Eine Gruppe "{name}" existiert bereits. Trotzdem verwenden?',
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                            ) != QMessageBox.StandardButton.Yes:
+                                return
+                    g = s.get(FixtureGroup, self._current_group.id)
+                    if g is None:
+                        return
+                    g.name = name
+                    g.positions_json = pos_json
+                    g.cols = cols
+                    g.rows = rows
+                    s.commit()
+            except Exception as e:
+                QMessageBox.warning(self, "Fehler", str(e))
+                return
+            self._reload_group_list()
+            self._notify_groups_changed()
 
     def _delete_group(self):
         if self._current_group is None:
             return
-        reply = QMessageBox.question(self, "Löschen",
-                                     f'Gruppe "{self._current_group.name}" löschen?',
+        frage = f'Gruppe "{self._current_group.name}" löschen?'
+        in_gruppen = self._verwendet_in()
+        if in_gruppen:                      # FM-84 (3e)
+            frage += ("\n\nSie ist als Block eingesetzt in: " + ", ".join(in_gruppen)
+                      + ".\nDort bleiben die Geräte als Einzelzellen erhalten.")
+        reply = QMessageBox.question(self, "Löschen", frage,
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply != QMessageBox.StandardButton.Yes:
             return
@@ -1583,6 +1916,11 @@ class FixtureGroupView(QWidget):
             return
         try:
             with s:
+                # FM-20: Obergruppen behalten die Geraete dieses Blocks.
+                from src.core.database.models import verweise_einbetten
+                _alt = s.get(FixtureGroup, self._current_group.id)
+                if _alt is not None:
+                    verweise_einbetten(s, _alt.uid)
                 s.execute(delete(FixtureGroup).where(FixtureGroup.id == self._current_group.id))
                 s.commit()
         except Exception as e:
@@ -1592,28 +1930,51 @@ class FixtureGroupView(QWidget):
         self._reload_group_list()
         self._notify_groups_changed()
 
+    def _verwendet_in(self) -> list[str]:
+        """Namen der Gruppen, die die aktuelle Gruppe als Block enthalten."""
+        eigen = self._eigene_uid()
+        if not eigen:
+            return []
+        return sorted((name for uid, (name, _c, _r, pos) in self._gruppen_daten().items()
+                       if uid != eigen and any(parse_gruppen_verweis(v)[0] == eigen
+                                               for v in pos.values())),
+                      key=str.lower)
+
     def _save_group(self):
         if self._current_group is None:
             QMessageBox.information(self, "Speichern", "Erst eine Gruppe anlegen.")
             return
+        if self._speichern():
+            QMessageBox.information(self, "Gespeichert", f'Gruppe "{self._current_group.name}" gespeichert.')
+
+    def _speichern(self) -> bool:
+        """Entwurf in die Gruppe schreiben; True = gespeichert."""
         s = self._session()
-        if s is None:
-            return
+        if s is None or self._current_group is None:
+            return False
         positions = self._grid_widget.positions
         pos_json = json.dumps({f"{c},{r}": fid for (c, r), fid in positions.items()})
         try:
             with s:
                 g = s.get(FixtureGroup, self._current_group.id)
                 if g is None:
-                    return
+                    QMessageBox.warning(self, "Fehler", "Diese Gruppe gibt es nicht mehr.")
+                    return False
                 g.cols = self._spin_cols.value()
                 g.rows = self._spin_rows.value()
                 g.positions_json = pos_json
                 s.commit()
+                self._basis = self._stand()
+                # Verlauf ueber das Speichern behalten — ausser das Raster ist
+                # groesser als die Felder (> 64): dann gilt die gespeicherte Groesse.
+                gw = self._grid_widget
+                self._geladen = (self._db_stand(g)
+                                 if (g.cols, g.rows) == (gw.cols, gw.rows) else None)
             self._notify_groups_changed()
-            QMessageBox.information(self, "Gespeichert", f'Gruppe "{self._current_group.name}" gespeichert.')
+            return True
         except Exception as e:
             QMessageBox.warning(self, "Fehler", str(e))
+            return False
 
     def _group_fids(self) -> list[int]:
         """Fids der aktuell im Raster platzierten Fixtures der Gruppe. FM-16e:
@@ -1658,26 +2019,35 @@ class FixtureGroupView(QWidget):
             it.setData(Qt.ItemDataRole.UserRole, gid)
             lst.addItem(it)
         lay.addWidget(lst)
+        # FM-20: Herkunft behalten — jede Gruppe steht als Block (Verweis) im
+        # Ergebnis; aus ist das bisherige Kopieren der Zellen.
+        from PySide6.QtWidgets import QCheckBox
+        chk_bloecke = QCheckBox("als Blöcke einsetzen (Herkunft bleibt, Änderungen wirken nach)")
+        lay.addWidget(chk_bloecke)
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                               | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(dlg.accept)
         bb.rejected.connect(dlg.reject)
         lay.addWidget(bb)
-        if dlg.exec() != QDialog.DialogCode.Accepted:
-            return
-        # FM-16e: in VISUELLER Reihenfolge (Listen-Zeile) stapeln, nicht in Klick-/
-        # Selektions-Reihenfolge — sonst passt „von oben nach unten" nicht zum Ergebnis.
-        gids = [it.data(Qt.ItemDataRole.UserRole)
-                for it in sorted(lst.selectedItems(), key=lst.row)]
-        if len(gids) < 2:
-            QMessageBox.information(self, "Zusammenlegen",
-                                    "Mindestens zwei Gruppen wählen.")
-            return
-        new_gid = get_state().merge_head_matrix_groups(gids)
-        if new_gid is None:
-            QMessageBox.warning(self, "Zusammenlegen", "Zusammenlegen fehlgeschlagen.")
-            return
-        self._reload_group_list(select_gid=new_gid)
+        with dialog_hilfe.offen(dlg):
+            if dlg.exec() != QDialog.DialogCode.Accepted:
+                return
+            # FM-16e: in VISUELLER Reihenfolge (Listen-Zeile) stapeln, nicht in Klick-/
+            # Selektions-Reihenfolge — sonst passt „von oben nach unten" nicht zum Ergebnis.
+            gids = [it.data(Qt.ItemDataRole.UserRole)
+                    for it in sorted(lst.selectedItems(), key=lst.row)]
+            if len(gids) < 2:
+                QMessageBox.information(self, "Zusammenlegen",
+                                        "Mindestens zwei Gruppen wählen.")
+                return
+            if not self.darf_verlassen():   # FM-84: liest die Show-DB und wechselt
+                return
+            new_gid = get_state().merge_head_matrix_groups(
+                gids, als_bloecke=chk_bloecke.isChecked())
+            if new_gid is None:
+                QMessageBox.warning(self, "Zusammenlegen", "Zusammenlegen fehlgeschlagen.")
+                return
+            self._reload_group_list(select_gid=new_gid)
 
     def _notify_groups_changed(self):
         """Zentrale GROUP_CHANGED-Benachrichtigung: Programmer, Live View, Matrix
@@ -1692,6 +2062,7 @@ class FixtureGroupView(QWidget):
         c = self._spin_cols.value()
         r = self._spin_rows.value()
         self._grid_widget.set_grid(c, r)
+        self._stand_merken(groesse=True)
         self._highlight_group_members()
 
     # ── FM-HEADLAYOUT Slice 3: Kopf-Zellen von Hand anordnen ──────────────────
@@ -1779,9 +2150,23 @@ class FixtureGroupView(QWidget):
         fx = self._fixture_by_fid(fid) if fid is not None else None
 
         menu = QMenu(self)
+        _buid, _bd = parse_gruppen_verweis(wert)
         if wert is not None:
-            act_del = menu.addAction("Zelle entfernen")
+            act_del = menu.addAction("Block entfernen" if _buid else "Zelle entfernen")
             act_del.triggered.connect(lambda: self._cell_menu_remove(col, row))
+        if _buid is not None:
+            # FM-20: der Block als Einheit — drehen und wieder aufteilen.
+            menu.addAction("Block drehen (90° im Uhrzeigersinn)").triggered.connect(
+                lambda: self._block_drehen(col, row))
+            menu.addAction("Block in Einzelzellen aufteilen").triggered.connect(
+                lambda: self._block_aufteilen(col, row))
+        elif wert is None:
+            kandidaten = self._block_kandidaten()
+            if kandidaten:
+                sub = menu.addMenu("Gruppe als Block einsetzen")
+                for uid, name in kandidaten:
+                    sub.addAction(name).triggered.connect(
+                        lambda _c=False, u=uid: self._block_einsetzen(u, col, row))
 
         if fx is not None:
             from src.core.app_state import color_head_count
@@ -1821,6 +2206,103 @@ class FixtureGroupView(QWidget):
                     lambda: self._cell_menu_drop_all(fid))
 
         return None if menu.isEmpty() else menu
+
+    # ── FM-20: Gruppe in Gruppe ──────────────────────────────────────────────
+    def _gruppen_daten(self) -> dict:
+        """uid -> (Name, cols, rows, positions) aller Gruppen mit Kennung."""
+        s = self._session()
+        if s is None:
+            return {}
+        out = {}
+        try:
+            with s:
+                for g in s.execute(select(FixtureGroup)).scalars().all():
+                    if not g.uid:
+                        continue
+                    try:
+                        pos = json.loads(g.positions_json or "{}")
+                    except Exception:
+                        pos = {}
+                    out[g.uid] = (g.name or "", int(g.cols or 1), int(g.rows or 1),
+                                  pos if isinstance(pos, dict) else {})
+        except Exception:
+            return {}
+        return out
+
+    def _bloecke_laden(self, daten: dict | None = None):
+        daten = self._gruppen_daten() if daten is None else daten
+        self._grid_widget.bloecke = {u: (n, c, r) for u, (n, c, r, _p) in daten.items()}
+        self._grid_widget.update()
+
+    def _eigene_uid(self):
+        return getattr(self._current_group, "uid", None) if self._current_group else None
+
+    @staticmethod
+    def _lader(daten: dict):
+        return lambda u: (daten[u][1], daten[u][2], daten[u][3]) if u in daten else None
+
+    def _block_kandidaten(self) -> list:
+        """(uid, Name) aller Gruppen, die hier als Block passen — ohne die
+        eigene und ohne jede, die diese Gruppe (auch mittelbar) enthaelt."""
+        eigen = self._eigene_uid()
+        if not eigen:
+            return []
+        daten = self._gruppen_daten()
+        lade = self._lader(daten)
+        return sorted(((u, d[0]) for u, d in daten.items()
+                       if not waere_zyklus(eigen, u, lade)),
+                      key=lambda t: t[1].lower())
+
+    def _block_raster_anpassen(self, col: int, row: int, uid: str, d: int):
+        _n, bc0, br0 = self._grid_widget.bloecke.get(uid) or ("", 1, 1)
+        bc, br = block_ausmass(bc0, br0, d)
+        if col + bc > self._spin_cols.value():
+            self._spin_cols.setValue(col + bc)
+        if row + br > self._spin_rows.value():
+            self._spin_rows.setValue(row + br)
+
+    def _block_einsetzen(self, uid: str, col: int, row: int) -> bool:
+        daten = self._gruppen_daten()
+        eigen = self._eigene_uid()
+        if uid not in daten or not eigen or waere_zyklus(eigen, uid, self._lader(daten)):
+            return False
+        gw = self._grid_widget
+        self._bloecke_laden(daten)
+        with self._ein_schritt():
+            gw.positions[(col, row)] = gruppen_verweis(uid)
+            self._block_raster_anpassen(col, row, uid, 0)
+        gw.update()
+        gw.positions_changed.emit()
+        return True
+
+    def _block_drehen(self, col: int, row: int):
+        gw = self._grid_widget
+        uid, d = parse_gruppen_verweis(gw.positions.get((col, row)))
+        if uid is None:
+            return
+        neu = (d + 90) % 360
+        with self._ein_schritt():
+            gw.positions[(col, row)] = gruppen_verweis(uid, neu)
+            self._block_raster_anpassen(col, row, uid, neu)
+        gw.update()
+        gw.positions_changed.emit()
+
+    def _block_aufteilen(self, col: int, row: int):
+        """Block -> Einzelzellen (Stand der Untergruppe JETZT). Belegte Zellen
+        bleiben, wie in der Aufloesung (direkt gewinnt)."""
+        gw = self._grid_widget
+        wert = gw.positions.get((col, row))
+        if parse_gruppen_verweis(wert)[0] is None:
+            return
+        daten = self._gruppen_daten()
+        zellen = aufloesen({f"{col},{row}": wert}, self._lader(daten),
+                           eigene_uid=self._eigene_uid())
+        del gw.positions[(col, row)]
+        for k, v in zellen.items():
+            c, r = (int(x) for x in k.split(","))
+            gw.positions.setdefault((c, r), v)
+        gw.update()
+        gw.positions_changed.emit()
 
     def _cell_menu_remove(self, col: int, row: int):
         gw = self._grid_widget

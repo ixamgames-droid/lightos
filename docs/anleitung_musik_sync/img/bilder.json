@@ -1,7 +1,7 @@
 {
   "anleitung": "musik_sync",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "e0cf8e17",
+  "stand": "62a8aa7f",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py musik_sync'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "7d0b858cfcc7b982310af5775a248e72"
+      "md5": "b964c2dc7dce173bf876b758266bbc3f"
     },
     {
       "datei": "02_autoshow_fuer_lied.png",
@@ -26,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "45460c5896383e83c39d232f429f15bc"
+      "md5": "5d008b79fa5b80355e4a172889dee0cd"
     },
     {
       "datei": "03_play_vc.png",
@@ -37,7 +37,7 @@
         900
       ],
       "marken": [],
-      "md5": "307b7057a537589e8c212b3e910a15d3"
+      "md5": "3aec33118f7bf0ce202236a10b449b9a"
     },
     {
       "datei": "04_bpm_quelle.png",
@@ -48,7 +48,7 @@
         900
       ],
       "marken": [],
-      "md5": "a6a6fd9e3537115fc007f8354c69c3e0"
+      "md5": "abb1aed5ce49f1ca529b4399676c2d3e"
     },
     {
       "datei": "05_takt_hinweis.png",
@@ -59,7 +59,7 @@
         900
       ],
       "marken": [],
-      "md5": "faba105f76d1fa0d83c00782d3051be8"
+      "md5": "14415c69e8d027f44daf9152b7762464"
     }
   ]
 }

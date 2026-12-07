@@ -110,7 +110,7 @@ selbst entsteht im Editor über den Button **„Aus Auswahl"**.
 
 ## 4. Matrix-Effekte
 
-Eine **RGB‑Matrix** legt ein Muster (Regenbogen, Gradient, Lauflicht …) über das
+Eine **RGB‑Matrix** legt ein Muster (Regenbogen, Farbverlauf, Lauflicht …) über das
 **Raster** einer Gruppe. Entscheidend ist der **Style** (Auswahl **`Style:`** im
 Editor) – er bestimmt **ganz allein**, **welche Kanäle** die Matrix anfasst:
 
@@ -130,7 +130,7 @@ Programmer). Links die Matrix‑Liste, rechts Einstellungen + **Vorschau**, unte
 
 ### 4.1 Reine Farb‑Matrix (Regenbogen)
 
-Algorithmus **Rainbow**, Style **RGB**, Raster **4×2**. Durch den RGB‑Style
+Algorithmus **Regenbogen**, Style **RGB**, Raster **4×2**. Durch den RGB‑Style
 setzt die Matrix **nur** R/G/B, der Dimmer bleibt, wo er ist.
 
 ![Farb‑Matrix‑Editor](web/m1_color_editor.png)
@@ -144,7 +144,7 @@ Grundzustand 100 %):
 
 ### 4.2 Reine Dimmer‑Matrix (Helligkeits‑Welle)
 
-Algorithmus **Wave**, Style **Dimmer**. Die Vorschau ist **grau** – es geht nur
+Algorithmus **Welle**, Style **Dimmer**. Die Vorschau ist **grau** – es geht nur
 um Helligkeit, **nicht** um Farbe.
 
 ![Dimmer‑Matrix‑Editor](web/m2_dimmer_editor.png)
@@ -195,9 +195,9 @@ Im Editor steuerst du alles, was einen Chase ausmacht:
   Schritt **erfassen**.
 - **Fade In / Hold / Fade Out** pro Schritt – wie schnell ein‑/wie lange gehalten wird.
 - **Nach oben / Nach unten** – **Reihenfolge** ändern.
-- **Run Order** (Loop / PingPong / …) – das **Hin‑und‑Her** ist die Run Order
-  **PingPong**, nicht eine Direction.
-- **Direction** (Forward/Backward) und **Speed** (×‑Faktor).
+- **Ablauf** (Loop / PingPong / …) – das **Hin‑und‑Her** ist der Ablauf
+  **PingPong**, nicht eine Richtung.
+- **Richtung** (Vorwärts/Rückwärts) und **Geschwindigkeit** (×‑Faktor).
 
 Gestartet wandert das Licht über die 4×2‑Matrix:
 
@@ -251,13 +251,14 @@ leere Fläche** der Konsole ziehen – oder **Rechtsklick → „➡ Auf VC‑Ta
 
 **Was beim Ziehen passiert:** Lässt du den Effekt auf einer **leeren** Stelle
 (leeres Canvas/Pad) los, öffnet sich die **Drop‑Karte „Effekt einrichten"**. Sie
-fragt *„… — was soll dieser Effekt können?"* und zeigt je Aspekt eine
+fragt *„… direkt verknüpfen — es wird kein neuer Effekt erzeugt. Welche
+Bedienelemente brauchst du?"* und zeigt je Aspekt eine
 **Ankreuz‑Zeile**. **„An/Aus" (Toggle) ist bereits vorangekreuzt** – ein Klick
 auf **`Erstellen`** liefert also genau das **einfache An/Aus‑Pad**. Setzt du
 weitere Häkchen (z. B. Tempo, Helligkeit, Farbe), entstehen in **einem** Schritt
 mehrere fertig verdrahtete Widgets.
 
-![Drop‑Karte „Effekt einrichten"](img/17_drop_karte.png)
+![Drop‑Karte „Effekt einrichten"](../anleitung_vc/img/03_drop_karte.png)
 
 - **Widget‑Galerie:** Hat ein Aspekt mehrere passende Bedien‑Elemente, steht in
   der Zeile **„Widget: … ▸ ändern"** – ein Klick öffnet die grafische

@@ -39,6 +39,17 @@ from src.core import programmer_verlauf as _pv
 from src.ui.weak_slots import weak_slot, weak_slot_fwd
 from src.ui.widgets.flow_layout import FlowLayout
 from src.ui.widgets.mehrfach_knopf import MehrfachKnopf
+from src.ui import dialog_hilfe
+
+#: UI-139 (Klick-Test 16.11.2026, Fund 15): Hilfeknopf am Finger.
+HILFE_KNOPF_TOUCH = 44
+#: UI-139 (Fund 6): unter dieser Hoehe des Programmers klappt die Lampen-
+#: Vorschau auf dem Matrix-Reiter von selbst zu (der eingebettete Matrix-
+#: Editor bekam bei 1280 x 800 am Finger sonst nur ~180 px). Gemessen an der
+#: Hoehe, die der Programmer im Hauptfenster bei 1280 x 800 / 1366 x 768
+#: (Touch) bzw. 1366 x 768 (Maus) bekommt; bei 1920 x 1080 bleibt sie offen.
+MATRIX_PLATZ_TOUCH = 800
+MATRIX_PLATZ_MAUS = 700
 
 # ── UI-Praeferenzen (Layout-Modus, eingeklappte Zonen) ───────────────────────
 _PREFS_DIR = app_data_dir()
@@ -249,6 +260,18 @@ class ProgrammerView(QWidget):
                 s._load_current_value()
             except Exception:
                 continue
+        # UI-146: auch das eingebettete XY-Pad folgt dem Programmer
+        # (Befehlszeile, Rueckgaengig/Wiederholen, Paletten ...).
+        try:
+            from src.ui.widgets.position_tool import PositionTool
+            tools = self.findChildren(PositionTool)
+        except RuntimeError:
+            return
+        for pt in tools:
+            try:
+                pt.aus_programmer_laden()
+            except Exception:
+                continue
 
     # ── UI Build ─────────────────────────────────────────────────────────────
 
@@ -349,8 +372,18 @@ class ProgrammerView(QWidget):
         # auf ein Bedienelement zeigt dessen Hilfetext (setWhatsThis) als Sprechblase,
         # statt die Aktion auszuloesen. Esc beendet den Modus.
         self._btn_help = QPushButton("?")
-        self._btn_help.setFixedHeight(26)
-        self._btn_help.setFixedWidth(30)
+        if self._is_touch():
+            # UI-139 (Klick-Test, Fund 15): am Finger 44 x 44 px und ohne den
+            # Touch-Innenabstand (14 px je Seite) — der frass bei 30 px Breite
+            # das „?“, der Knopf war leer. Hoehe im eigenen Stil, sonst
+            # schlaegt sie das Fenster-Stylesheet.
+            self._btn_help.setFixedSize(HILFE_KNOPF_TOUCH, HILFE_KNOPF_TOUCH)
+            self._btn_help.setStyleSheet(
+                "QPushButton { padding: 0; font-size: 16px; "
+                f"min-height: {HILFE_KNOPF_TOUCH - 2}px; }}")
+        else:
+            self._btn_help.setFixedHeight(26)
+            self._btn_help.setFixedWidth(30)
         self._btn_help.setToolTip(
             "Hilfe-Modus: danach auf ein Bedienelement klicken, um seine "
             "Erklärung zu sehen (Esc beendet)."
@@ -399,6 +432,8 @@ class ProgrammerView(QWidget):
         # LAS-34: Lampen-Vorschau für reine Laser von selbst zugeklappt?
         self._vorschau_auto_zu = False
         self._vorschau_vorher = False
+        # LAS-34 / UI-139: Gruende fuer das automatische Zuklappen
+        self._vorschau_grund_laser = False
         self._effects_list = None
         self._body = QWidget()
         self._root.addWidget(self._body, stretch=1)
@@ -608,6 +643,12 @@ class ProgrammerView(QWidget):
         self._main_tabs.addTab(self._laser_page, "Laser")
         self._laser_tab_index = self._main_tabs.indexOf(self._laser_page)
         self._main_tabs.setTabVisible(self._laser_tab_index, False)
+        # VJ-7: Reiter „Bildschirm“ — nur sichtbar, wenn ein Bildschirm in
+        # der Auswahl ist (gesetzt in _rebuild_attr_editor, analog Laser).
+        self._bildschirm_page = self._make_bildschirm_page()
+        self._main_tabs.addTab(self._bildschirm_page, "Bildschirm")
+        self._main_tabs.setTabVisible(
+            self._main_tabs.indexOf(self._bildschirm_page), False)
         self._main_tabs.addTab(self._make_palette_page(), "Paletten")
 
         # ENG-02: aktiven Tab an app_state melden — der Renderer entscheidet damit bei
@@ -643,6 +684,7 @@ class ProgrammerView(QWidget):
             self._state.set_programmer_focus(key)
         except Exception as e:
             print(f"[programmer_view] tab-focus error: {e}")
+        self._vorschau_auto_anwenden()          # UI-139: Matrix-Reiter
 
     def _make_snap_panel(self) -> QWidget:
         """RECHTS: Snap-/Datei-Browser (LAYOUT-04)."""
@@ -830,6 +872,16 @@ class ProgrammerView(QWidget):
             print(f"[programmer_view] laser embed error: {e}")
             return QLabel(f"Laser nicht verfügbar: {e}")
 
+    def _make_bildschirm_page(self) -> QWidget:
+        """VJ-7: Clip-Galerie fuer Bildschirme (folgt der Auswahl)."""
+        try:
+            from src.ui.vj.live_deck import BildschirmReiter
+            self._embedded_bildschirm = BildschirmReiter()
+            return self._embedded_bildschirm
+        except Exception as e:
+            print(f"[programmer_view] bildschirm embed error: {e}")
+            return QLabel(f"Bildschirm nicht verfügbar: {e}")
+
     def _make_palette_page(self) -> QWidget:
         """Paletten-Manager eingebettet (Anwenden wirkt auf die Auswahl, R2)."""
         try:
@@ -905,8 +957,9 @@ class ProgrammerView(QWidget):
         try:
             from src.ui.widgets.effect_wizard import EffectWizard
             wiz = EffectWizard(self)
-            if wiz.exec() == QDialog.DialogCode.Accepted:
-                self._refresh_effects_list()
+            with dialog_hilfe.offen(wiz):
+                if wiz.exec() == QDialog.DialogCode.Accepted:
+                    self._refresh_effects_list()
         except Exception as e:
             QMessageBox.warning(self, "Effekt-Assistent", str(e))
 
@@ -947,7 +1000,7 @@ class ProgrammerView(QWidget):
             btn = QPushButton("Schließen")
             btn.clicked.connect(dlg.accept)
             lay.addWidget(btn)
-            dlg.exec()
+            dialog_hilfe.ausfuehren(dlg)
         except Exception as e:
             QMessageBox.warning(self, "Editor", str(e))
         # Liste + Bibliothek aktualisieren
@@ -982,9 +1035,10 @@ class ProgrammerView(QWidget):
                                         KEINE_WERTE_IM_SCOPE)
                 return
             dlg = ChannelSelectDialog(prog, self, **_scope(state))
-            if dlg.exec() != QDialog.DialogCode.Accepted:
-                return
-            filtered = dlg.filter_programmer(prog)
+            with dialog_hilfe.offen(dlg):
+                if dlg.exec() != QDialog.DialogCode.Accepted:
+                    return
+                filtered = dlg.filter_programmer(prog)
         except Exception as e:
             QMessageBox.warning(self, "Programmer → Szene", str(e))
             return
@@ -1288,7 +1342,8 @@ class ProgrammerView(QWidget):
         Ganzes/Kopf darin stehen — dieselbe Regel wie
         ``AppState.select_group_by_name``."""
         try:
-            pos = json.loads(group.positions_json or "{}")
+            from src.core.database.models import aufgeloeste_positionen
+            pos = aufgeloeste_positionen(group)   # FM-20: Bloecke aufloesen
         except Exception:
             return []
         from src.core.group_cells import zellen_in_grid_order
@@ -1312,7 +1367,8 @@ class ProgrammerView(QWidget):
         Reihenfolge, wie die Geräte auf dem Raster platziert wurden.
         """
         try:
-            pos = json.loads(group.positions_json or "{}")
+            from src.core.database.models import aufgeloeste_positionen
+            pos = aufgeloeste_positionen(group)   # FM-20: Bloecke aufloesen
         except Exception:
             return []
         # FM16E-HEADCOUNT: Kopf-Zellen "fid:head" -> Basis-fid (eine Parse-Quelle
@@ -1746,18 +1802,49 @@ class ProgrammerView(QWidget):
         Vorschau wieder so da wie vorher."""
         try:
             self._color_preview.setVisible(not reiner_laser)
+            self._vorschau_grund_laser = bool(reiner_laser)
+            self._vorschau_auto_anwenden()
+        except RuntimeError:
+            pass
+
+    def _matrix_platz_knapp(self) -> bool:
+        """UI-139 (Klick-Test, Fund 6): Matrix-Reiter offen und der Programmer
+        so niedrig, dass der eingebettete Matrix-Editor mit offener Lampen-
+        Vorschau nicht mehr bedienbar ist (1280 x 800 am Finger: ~180 px)."""
+        try:
+            tabs = getattr(self, "_main_tabs", None)
+            idx = getattr(self, "_matrix_tab_index", -1)
+            if tabs is None or idx < 0 or tabs.currentIndex() != idx:
+                return False
+            grenze = MATRIX_PLATZ_TOUCH if self._is_touch() else MATRIX_PLATZ_MAUS
+            return 0 < self.height() < grenze
+        except RuntimeError:
+            return False
+
+    def _vorschau_auto_anwenden(self):
+        """LAS-34 / UI-139: Lampen-Vorschau von selbst zu, solange ein Grund
+        besteht (reiner Laser gewaehlt; Matrix-Reiter bei knapper Hoehe).
+        Das Zuklappen wird nicht gemerkt; faellt der letzte Grund weg, steht
+        die Vorschau wieder so da wie vorher."""
+        try:
             tp = getattr(self, "_tile_preview", None)
             if tp is None:
                 return
-            if reiner_laser and not self._vorschau_auto_zu:
+            soll = (getattr(self, "_vorschau_grund_laser", False)
+                    or self._matrix_platz_knapp())
+            if soll and not self._vorschau_auto_zu:
                 self._vorschau_vorher = tp.is_collapsed()
                 self._vorschau_auto_zu = True
                 tp.set_collapsed(True)          # ohne Signal: nichts gemerkt
-            elif not reiner_laser and self._vorschau_auto_zu:
+            elif not soll and self._vorschau_auto_zu:
                 self._vorschau_auto_zu = False
                 tp.set_collapsed(self._vorschau_vorher)
         except RuntimeError:
             pass
+
+    def resizeEvent(self, event):  # noqa: N802 (Qt-Name)
+        super().resizeEvent(event)
+        self._vorschau_auto_anwenden()          # UI-139: Hoehe geaendert
 
     @staticmethod
     def _ist_laser(fx) -> bool:
@@ -1799,7 +1886,10 @@ class ProgrammerView(QWidget):
         alle: set[str] = set()       # jedes Attribut der Auswahl
         zaehlt: set[str] = set()     # … ohne das Laser-Eigene der Laser
         hat_laser = False
+        hat_bildschirm = False
         for f in selected:
+            if (getattr(f, "fixture_type", "") or "").strip().lower() == "screen":
+                hat_bildschirm = True
             ist_laser = self._ist_laser(f)
             hat_laser = hat_laser or ist_laser
             for ch in get_channels_for_patched(f):
@@ -1841,6 +1931,8 @@ class ProgrammerView(QWidget):
             # LAS-02: sobald EIN Laser in der Auswahl ist.
             self._laser_page: hat_laser,
         }
+        if getattr(self, "_bildschirm_page", None) is not None:
+            plan[self._bildschirm_page] = hat_bildschirm
         return plan
 
     def _reiter_anwenden(self, plan: dict, laser_zuerst: bool = False):
@@ -1905,7 +1997,8 @@ class ProgrammerView(QWidget):
         tabs = self._attr_group_tabs
         plan = {tabs[k]: k in ("Intensity", "Color", "Weitere") for k in tabs}
         for name, sichtbar in (("_mapping_page", False), ("_efx_page", False),
-                               ("_laser_page", False), ("_rgb_page", True)):
+                               ("_laser_page", False), ("_rgb_page", True),
+                               ("_bildschirm_page", False)):
             seite = getattr(self, name, None)
             if seite is not None:
                 plan[seite] = sichtbar
@@ -2034,6 +2127,8 @@ class ProgrammerView(QWidget):
                     from src.ui.widgets.position_tool import PositionTool
                     pt = PositionTool()
                     pt.set_live(True)   # M3.1: eingebettet wirkt das Pad sofort
+                    # UI-146: mit den echten Pan/Tilt-Werten starten (nur lesen).
+                    pt.aus_programmer_laden()
                     section = CollapsibleSection(
                         "Position-Tool (XY-Pad)", pt, collapsed=True,
                         prefs_key="programmer_position_tool")
@@ -3488,7 +3583,7 @@ class ProgrammerView(QWidget):
             dlg = _ToolDialog("Color Tool", self)
             cp = ColorPicker()
             dlg.set_content(cp)
-            dlg.exec()
+            dialog_hilfe.ausfuehren(dlg)
         except Exception as e:
             QMessageBox.warning(self, "Color Tool", str(e))
 
@@ -3497,8 +3592,9 @@ class ProgrammerView(QWidget):
             from src.ui.widgets.position_tool import PositionTool
             dlg = _ToolDialog("Position Tool", self)
             pt = PositionTool()
+            pt.aus_programmer_laden()   # UI-146: echte Werte statt 127/127
             dlg.set_content(pt)
-            dlg.exec()
+            dialog_hilfe.ausfuehren(dlg)
         except Exception as e:
             QMessageBox.warning(self, "Position Tool", str(e))
 
@@ -3526,7 +3622,7 @@ class ProgrammerView(QWidget):
             ft = FanTool()
             self._feed_fan_targets(ft)
             dlg.set_content(ft)
-            dlg.exec()
+            dialog_hilfe.ausfuehren(dlg)
         except Exception as e:
             QMessageBox.warning(self, "Fan Tool", str(e))
 
@@ -3550,7 +3646,7 @@ class ProgrammerView(QWidget):
                     ft._combo_attr.setCurrentIndex(i)
                     break
             dlg.set_content(ft)
-            dlg.exec()
+            dialog_hilfe.ausfuehren(dlg)
         except Exception as e:
             QMessageBox.warning(self, "Fan Tool", str(e))
 

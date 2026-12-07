@@ -204,6 +204,27 @@ export function buildTopDownIcon(type, nHeads, pixelOrder,
     cells = addGridCells(group, nHeads, S, pixelOrder,
                          elementRotation, elementFlip, gridCols, gridRows);
     ringRadii = [0.98, 1.08];
+  } else if (type === 'screen') {
+    // VJ-1g: Bildschirm — 16:9-Rechteck mit rows x cols Bereichs-Zellen
+    // (Zeile 0 oben = -z, wie die Bereiche im 3D). updateScreenDmx faerbt
+    // die Zellen je Bereich (tintTopDownIcon mit heads).
+    const W = 1.6, H = 0.9;
+    body = mkFill(new THREE.PlaneGeometry(W, H), BAR_BODY_FILL);
+    group.add(body);
+    group.add(mkOutline(new THREE.PlaneGeometry(W, H)));
+    const rows = Math.max(1, Math.min(16, Math.round(gridRows) || 1));
+    const cols = Math.max(1, Math.min(16, Math.round(gridCols) || 1));
+    const iw = W - 0.1, ih = H - 0.1, gw = iw / cols, gh = ih / rows;
+    cells = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const cell = mkFill(new THREE.PlaneGeometry(gw * 0.9, gh * 0.9));
+        cell.position.set(-iw / 2 + gw * (c + 0.5), 0.055, -ih / 2 + gh * (r + 0.5));
+        group.add(cell);
+        cells.push(cell);
+      }
+    }
+    ringRadii = [0.95, 1.05];
   } else if (type === 'spider') {
     // zwei kurze parallele Bars (Top-Down); jede Bar ist eine Zelle ->
     // tintTopDownIcon spiegelt die Farbe pro Kopf/Bar.

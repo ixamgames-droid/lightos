@@ -1,7 +1,7 @@
 {
   "anleitung": "bpm_manager",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "8697176e",
+  "stand": "62a8aa7f",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py bpm_manager'.",
@@ -15,7 +15,7 @@
         364
       ],
       "marken": [],
-      "md5": "3931ec93998d5b3ae0fd442b9bd1693b"
+      "md5": "66851072effaf4d0d1c356338693948e"
     },
     {
       "datei": "02_quelle_aus_ablauf.gif",
@@ -29,7 +29,7 @@
         [],
         []
       ],
-      "md5": "ba342dd874650afe58eb5fc70a91b1c4",
+      "md5": "323bb5055533bc364eed8cb3b244fed2",
       "frames": 2,
       "dauern_ms": [
         1800,

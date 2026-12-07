@@ -81,7 +81,7 @@ Vorschau der Bahn. Ein **neuer EFX nimmt die Programmer-Auswahl** (ein
 gespeicherter nur über **Auswahl übernehmen**) — erst die Gruppe
 (z. B. Moving Heads) wählen, dann den EFX.
 
-![EFX-Editor (Algorithmus Circle, Pan/Tilt-Hub)](anleitung_efx/img/01_efx_editor.png)
+![EFX-Editor im Programmer, Reiter EFX: Name, Algorithmus, Breite/Höhe (Pan-/Tilt-Hub), Zentrum](anleitung_buehnen_show/img_effekte/06_efx_form.png)
 
 1. **+ Neu** → EFX anlegen, **Name** vergeben.
 2. **Algorithmus** wählen (Dropdown).
@@ -131,9 +131,11 @@ Raster der Programmer-Auswahl** (eine gespeicherte nur über **Auswahl
 **Parametern** (z. B. Chase: Achse, Bewegung, Schweif), eine **ColorSequence**
 beliebiger Länge statt fixem C1/C2/C3, sichtbar gehaltene **Lücken** im Raster
 und **Live-Steuerung** einzelner Parameter über die virtuelle Konsole / MIDI.
-Die Algorithmen sind: **Plain, Chase, Wipe, Wave, Gradient, Rainbow, Fill,
-Random, Color Fade, Strobe, Schachbrett, Radar, Spirale, Sine Plasma, Windrad,
-Atmen (Puls), Feuer, Regen**.
+Die Algorithmen heißen im Editor (seit FM-85 deutsch): **Einfarbig, Chase, Wischen, Welle,
+Farbverlauf, Regenbogen, Füllen, Zufall, Farbüberblendung, Strobe, Schachbrett, Radar, Spirale,
+Plasma (Sinus), Windrad, Atmen (Puls), Feuer, Regen**, dazu **Bild/Video**. In der Show-Datei
+stehen weiter die englischen Schlüssel (`Plain`, `Wipe`, `Wave`, `Gradient`, `Rainbow`, `Fill`,
+`Random`, `Color Fade`, `Sine Plasma`); ältere Shows laden unverändert.
 Vollständige Referenz: **[MATRIX_LIVE.md](MATRIX_LIVE.md)**.
 
 ![Farb-Matrix läuft](tutorial_matrix/gif/farb_matrix.gif)
@@ -163,9 +165,9 @@ Ein Chaser spielt mehrere **Funktionen** (meist Szenen) der Reihe nach ab.
 3. **+ Hinzufügen** → Funktion(en) als Schritte wählen.
    **Nach oben / Nach unten** ordnet, **Entfernen** löscht.
 4. Pro Schritt in der Tabelle: **Fade In · Hold · Fade Out** (Sekunden).
-5. **Run Order** und **Direction** legen den Durchlauf fest.
+5. **Ablauf** (Loop, PingPong, …) und **Richtung** (Vorwärts/Rückwärts) legen den Durchlauf fest.
 6. **Geschwindigkeit – zwei Modi über „Trigger":**
-   - **Trigger = Timer:** läuft nach den Schrittzeiten; **Speed (x)** regelt das
+   - **Trigger = Timer:** läuft nach den Schrittzeiten; **Geschwindigkeit (x)** regelt das
      Gesamttempo (`0.5x` = halb, `2.0x` = doppelt so schnell).
    - **Trigger = Beat:** läuft **synchron zur globalen BPM**; **Beats/Step** =
      wie viele Beats ein Schritt dauert (1 = jeder Beat, 4 = alle 4 Beats).
@@ -234,7 +236,7 @@ Ein **Doppelklick** auf einen Eintrag schaltet ihn an/aus.
 |------|----------|
 | Ein EFX schneller/langsamer | `Geschwindigkeit (Hz)` im EFX-Editor |
 | Eine RGB Matrix schneller/langsamer | `Geschwindigkeit` im Matrix-Editor |
-| Ein Chaser frei schneller/langsamer | Trigger = Timer, **Speed (x)** ziehen |
+| Ein Chaser frei schneller/langsamer | Trigger = Timer, **Geschwindigkeit (x)** ziehen |
 | Effekt **im Takt der Musik** | Chaser Trigger = Beat + **Beats/Step**, dann BPM regeln |
 | Globales Tempo setzen | **TAP** / Klick auf **BPM** / **BPM → Erkennung** |
 | Globale Helligkeit | **GM**-Fader oben |

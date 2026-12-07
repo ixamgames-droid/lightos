@@ -124,6 +124,10 @@ As soon as a value is in the Programmer, the header at the very top shows
 „● Programmer *n*“: that is how many values (fixture × channel) the Programmer currently
 holds — in the picture 8 dimmer values.
 
+After loading a show and after a restart the Programmer is always empty, also for a
+restored backup, so no lamp comes on by accident. Save whatever should stay as a scene,
+snap or cue.
+
 ## 4. Colour: the Color tab
 
 ![Color tab with eight PARs](img/04_color.png)
@@ -153,7 +157,9 @@ heads. Here you select **Spot 1** and **Spot 2**. The tab contains:
   be undone via **Bearbeiten → Rückgängig** (Edit → Undo, **Strg+Z**), not with the
   **Rückgängig** button in the Programmer.
 - **Pan/Tilt-Speed:** with the **Speed** fader, if the fixture has such a channel.
-- **Position-Tool (XY-Pad)**: an expandable pad to drag.
+- **Position-Tool (XY-Pad)**: an expandable pad to drag. The dot and the
+  **P:/T:** readout show the current pan/tilt values in the programmer, also
+  after a command line entry or after undo/redo.
 - The **Pan** and **Tilt** faders.
 
 With moving heads in the selection the tabs **Mapping** and **EFX** (movement effects, see
@@ -197,7 +203,12 @@ create one:
    selection. If nothing is selected, nothing happens apart from the hint
    „Keine Geräte ausgewählt“ (no fixtures selected). Right-clicking the tile opens a menu
    with **Anwenden** (apply), **Überschreiben (Programmer)** (overwrite from Programmer),
-   **In Ordner verschieben…** (move to folder) and **Löschen** (delete).
+   **Umbenennen…** (rename), **In Ordner verschieben…** (move to folder) and
+   **Löschen** (delete).
+
+If the name already exists in this tab, LightOS appends a number („Rot (2)“) and says
+so next to the button. Long names end with „…“ on the tile; the full name is in the
+tooltip.
 
 Recording without a selection takes the whole content of the Programmer.
 
@@ -213,6 +224,12 @@ This helps you find fixtures on stage:
    pan/tilt to the centre (shortcut **H**).
 2. **Abdunkeln** (dim others) dims all *unselected* fixtures to about 30 %
    (shortcut **Umschalt+H**, Shift+H).
+
+   While the cursor is in a text field (for example the command line),
+   letters and the space bar go into the field. **H**, **Shift+H** and the
+   space bar (GO) do nothing there. In the command line **Tab** completes the
+   word you started (`hig` becomes `highlight`, `cl` becomes `clear`) and the
+   cursor stays in the field. **Shift+Tab** leaves the field.
 3. In the **Lampen-Vorschau** the selected wash lights shine white.
 
 Both buttons write real values into the Programmer — not just temporarily. They stay until

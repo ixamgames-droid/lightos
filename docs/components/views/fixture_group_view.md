@@ -17,6 +17,8 @@ die Programmer, EFX/Matrix und die VC als Auswahl-Ziele nutzen.
 | Fixture aus Baum ziehen | Platziert die FID in der Zielzelle (snappt an nächste freie Zelle) |
 | Rastergröße (`_FloatingGridPanel`) | Spalten/Zeilen des Grids ändern (schwebendes Panel) |
 | Mehrfach-Drop | `count` freie Zellen row-major belegen, Grid wächst bei Bedarf |
+| Rückgängig/Wiederholen | Eigener Verlauf je Gruppe (50 Schritte), Knöpfe oder Strg+Z/Strg+Y mit Fokus im Editor (FM-84) |
+| Verlassen mit Änderungen | `darf_verlassen()` fragt Speichern/Verwerfen/Zurück (FM-84) |
 | Live-Highlight | Ziel-Highlight zieht beim Ziehen mit, zeigt Einrast-Zelle |
 
 ## Verknüpfungen
@@ -29,6 +31,7 @@ die Programmer, EFX/Matrix und die VC als Auswahl-Ziele nutzen.
 
 ## Zugehörige Tests
 
+- `tests/test_fm84_editor_undo.py` — Rückfrage und eigener Verlauf.
 - `tests/test_fixture_group_grid_ux.py` — Drop-/Einrast-/Grid-Verhalten.
 - `tests/test_fixture_group_folders.py` — Ordner-/Universe-Struktur des Baums.
 

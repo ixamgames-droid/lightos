@@ -28,11 +28,18 @@ Nach dem Start öffnet LightOS in der Sektion **Bühne**. Von oben nach unten:
 ![Hauptfenster einer leeren Show](img/01_hauptfenster.png)
 
 1. **Menüleiste** — `Datei`, `Bearbeiten`, `Ansicht`, `Show`, `Programmer`, `Datenbank`,
-   `Ausgabe`, `Visualizer`, `Command`, `Hilfe`. Hier liegen Speichern und Öffnen
-   (Schritt 7) und die Ausgabe-Einstellungen. Unter `Hilfe` findest du diese
+   `Ausgabe`, `Visualizer`, `Befehl`, `Hilfe`. Hier liegen Speichern und Öffnen
+   (Schritt 7) und die Ausgabe-Einstellungen. `Befehl` → **Befehlszeile fokussieren**
+   (Kürzel `:` oder `F12`) springt in die Befehlszeile unten. Ankreuzbare Einträge
+   zeigen ihren Zustand als Kästchen: blau mit weißem Haken = an, leerer Rahmen = aus,
+   weißer Strich = teilweise (z. B. bei gemischter Geräteauswahl).
+   **Ausgabe → Simulations-Hinweis „MOCK“** blendet nur „MOCK“ in der Statusleiste ein
+   und öffnet den 3D-Visualizer — der DMX-Ausgang läuft dabei weiter. Unter `Hilfe` findest du diese
    Anleitung wieder (**Erste Schritte**; alle weiteren unter **Anleitungen öffnen**), dazu **Tastenkürzel…** (alle Kürzel auf einen Blick) und
    **Datenordner öffnen** / **Show-Ordner öffnen**.
-2. **Sektionsleiste** — die acht Arbeitsbereiche von LightOS, siehe Schritt 2.
+2. **Sektionsleiste** — die acht Arbeitsbereiche von LightOS, siehe Schritt 2. Bei
+   schmalem Fenster liegen die Bereiche, die nicht mehr passen, im Menü **»** am Ende
+   der Leiste.
 3. **GM** — der Grand Master. Er regelt die Gesamthelligkeit von 0 bis 100 %.
    Laser ohne Dimmerkanal dimmt er nicht stufenlos, sondern schaltet sie bei 0 % aus —
    aber nur, wenn das Geräteprofil einen Aus-Wert kennt. Sicher aus ist ein Laser
@@ -64,7 +71,7 @@ Nach dem Start öffnet LightOS in der Sektion **Bühne**. Von oben nach unten:
    Console, kein MIDI-Controller, kein Tastenkürzel. Solange er aktiv ist, werden
    Laser-Werte gemerkt, der Laser bleibt dunkel; nach dem Lösen gibt er sofort wieder
    aus, was eingestellt ist.
-7. **Befehlszeile** — für Tastatur-Befehle wie `1 thru 5 @ 80`. Beispiele stehen als
+7. **Befehlszeile** — für Tastatur-Befehle wie `1 thru 5 @ 80` (statt `@` geht auch `at`). Beispiele stehen als
    Platzhaltertext im Feld.
 8. **Statusleiste** — links der Zustand des ENTTEC-Adapters (`Enttec: nicht gefunden`,
    solange keiner angeschlossen ist), der Web-Server und die Zahl der Geräte
@@ -88,7 +95,9 @@ Ein Klick auf einen Namen wechselt den Arbeitsbereich. Mit der Tastatur geht es 
    Grand Master, Blackout und NOT-AUS verrechnet. Unter jedem Gerät steht sein Name
    aus dem Patch (lange Namen gekürzt, die Nummer am Ende bleibt stehen). Heißen
    mehrere Geräte gleich oder ist zu wenig Platz, steht dort Kürzel + Nummer
-   (z. B. „MH 9"); ausgewählte Geräte zeigen ihren Namen auch bei wenig Platz.
+   (z. B. „MH 9"); ausgewählte Geräte zeigen ihren Namen auch bei wenig Platz —
+   außer zwei ausgewählte liegen so dicht, dass die Namen ineinanderlaufen
+   würden, dann steht dort die Nummer. Den vollen Namen zeigt die Info-Box.
 
    ![2D-Bühne der Demo-Show: acht PARs mit Farbverlauf von Rot nach Blau, darüber zwei Washes und zwei Spots, vorne die LED-Leiste; unter jedem Symbol der Gerätename, markiert „PAR 1" (1), „Spot 1" (2) und „LED-Leiste" (3)](img/12_buehne_namen.png)
 

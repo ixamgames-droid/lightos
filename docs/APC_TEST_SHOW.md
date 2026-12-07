@@ -256,7 +256,7 @@ dann durch **genau diese** Farben.
 4. **F1/F2** justieren Tempo und Härte des Übergangs. **Farbe +/−** springt manuell
    eine Farbe weiter/zurück.
 
-> Technik: Das ist eine RGB‑Matrix vom Typ **Color‑Fade**, deren Farbliste
+> Technik: Das ist eine RGB‑Matrix mit dem Algorithmus **Farbüberblendung**, deren Farbliste
 > („Color‑Sequence") live wächst. Die Farb‑Pads stehen im Modus
 > **„Effekt (Farbe hinzufügen)"** und sind auf die Funktion *Live Color‑Chase*
 > gebunden. So kannst du dir **eigene** Color‑Chase‑Bereiche bauen (s. §6b).
@@ -278,7 +278,7 @@ dann durch **genau diese** Farben.
 | **Mischen** | Seite 4 | Layer kombinieren (Farbe/Matrix + Dimmer) |
 | **Manuelles RGBW** | Seite 5 | VCSlider im Programmer‑Modus |
 | **Geräte‑Makro/Strobe** | Seite 5 | Szene auf Kanal 6/7/8 |
-| **Live‑Color‑Chase** | Seite 6 | Color‑Fade‑Matrix mit live gebauter Farbliste |
+| **Live‑Color‑Chase** | Seite 6 | Matrix (Farbüberblendung) mit live gebauter Farbliste |
 
 **Enthaltene Funktionen (54):**
 9 Chaser, 2 Carousel (EFX), 14 RGB‑Matrix (inkl. *Live Color‑Chase*), 29 Szenen.
@@ -289,10 +289,10 @@ dann durch **genau diese** Farben.
 ## 6b. Eigenen Color‑Chase‑Bereich bauen (für jede Show)
 
 Du kannst dir das Live‑Bauen überall selbst einrichten — ein „Baukasten" aus
-Farb‑Pads + Fadern, gebunden an eine Color‑Fade‑Funktion:
+Farb‑Pads + Fadern, gebunden an eine Matrix mit dem Algorithmus Farbüberblendung:
 
 1. **Funktion anlegen:** *Geräte & Funktionen → RGB Matrix → Neu*, Algorithmus
-   **„Color Fade"**, deine Strahler als Grid. Merke dir die Funktions‑ID.
+   **„Farbüberblendung"**, deine Strahler als Grid. Merke dir die Funktions‑ID.
 2. **Farb‑Pads:** In der Virtual Console Farb‑Kacheln anlegen → Rechtsklick →
    *Einstellungen* → **Ziel = „Effekt (Farbe hinzufügen)"** und **Effekt‑ID** =
    die Funktions‑ID. Jeder Druck hängt die Farbe an die Chase‑Liste an.

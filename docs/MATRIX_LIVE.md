@@ -23,7 +23,7 @@ es auf die zugewiesenen Fixtures.
 - **`None` = Lücke**: räumlich vorhanden, aber kein Gerät. Lücken werden
   - in der Vorschau **sichtbar leer** gezeichnet (gestrichelter Rahmen),
   - bei der Ausgabe **übersprungen** (kein DMX),
-  - von **Fill/Random** nie ausgewählt (zählen nur „echte" Fixtures).
+  - von **Füllen/Zufall** nie ausgewählt (zählen nur „echte" Fixtures).
 - **`drive_intensity`** – treibt die Matrix auch den Dimmer-/Intensitäts-Kanal?
   - `True`: Farbe **und** Helligkeit kommen aus dem Pixel → sofort sichtbar.
   - `False` (Default für neue Matrizen): **nur Farbe**; die Helligkeit bleibt
@@ -47,33 +47,33 @@ Bewusst konservativ konsolidiert: reine Richtungs-/Bewegungs-Varianten sind
 
 | Algorithmus | Beschreibung | wichtigste Parameter | Farben |
 |---|---|---|---|
-| **Plain** | Volle Fläche in Farbe 1 | – | 1 |
-| **Chase** | Lauflicht | `axis` (H/V/Diag), `movement` (normal/bounce/center_out/outside_in), `runner_count`, `runner_width`, `fade` (Schweif), `color_cycle`, `invert` | 1 |
-| **Wipe** | Wisch über die Matrix | `axis` (H/V), `movement`, `edge_fade` | 2 |
-| **Wave** | Welle mit wählbarem Ursprung | `origin` (left/right/top/bottom/center/radial/diag), `density`, `spread` | 2 |
-| **Gradient** | scrollender Farbverlauf über die Sequence | `axis` (H/V), `blend` (smooth/steps) | 2+ |
-| **Rainbow** | Regenbogen (eigene HSV-Farben) | `movement` (linear/radial/center_out/outside_in), `spread`, `saturation`, `value` | 0 |
-| **Fill** | füllt die Matrix anteilig | `level` (0–100 %, **live**), `fill_dir`, `edge` (hard/fade) | 2 |
-| **Random** | Zufalls-Effekt (nur echte Fixtures) | `mode` (color/dimmer/strobe/flash/sparkle/pulse), `count`, `rate`, `scope` (all/row/col), `no_repeat`, `strobe_rate` | 3 |
-| **ColorFade** | Crossfade durch die Sequence (deaktivierte Farben übersprungen) | `hold`, `pingpong` | 3 |
-| **Strobe** | ganzes Feld blitzt | – | 1 |
-| **Schachbrett** | benachbarte Zellen abwechselnd Farbe A/B (rot-blau / rot-aus) | `tile`, `blink` (pro Beat umschalten) | 2 |
+| **Einfarbig** (`Plain`) | Volle Fläche in Farbe 1 | – | 1 |
+| **Chase** (`Chase`) | Lauflicht | `axis` (H/V/Diag), `movement` (normal/bounce/center_out/outside_in), `runner_count`, `runner_width`, `fade` (Schweif), `color_cycle`, `invert` | 1 |
+| **Wischen** (`Wipe`) | Wisch über die Matrix | `axis` (H/V), `movement`, `edge_fade` | 2 |
+| **Welle** (`Wave`) | Welle mit wählbarem Ursprung | `origin` (left/right/top/bottom/center/radial/diag), `density`, `spread` | 2 |
+| **Farbverlauf** (`Gradient`) | scrollender Farbverlauf über die Sequence | `axis` (H/V), `blend` (smooth/steps) | 2+ |
+| **Regenbogen** (`Rainbow`) | Regenbogen (eigene HSV-Farben) | `movement` (linear/radial/center_out/outside_in), `spread`, `saturation`, `value` | 0 |
+| **Füllen** (`Fill`) | füllt die Matrix anteilig | `level` (0–100 %, **live**), `fill_dir`, `edge` (hard/fade) | 2 |
+| **Zufall** (`Random`) | Zufalls-Effekt (nur echte Fixtures) | `mode` (color/dimmer/strobe/flash/sparkle/pulse), `count`, `rate`, `scope` (all/row/col), `no_repeat`, `strobe_rate` | 3 |
+| **Farbüberblendung** (`Color Fade`) | Crossfade durch die Sequence (deaktivierte Farben übersprungen) | `hold`, `pingpong` | 3 |
+| **Strobe** (`Strobe`) | ganzes Feld blitzt | – | 1 |
+| **Schachbrett** (`Schachbrett`) | benachbarte Zellen abwechselnd Farbe A/B (rot-blau / rot-aus) | `tile`, `blink` (pro Beat umschalten) | 2 |
 
 ### Texturen (eigenständig)
 
 | Algorithmus | Beschreibung | Parameter | Farben |
 |---|---|---|---|
-| **Radar** | rotierender Radarstrahl | `beam_width`, `fade`, `invert` | 1 |
-| **Spiral** | rotierender Spiralarm | `turns`, `beam_width`, `invert` | 1 |
-| **SinePlasma** | Sinus-Plasma C1↔C2 | – | 2 |
-| **Pinwheel** | rotierende Segmente | `runner_count` (Segment-Paare), `invert` | 2 |
-| **Breathe** | Feld pulsiert | – | 1 |
-| **Fire** | flackernder Flammen-Look | – | 2 |
-| **Rain** | fallende Tropfen je Spalte | `fade` | 1 |
+| **Radar** (`Radar`) | rotierender Radarstrahl | `beam_width`, `fade`, `invert` | 1 |
+| **Spirale** (`Spirale`) | rotierender Spiralarm | `turns`, `beam_width`, `invert` | 1 |
+| **Plasma (Sinus)** (`Sine Plasma`) | Sinus-Plasma C1↔C2 | – | 2 |
+| **Windrad** (`Windrad`) | rotierende Segmente | `runner_count` (Segment-Paare), `invert` | 2 |
+| **Atmen (Puls)** (`Atmen (Puls)`) | Feld pulsiert | – | 1 |
+| **Feuer** (`Feuer`) | flackernder Flammen-Look | – | 2 |
+| **Regen** (`Regen`) | fallende Tropfen je Spalte | `fade` | 1 |
 
 > Die Spalte **Farben** sagt, wie viele Farbfelder der Algorithmus auswertet
 > (`AlgoMeta.colors`). Der Programmer zeigt nur so viele Farben an, wie wirklich
-> wirken — z. B. keine Farbe bei Rainbow.
+> wirken — z. B. keine Farbe bei Regenbogen.
 
 ---
 
@@ -97,7 +97,7 @@ Das kanonische Farbmodell ist eine **ColorSequence** beliebiger Länge — kein
 festes C1/C2/C3 mehr.
 
 - Jeder Eintrag ist `[(r,g,b), aktiv]`; einzelne Farben lassen sich
-  **deaktivieren** (ColorFade/Gradient überspringen sie).
+  **deaktivieren** (Farbüberblendung/Farbverlauf überspringen sie).
 - `active_index` = die aktuell „ausgewählte" Farbe (Ziel von Live-Farb-Pickern
   und `next/prev_color`).
 - `color1/2/3` existieren weiter als **Kompatibilitäts-Properties** auf die
@@ -216,18 +216,18 @@ Bauen/aktualisieren: `venv/Scripts/python.exe tools/build_live_demo_show.py`.
 
 **Aufbau:** 14 RGBW-PARs als **8×2-Matrix mit 2 bewussten Lücken**. APC-mini-Layout:
 
-- **Untere Pad-Reihe (Notes 0–7):** die 8 Grund-/Neu-Algorithmen (Chase, Wipe,
-  Wave, Gradient, Rainbow, Fill, Random, ColorFade) — **exklusiv** als
+- **Untere Pad-Reihe (Notes 0–7):** die 8 Grund-/Neu-Algorithmen als Effekte `Chase`, `Wipe`,
+  `Wave`, `Gradient`, `Rainbow`, `Fill`, `Random`, `ColorFade` (so heißen die Effekte in der Demo-Show) — **exklusiv** als
   FunctionToggle → wird der „aktive Effekt".
-- **2. Reihe (Notes 8–13):** eigenständige Texturen (Radar, Fire, Rain, Spiral,
-  Pinwheel, Breathe).
+- **2. Reihe (Notes 8–13):** eigenständige Texturen (`Radar`, `Fire`, `Rain`, `Spiral`,
+  `Pinwheel`, `Breathe`).
 - **3. Reihe (Notes 16–23):** Live-Aktionen (Farbe +/−, + Farbe, Umkehren,
   Freeze, Reset Live, Commit, Tap) auf dem aktiven Effekt.
 - **Obere Reihe (Notes 48–55):** Live-Farben → färben die aktive Sequence-Farbe.
-- **Fader (CC 48–56):** Speed (aktiver Effekt), Fill-Level → Fill, Count/Rate →
-  Random, Density → Wave, Spread → Rainbow, Hold → ColorFade, FX-Speed (global),
+- **Fader (CC 48–56):** Speed (aktiver Effekt), Fill-Level → `Fill`, Count/Rate →
+  `Random`, Density → `Wave`, Spread → `Rainbow`, Hold → `ColorFade`, FX-Speed (global),
   Master.
-- **Encoder (rechts):** Speed (aktiver Effekt) und Count → Random — relativ
+- **Encoder (rechts):** Speed (aktiver Effekt) und Count → `Random` — relativ
   feinjustieren (Maus-Drag / Rad).
 
 **So testen:** Effekt-Pad unten drücken → Fader/Buttons/Farben bewegen → wirkt

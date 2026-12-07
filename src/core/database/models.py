@@ -81,6 +81,15 @@ class FixtureProfile(Base):
     # VIZ-111: Zoom-Kanal laeuft umgekehrt („0 = weit, 255 = eng“). False =
     # wie bisher angenommen (0 = eng). Betrifft nur das 3D-Bild.
     zoom_inverted: Mapped[bool] = mapped_column(Boolean, default=False)
+    # FM-80: Bauform einer LED-Matrix (panel/vorhang/leiste/ring/saeule) —
+    # das 3D (VIZ-114) baut daraus sein Modell. "" = keine Angabe = "panel"
+    # (jedes Profil vor FM-80). Lesen nur ueber ``led_matrix.bauform_von``.
+    bauform: Mapped[str] = mapped_column(String(20), default="")
+    # FM-80: Angaben des LED-Matrix-Assistenten als JSON (Pixel B x H, Flaeche
+    # in cm, Kanalformat, Verdrahtung, Startecke, Zeilen je Universum), damit
+    # das Profil spaeter wieder im Assistenten geoeffnet werden kann. Leer =
+    # kein Assistenten-Profil. Aufbau: ``src/core/led_matrix.py``.
+    matrix_angaben: Mapped[str] = mapped_column(Text, default="")
 
     manufacturer: Mapped[Manufacturer] = relationship(back_populates="fixtures")
     modes: Mapped[list[FixtureMode]] = relationship(
@@ -317,6 +326,13 @@ class PatchedFixture(Base):
     protocol: Mapped[str] = mapped_column(String(20), default="dmx")
     # LAS-05: Zieladresse (IP/Hostname) fuer Netzwerk-Laser; leer bei DMX.
     net_host: Mapped[str] = mapped_column(String(120), default="")
+    # VJ-1: Angaben eines Bildschirms (``fixture_type='screen'``) als JSON —
+    # Anschlussname des Monitors, Groesse in Metern, Renderaufloesung,
+    # 16 Textplaetze, Schrift, Textfarbe. Aufbau und Pruefung:
+    # ``src/core/vj/bildschirm_profil.py``. Leer = kein Bildschirm (jedes
+    # andere Geraet, jede Alt-Show). Bewusst NICHT ``matrix_angaben`` am Profil:
+    # das machte den Bildschirm zur LED-Matrix (FM-80-Wege).
+    bildschirm_angaben: Mapped[str] = mapped_column(Text, default="")
 
     # Denormalisiert für schnellen Zugriff ohne JOIN
     manufacturer_name: Mapped[str] = mapped_column(String(120), default="")
@@ -355,6 +371,21 @@ class FixtureGroup(Base):
     # Start; bis dahin erkennt ``ziel_gilt`` die Gruppe an Name und Ordner.
     uid: Mapped[str | None] = mapped_column(
         String(64), default=_neue_gruppen_uid, server_default="", nullable=True)
+
+
+class VjClipBankPlatz(Base):
+    """VJ-5: ein Platz der Clip-Bank der Show (``src/core/vj/clipbank.py``).
+
+    Der Kanal ``vj_clip#k`` eines Bildschirms traegt den Platz (1..255), die
+    Zeile sagt, welcher Clip (Funktions-ID eines ``VjClip``) dort liegt.
+    ``clip_id`` leer = Platz geleert, aber schon einmal vergeben — er wird
+    nie automatisch wiederverwendet (gespeicherte Cues zeigen sonst still auf
+    einen fremden Clip). Kam als ganze Tabelle dazu: ``create_all`` legt sie
+    in einer Alt-DB von selbst an."""
+    __tablename__ = "vj_clipbank"
+
+    platz: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    clip_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 
 
 class QuarantinedFixture(Base):
@@ -477,6 +508,16 @@ def migrate_show_db(engine) -> None:
                     conn.execute(text(
                         f"ALTER TABLE patched_fixtures ADD COLUMN {_lcol} "
                         "BOOLEAN DEFAULT 0"))
+            # VJ-1: Bildschirm-Angaben (JSON, leer = kein Bildschirm).
+            if pcols and "bildschirm_angaben" not in pcols:
+                conn.execute(text(
+                    "ALTER TABLE patched_fixtures ADD COLUMN bildschirm_angaben "
+                    "TEXT DEFAULT ''"))
+            # VJ-5: Clip-Bank als ganze Tabelle. ``create_all`` legt sie beim
+            # Oeffnen ohnehin an; hier zusaetzlich, damit auch ein Aufrufer,
+            # der NUR migriert (Werkzeuge, Tests), eine vollstaendige DB hat.
+            if pcols:
+                VjClipBankPlatz.__table__.create(conn, checkfirst=True)
     except Exception as e:
         print(f"[models] migrate_show_db error: {e}")
 
@@ -517,6 +558,13 @@ def migrate_fixtures_db(engine) -> None:
             if fcols and "zoom_inverted" not in fcols:
                 conn.execute(text(
                     "ALTER TABLE fixtures ADD COLUMN zoom_inverted BOOLEAN DEFAULT 0"))
+            # FM-80: Bauform + Angaben des LED-Matrix-Assistenten. Dieselbe Falle.
+            if fcols and "bauform" not in fcols:
+                conn.execute(text(
+                    "ALTER TABLE fixtures ADD COLUMN bauform VARCHAR(20) DEFAULT ''"))
+            if fcols and "matrix_angaben" not in fcols:
+                conn.execute(text(
+                    "ALTER TABLE fixtures ADD COLUMN matrix_angaben TEXT DEFAULT ''"))
             # VIZ-50a: physische Rasterform eines Pixel-Panels (0 = nicht
             # hinterlegt -> der Renderer raet wie bisher). Dieselbe Falle wie bei
             # `pixel_order` (PR #514): ohne ALTER TABLE waere jede bestehende
@@ -572,3 +620,108 @@ def create_db(path: str):
     create_all_idempotent(engine)
     migrate_show_db(engine)
     return engine
+
+
+# ── FM-20: Gruppe in Gruppe — die EINE Aufloesung fuer ORM-Gruppen ───────────
+def gruppen_lader(session):
+    """``lade(uid) -> (cols, rows, positions)`` fuer ``group_cells.aufloesen``;
+    je Lader zwischengespeichert (eine Aufloesung fragt jede uid hoechstens
+    einmal ab)."""
+    import json as _json
+    from sqlalchemy import select as _select
+    cache: dict = {}
+
+    def lade(uid):
+        if uid in cache:
+            return cache[uid]
+        g = session.execute(_select(FixtureGroup).where(
+            FixtureGroup.uid == uid)).scalars().first()
+        wert = None
+        if g is not None:
+            try:
+                pos = _json.loads(g.positions_json or "{}")
+            except (TypeError, ValueError):
+                pos = {}
+            wert = (g.cols, g.rows, pos if isinstance(pos, dict) else {})
+        cache[uid] = wert
+        return wert
+    return lade
+
+
+def aufgeloeste_positionen(group, session=None) -> dict:
+    """``positions_json`` einer Gruppe mit aufgeloesten Untergruppen-Bloecken.
+
+    Jeder LESER, der wissen will, welche Geraete/Koepfe eine Gruppe faehrt,
+    nimmt diese Funktion statt ``json.loads(g.positions_json)``. Editoren, die
+    das Raster zurueckschreiben, lesen weiter roh (sonst wuerde der Verweis beim
+    Speichern zu Einzelzellen plattgedrueckt). Ohne Verweise identisch zu
+    ``json.loads`` (Bestand unveraendert); ohne Session bleiben Verweise
+    unaufgeloest und fallen bei den Parsern still weg."""
+    import json as _json
+    from sqlalchemy.orm import object_session
+    from ..group_cells import aufloesen, hat_gruppen_verweise
+    try:
+        pos = _json.loads(getattr(group, "positions_json", None) or "{}")
+    except (TypeError, ValueError):
+        return {}
+    if not isinstance(pos, dict):
+        return {}
+    if not hat_gruppen_verweise(pos):
+        return pos
+    s = session if session is not None else object_session(group)
+    if s is None:
+        return pos
+    return aufloesen(pos, gruppen_lader(s), eigene_uid=getattr(group, "uid", None))
+
+
+def aufgeloestes_raster(group, session=None) -> tuple:
+    """``(cols, rows, positions)`` einer Gruppe in aufgeloester Form.
+
+    Das gespeicherte ``cols``/``rows`` der Obergruppe kennt nur die Ankerzellen.
+    Waechst eine Untergruppe spaeter (oder dreht man den Block), ragt ihr Block
+    ueber das Raster hinaus — die Matrix-Engine verwirft Zellen ausserhalb von
+    ``cols x rows`` still, Programmer/VC zaehlen sie aber mit. Hier waechst das
+    Raster deshalb auf die aufgeloesten Zellen mit (nie kleiner als gespeichert).
+    Ohne Verweise identisch zu ``(g.cols, g.rows, json.loads(...))``."""
+    from ..group_cells import GRUPPEN_PRAEFIX as GRUPPEN_PRAEFIX_TEXT
+    cols = max(1, int(getattr(group, "cols", 1) or 1))
+    rows = max(1, int(getattr(group, "rows", 1) or 1))
+    pos = aufgeloeste_positionen(group, session)
+    if GRUPPEN_PRAEFIX_TEXT not in str(getattr(group, "positions_json", "") or ""):
+        return cols, rows, pos              # Bestand: byte-gleich wie bisher
+    for key in pos:
+        try:
+            c_s, r_s = str(key).split(",")
+            c, r = int(c_s), int(r_s)
+        except (TypeError, ValueError):
+            continue
+        if c >= 0 and r >= 0:
+            cols, rows = max(cols, c + 1), max(rows, r + 1)
+    return cols, rows, pos
+
+
+def verweise_einbetten(session, uid) -> int:
+    """Vor dem Loeschen der Gruppe ``uid``: jede Obergruppe, die sie als Block
+    traegt, bekommt deren Zellen als Einzelzellen (andere Verweise bleiben).
+    Rueckgabe: Zahl der geaenderten Obergruppen. Kein Commit."""
+    import json as _json
+    from sqlalchemy import select as _select
+    from ..group_cells import GRUPPEN_PRAEFIX, aufloesen
+    if not uid:
+        return 0
+    lade = gruppen_lader(session)
+    n = 0
+    for g in session.execute(_select(FixtureGroup).where(
+            FixtureGroup.positions_json.contains(GRUPPEN_PRAEFIX + str(uid)))
+    ).scalars().all():
+        if g.uid == uid:
+            continue
+        try:
+            pos = _json.loads(g.positions_json or "{}")
+        except (TypeError, ValueError):
+            continue
+        neu = aufloesen(pos, lade, eigene_uid=g.uid, nur_uid=str(uid))
+        if neu != pos:
+            g.positions_json = _json.dumps(neu)
+            n += 1
+    return n

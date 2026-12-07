@@ -187,6 +187,15 @@ def white_map(fixtures, channels_of, open_value_of_channel,
         fid = int(getattr(fx, "fid", -1))
         if fid < 0 or fid in aus:
             continue
+        if (getattr(fx, "fixture_type", "") or "").strip().lower() == "screen":
+            # VJ-1 (Entscheidung 06.12.2026): ein Bildschirm/Beamer ist auch
+            # eine Lichtquelle — Master und Bereiche voll, Inhalt Vollfarbe
+            # weiss, Strobe offen, kein Text. Eigene Regel statt der Lampen-
+            # Abbildung: die kennt weder Inhalt noch Text. Der Master geht
+            # nur bis zur Weiss-Grenze des Bildschirms (Standard 100 %).
+            from src.core.vj.bildschirm_profil import weiss_attrs_fuer
+            layer[fid] = weiss_attrs_fuer(fx)
+            continue
         kanaele = channels_of(fx)
         if ist_geraet_ohne_licht(fx, kanaele):
             continue                      # LAS-21: Laser/Nebel & Co. bleiben, wie sie sind

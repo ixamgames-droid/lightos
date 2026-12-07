@@ -618,7 +618,7 @@ def szene_aus_programmer(ui, name, *, bild_fn=None):
 
 
 def chaser_bauen(ui, *, bild_fn=None):
-    """Assistent → „+ Chaser": Name, Run Order Loop, Tempo-Bus frei, beide
+    """Assistent → „+ Chaser": Name, Ablauf Loop, Tempo-Bus frei, beide
     Szenen übernehmen, Fade In 4 s, Schließen."""
     from PySide6.QtWidgets import QDoubleSpinBox
     reiter(ui, "Assistent")
@@ -635,7 +635,7 @@ def chaser_bauen(ui, *, bild_fn=None):
         _combo_daten(ed._tempo_bus_combo, FREI)
         ui.pump(0.2)
         if bild_fn is not None:
-            # Bild 16 zeigt NUR Schritte 1-3 (Name, Run Order, Tempo-Bus) —
+            # Bild 16 zeigt NUR Schritte 1-3 (Name, Ablauf, Tempo-Bus) —
             # aufgenommen, bevor Schritte und Fade-Zeiten (Schritt 4) gesetzt sind.
             dlg.resize(940, 830)
             ui.pump(0.3)
@@ -903,9 +903,9 @@ def _b03(ui):
 def _n03(ui):
     matrix_speichern_starten(ui)
     beleg_lauf(ui)
-    # Variante „Welle": dieselbe Matrix, Algorithmus Wave, Ursprung Mitte.
+    # Variante „Welle" (Schluessel Wave, FM-85): dieselbe Matrix, Ursprung Mitte.
     m = _mx(ui)
-    _combo_text(m._algo_combo, "Wave")
+    _combo_text(m._algo_combo, "Welle")
     ui.pump(0.2)
     _combo_daten(m._param_widgets["origin"], "center")
     knopf(m, "💾 Speichern").click()
@@ -992,11 +992,29 @@ def _b10(ui):
     body = m._editor_body
     m._editor_scroll.verticalScrollBar().setValue(0)
     ui.pump(0.2)
-    return _bild(ui, [(gruppe_rechteck(ui, G_STROBE), 1, "rechts"),
-                      (_zeile(ui, body, "Algorithmus:").united(_zeile(ui, body, "Stil:")),
-                       2, "rechts"),
-                      (_win_rect(ui, knopf(m, "💾 Speichern")), 3, "links"),
-                      (_win_rect(ui, knopf(m, "▶ Start")), 4, "rechts")])
+    # Die Vorschau blitzt. Fuers Bild einen HELLEN Moment abwarten und die
+    # Vorschau dort anhalten — sonst zeigt das Bild zufaellig die dunkle
+    # Phase, und ein Leser sieht keinen Strobe (so beim Lauf vom 17.11.2026).
+    vorschau = m._preview
+    hell = False
+    for _ in range(80):                                   # hoechstens rund 4 s
+        ui.pump(0.05)
+        b = vorschau.grab().toImage()
+        y = b.height() // 2
+        if max(b.pixelColor(x, y).lightness()
+               for x in range(4, b.width() - 4, max(1, b.width() // 24))) > 120:
+            hell = True
+            break
+    if hell:
+        vorschau._timer.stop()
+    try:
+        return _bild(ui, [(gruppe_rechteck(ui, G_STROBE), 1, "rechts"),
+                          (_zeile(ui, body, "Algorithmus:").united(_zeile(ui, body, "Stil:")),
+                           2, "rechts"),
+                          (_win_rect(ui, knopf(m, "💾 Speichern")), 3, "links"),
+                          (_win_rect(ui, knopf(m, "▶ Start")), 4, "rechts")])
+    finally:
+        vorschau._timer.start(50)
 
 
 def _n10(ui):
@@ -1033,7 +1051,7 @@ def _v13(ui):
         if teil == "tempo":
             return dialog_bild(ui, dlg, [
                 (_zeile_dlg(dlg, "Name:"), 1, "rechts"),
-                (_zeile_dlg(dlg, "Run Order:"), 2, "rechts"),
+                (_zeile_dlg(dlg, "Ablauf:"), 2, "rechts"),
                 (_zeile_dlg(dlg, "Tempo-Bus:"), 3, "rechts")], anpassen=False)
         return dialog_bild(ui, dlg, [
             (_sicht_dlg(dlg, ed._table), 4, "rechts"),
@@ -1346,7 +1364,7 @@ SZENEN = [
     Szene("15_laser_kanaele", sektion="Programmer", vorher=_v13, dialog=_b13,
           titel="Programmer → Szene: Kanäle auswählen"),
     Szene("16_laser_chaser", sektion="Programmer", dialog=_b14,
-          titel="Chaser „Mein Laser langsam“: Name, Run Order Loop, Tempo-Bus frei"),
+          titel="Chaser „Mein Laser langsam“: Name, Ablauf Loop, Tempo-Bus frei"),
     Szene("17_laser_schritte", sektion="Programmer", dialog=_b14b, nachher=_n14,
           titel="Chaser: zwei Szenen übernommen, Fade In 4 s, Schließen"),
     _gif("18_laser_3d", "GIF: Laser an, Chaser „Mein Laser langsam“ schwenkt die Strahlen",

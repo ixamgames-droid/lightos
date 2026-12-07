@@ -104,6 +104,54 @@ def _efx_params() -> list:
         return []
 
 
+def _bildschirm() -> dict:
+    """VJ-1: Bildschirm als Fixture — Modi, Kanaele je Bereich, Inhalte."""
+    try:
+        from src.core.vj import bildschirm_profil as BP
+        from src.core.vj import clip as VC
+        from src.core.vj import vorlagen as VV
+        from src.core.vj.katalog import INHALTE, dmx_bereich
+        from src.core.vj.takt import FANG_RASTER
+    except Exception:
+        return {}
+    return {
+        "fixture_type": BP.TYP,
+        "patch": ("src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, "
+                  "spalten, clip=False)"),
+        "modes": [BP.modus_name(z, sp) for z, sp in BP.RASTER],
+        # VJ-5: Clip-Modi = VJ-1-Kanaele + je Bereich angehaengt vj_clip/vj_overlay.
+        "clip_modes": [BP.modus_name(z, sp, True) for z, sp in BP.RASTER],
+        "kanaele_je_bereich_angehaengt": list(BP.CLIP_ATTRS),
+        "clip_bank": {"plaetze": [1, BP.BANK_PLAETZE], "aus": 0,
+                      "tabelle": "vj_clipbank",
+                      "api": "src.core.vj.clipbank (belegen, leeren, verschieben)"},
+        "clip": {"funktion": "EFX + is_vj_clip (src.core.engine.vj_clip.VjClip)",
+                 "max_ebenen": VC.MAX_EBENEN, "mischmodi": list(VC.MISCHMODI),
+                 "modulator_quellen": list(VC.QUELLEN),
+                 "max_laenge_beats": VC.MAX_LAENGE_BEATS},
+        "fang": {k: v for k, v in FANG_RASTER.items()},
+        # VJ-7: Live-Raster — jeder Klick nur set_programmer_value.
+        "live": {"api": "src.core.vj.live.LiveSteuerung (starten, gate, "
+                        "spalte_starten, jetzt, master_setzen, dimmer_setzen, "
+                        "weiss, stotter, schwarz, look_als_cue, fang_setzen)",
+                 "spalten": 6, "zeilen": ["clip", "overlay"],
+                 "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"},
+        # VJ-8: VJ-Editor (Vorlagen, Ebenen-Stapel, „+ Beat“, Remix).
+        "editor": {"api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, "
+                          "remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",
+                   "vorlagen_eingebaut": len(VV.EINGEBAUT),
+                   "arten": [a for a, _n in VV.ARTEN],
+                   "meine": "app_data_dir()/" + VV.ORDNER_NAME,
+                   "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
+                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+        "kanal_1": "intensity (Master, Default 0)",
+        "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
+        "textarten": [n for n, _t in BP.TEXTARTEN],
+        "inhalte": [{"id": i.id, "key": i.schluessel, "name": i.name,
+                     "dmx": list(dmx_bereich(i.id))} for i in INHALTE],
+    }
+
+
 def build_manifest() -> dict:
     """Baut das deterministische Manifest-Dict (alles sortiert → diff-stabil)."""
     c = get_capabilities()
@@ -145,6 +193,7 @@ def build_manifest() -> dict:
         "cue_stack_modes": S(c.cue_stack_modes),
         "tempo_buses_always_valid": S(c.tempo_bus_always_valid),
         "curve_names": S(c.curve_names),
+        "bildschirm": _bildschirm(),
         "fixtures_note": "Die Fixture-Bibliothek ist maschinenabhaengig und NICHT "
                          "Teil dieses Manifests. Zur Laufzeit abfragen: "
                          "fixture_db.get_all_manufacturers() -> FixtureProfile."
@@ -219,6 +268,41 @@ def render_markdown(man: dict | None = None) -> str:
              "(weitere via `ensure_bus` möglich — offener Satz)")
     L.append(f"- **Kurven (env_curve)**: {_md_list(man['curve_names'])}")
     L.append("")
+    bs = man.get("bildschirm") or {}
+    if bs:
+        L.append("## Bildschirm (VJ)")
+        L.append(f"- **fixture_type** `{bs.get('fixture_type')}` · Patchen: "
+                 f"`{bs.get('patch')}`")
+        L.append(f"- **Modi**: {_md_list(bs.get('modes', []))} · Kanal 1: "
+                 f"{bs.get('kanal_1', '')}")
+        L.append(f"- **Kanäle je Bereich**: {_md_list(bs.get('kanaele_je_bereich', []))}")
+        L.append(f"- **Textarten** (`vj_textart`, je 8): {_md_list(bs.get('textarten', []))}")
+        if bs.get("clip_modes"):
+            cl = bs.get("clip") or {}
+            L.append(f"- **Clip-Modi** (VJ-5, `clip=True`): {_md_list(bs['clip_modes'])} · "
+                     f"je Bereich angehängt: "
+                     f"{_md_list(bs.get('kanaele_je_bereich_angehaengt', []))} "
+                     f"(Wert = Platz der Clip-Bank, 0 = aus)")
+            L.append(f"- **Clip** ({cl.get('funktion', '')}): bis {cl.get('max_ebenen')} "
+                     f"Ebenen, Mischmodi {_md_list(cl.get('mischmodi', []))}, "
+                     f"Modulator-Quellen {_md_list(cl.get('modulator_quellen', []))}")
+            L.append("- **Fang** (Beats): " + ", ".join(
+                f"`{k}` {v:g}" for k, v in (bs.get("fang") or {}).items()))
+        if bs.get("live"):
+            lv = bs["live"]
+            L.append(f"- **Live-Raster** (VJ-7, {lv.get('ansicht', '')}): "
+                     f"{_md_list(lv.get('zeilen', []))} × {lv.get('spalten')} Looks · "
+                     f"`{lv.get('api', '')}` · jeder Klick nur "
+                     f"`set_programmer_value` (⚡ Jetzt/Schwarz schreiben nichts)")
+        if bs.get("editor"):
+            ed = bs["editor"]
+            L.append(f"- **VJ-Editor** (VJ-8, {ed.get('ansicht', '')}): "
+                     f"{ed.get('vorlagen_eingebaut')} eingebaute Vorlagen, Filter "
+                     f"{_md_list(ed.get('arten', []))} · „Meine“ in "
+                     f"`{ed.get('meine', '')}` · `{ed.get('api', '')}`")
+        L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
+            f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
+        L.append("")
     L.append("## Fixtures")
     L.append(f"- _{man.get('fixtures_note', '')}_")
     L.append("")

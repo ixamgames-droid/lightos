@@ -1,8 +1,8 @@
 {
   "anleitung": "programmer_grundlagen",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "07a09e56",
-  "schrift": "Noto Sans (statt Roboto Condensed)",
+  "stand": "28148bc4",
+  "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py programmer_grundlagen'.",
   "bilder": [
@@ -40,7 +40,7 @@
           "beschriftung": "Bibliothek"
         }
       ],
-      "md5": "430233a3c421de6cab821efbc96f54a1"
+      "md5": "04cc244dda72765bb3bffb722f633c2d"
     },
     {
       "datei": "02_gruppe.png",
@@ -64,7 +64,7 @@
           "beschriftung": "Matrix"
         }
       ],
-      "md5": "3996ee32f439b4d8fe9daa9f04ea0f23"
+      "md5": "04ec4052cc23e3c9240267b1105e6e1b"
     },
     {
       "datei": "03_intensity.png",
@@ -96,7 +96,7 @@
           "beschriftung": "Lampen-Vorschau"
         }
       ],
-      "md5": "1146fc79d592da1a073f51cb94e924d8"
+      "md5": "6631c9dca7273978f99169837c06af61"
     },
     {
       "datei": "04_color.png",
@@ -120,7 +120,7 @@
           "beschriftung": "Rot"
         }
       ],
-      "md5": "56812e7bcaaeaed6149890c41df9d8a4"
+      "md5": "dc331f1a7d23ee86811101d9d48f6c06"
     },
     {
       "datei": "05_position.png",
@@ -136,7 +136,7 @@
           "beschriftung": "Position"
         }
       ],
-      "md5": "9817632a5c9340215bacba228083c864"
+      "md5": "1215bf7404bdce28ce54afb29e3ebaae"
     },
     {
       "datei": "06_paletten.png",
@@ -160,7 +160,7 @@
           "beschriftung": "Palette"
         }
       ],
-      "md5": "5dfbbca4ba25b2c411183dfb28dd2895"
+      "md5": "1be78cda2675bd670b6a92c7c975ae28"
     },
     {
       "datei": "07_hervorheben.png",
@@ -184,7 +184,7 @@
           "beschriftung": "Lampen-Vorschau"
         }
       ],
-      "md5": "b1de1b307b6cc754e29758b0c630761f"
+      "md5": "11e70852590f94515779347f465f5ab0"
     },
     {
       "datei": "08_farbwerkzeug.png",
@@ -208,7 +208,7 @@
           "beschriftung": "Als Palette"
         }
       ],
-      "md5": "f84592bc8a7e3b7492709a78a6579fc0"
+      "md5": "c82fc08f6b010c20e51356b04098e5d8"
     },
     {
       "datei": "09_positionswerkzeug.png",
@@ -232,7 +232,7 @@
           "beschriftung": "Mitte"
         }
       ],
-      "md5": "a3d4b6c75816675eaf6127ea1dc6f92e"
+      "md5": "d81721eedf6098e80e66085e1c2e85f1"
     },
     {
       "datei": "10_faecher.png",
@@ -248,7 +248,7 @@
           "beschriftung": "Anwenden"
         }
       ],
-      "md5": "ef039c86955e8cc6087eaeec5766ef10"
+      "md5": "07d4974df11a0d66ce3d3e4fbc2455ca"
     },
     {
       "datei": "11_loeschen.png",
@@ -272,7 +272,7 @@
           "beschriftung": "Wiederholen"
         }
       ],
-      "md5": "9fa29f9de2f480afbb88f67a7d20c510"
+      "md5": "a6793652a5febb791be95e1bb5a07233"
     }
   ]
 }

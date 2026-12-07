@@ -138,6 +138,23 @@ def _set_selection(state, fids):
     state.selected_fids = list(fids)
 
 
+def _auswahl_uebernehmen(state, selection, all_fids, fids) -> bool:
+    """UI-146 (6): eine getippte Auswahl als Programmer-Auswahl setzen.
+
+    Kopf-Ziele (``1:2``) gehen als feine Zellen ueber ``set_selected_cells``,
+    sonst ganze Geraete ueber :func:`_set_selection`. Fehlt einem
+    Minimal-State der Zellen-Vertrag, bleibt die Auswahl unveraendert
+    (False) — der Wert ist dann trotzdem geschrieben."""
+    if selection.cells:
+        setter = getattr(state, "set_selected_cells", None)
+        if not callable(setter):
+            return False
+        setter(selection.cell_strings(all_fids))
+        return True
+    _set_selection(state, fids)
+    return True
+
+
 def _get_selection(state) -> list:
     """Aktuelle Auswahl lesen — ueber ``get_selected_fids``, wenn vorhanden."""
     getter = getattr(state, "get_selected_fids", None)
@@ -394,11 +411,17 @@ class SetValueCommand(Command):
                 if self.selection.is_empty() and not _auswahl_leer(state):
                     return CommandResult(False, "Nur Weiß-Segmente gewählt")
                 return CommandResult(False, "Keine Fixtures selektiert")
+            # UI-146: eine Begrenzung nicht still schlucken ('1 @ 300').
+            begrenzt = ""
             if self.value_pct is not None:
                 pct = max(0, min(100, int(self.value_pct)))
+                if pct != int(self.value_pct):
+                    begrenzt = f" (auf {pct} % begrenzt)"
                 val = int(round(pct * 255 / 100))
             else:
                 val = max(0, min(255, int(self.value_raw or 0)))
+                if val != int(self.value_raw or 0):
+                    begrenzt = f" (auf {val} begrenzt)"
             geschrieben = 0
             for fid in fids:
                 # Kein Eintrag = geraeteweit (FM-17: head=None), byte-identisch
@@ -406,9 +429,16 @@ class SetValueCommand(Command):
                 for head in (sorted(heads[fid]) if heads.get(fid) else (None,)):
                     state.set_programmer_value(fid, self.attribute, val, head=head)
                     geschrieben += 1
+            if not self.selection.is_empty():
+                # UI-146 (6): die GETIPPTE Auswahl auch sichtbar machen — wie
+                # an Pulten waehlt '1 thru 5 @ 80' bzw. 'all @ full' die
+                # Geraete mit; frueher standen die Werte im Programmer, die
+                # Geraeteliste zeigte aber „Kein Gerät ausgewählt".
+                _auswahl_uebernehmen(state, self.selection, all_fids, fids)
             koepfe = f" ({geschrieben} Koepfe)" if geschrieben != len(fids) else ""
             return CommandResult(True,
-                                 f"{len(fids)}x {self.attribute}={val}{koepfe}")
+                                 f"{len(fids)}x {self.attribute}={val}{koepfe}"
+                                 f"{begrenzt}")
         except Exception as e:
             return CommandResult(False, f"SetValue Fehler: {e}")
 
@@ -578,6 +608,13 @@ class RecordCueCommand(Command):
             # UI-62: gewaehlte Cueliste des Playbacks (Rueckfall: erste).
             wahl = getattr(state, "aufnahme_cueliste", None)
             stack = (wahl() if callable(wahl) else None) or stacks[0]
+            if any(abs(c.number - float(self.number)) < 0.001
+                   for c in getattr(stack, "cues", ())):
+                # UI-147 (3): keine zweite Cue mit derselben Nummer.
+                return CommandResult(
+                    False, f"Cue {self.number:g} gibt es in „{stack.name}“ "
+                    f"schon — andere Nummer, z. B. 'record cue "
+                    f"{float(self.number) + 0.1:g}'")
             cue = state.record_cue(stack, float(self.number),
                                    f"Cue {self.number}")
             return CommandResult(
@@ -894,10 +931,33 @@ def parse(text: str) -> Command:
                 f"'all' und ein Kopf-Ziel ('{peek().value}') widersprechen sich "
                 f"— entweder alle Geräte oder einzelne Köpfe")
     else:
+        # UI-146 (5): zuletzt gelesene Zahl/Spanne ohne Operator dahinter —
+        # '1 thru 5 80' nahm die 80 sonst still als weiteres Geraet.
+        letzte_zahl: str | None = None
         while True:
             tt = peek()
+            # Nachbesserung: auch nach einem Kopf ('1:2 3') oder einem Abzug
+            # ('1 thru 10 - 5 60') nahm die Schleife die naechste Zahl still auf.
+            if (tt.type in (TokenType.NUMBER, TokenType.CELL)
+                    and letzte_zahl is not None):
+                if tt.type == TokenType.CELL:
+                    return ErrorCommand(
+                        f"Zwischen '{letzte_zahl}' und '{tt.value}' fehlt '+' "
+                        f"— Beispiel: '{letzte_zahl} + {tt.value}'")
+                if letzte_zahl[:1] in ("-", "m"):
+                    return ErrorCommand(
+                        f"Nach '{letzte_zahl}' fehlt vor '{tt.value}' ein '@' "
+                        f"oder '+' — Beispiel: '1 thru 10 {letzte_zahl} @ "
+                        f"{tt.value}'")
+                return ErrorCommand(
+                    f"Zwischen '{letzte_zahl}' und '{tt.value}' fehlt '@' oder "
+                    f"'+' — Beispiel: '{letzte_zahl} @ {tt.value}' (Wert) oder "
+                    f"'{letzte_zahl} + {tt.value}' (weiteres Gerät)")
+            if tt.type not in (TokenType.NUMBER, TokenType.CELL):
+                letzte_zahl = None
             if tt.type == TokenType.CELL:
                 advance()
+                letzte_zahl = tt.value
                 fid_s, _sep, head_s = tt.value.partition(":")
                 fid, kopf = int(fid_s), int(head_s)
                 if kopf < 1:
@@ -911,13 +971,17 @@ def parse(text: str) -> Command:
                 sel.cells.append((fid, kopf - 1))   # Anzeige 1-basiert -> Zelle 0-basiert
             elif tt.type == TokenType.NUMBER:
                 start = int(advance().value)
+                letzte_zahl = str(start)
                 if peek().type == TokenType.KEYWORD and peek().value == "thru":
                     advance()
                     nn = consume_number()
-                    if nn is not None:
-                        sel.ranges.append((start, int(nn)))
-                    else:
-                        sel.add.append(start)
+                    if nn is None:
+                        # UI-146 (5): '1 thru' waehlte frueher still nur Geraet 1.
+                        return ErrorCommand(
+                            f"'thru' ohne Ende — Beispiel: '{start} thru "
+                            f"{start + 4}'")
+                    sel.ranges.append((start, int(nn)))
+                    letzte_zahl = f"{start} thru {int(nn)}"
                 else:
                     sel.add.append(start)
             elif tt.type == TokenType.OPERATOR and tt.value == "+":
@@ -936,8 +1000,11 @@ def parse(text: str) -> Command:
                         f"('-{peek().value}') — nenne die gewünschten Köpfe "
                         f"direkt: '1:1 + 1:3'")
                 nn = consume_number()
-                if nn is not None:
-                    sel.excludes.append(int(nn))
+                if nn is None:
+                    return ErrorCommand(
+                        f"'{tt.value}' ohne Gerät — Beispiel: '1 thru 10 - 5'")
+                sel.excludes.append(int(nn))
+                letzte_zahl = f"{tt.value} {int(nn)}"
             elif tt.type == TokenType.KEYWORD and tt.value == "plus":
                 advance()
                 continue
@@ -949,14 +1016,20 @@ def parse(text: str) -> Command:
                         f"('minus {peek().value}') — nenne die gewünschten "
                         f"Köpfe direkt: '1:1 + 1:3'")
                 nn = consume_number()
-                if nn is not None:
-                    sel.excludes.append(int(nn))
+                if nn is None:
+                    return ErrorCommand(
+                        f"'{tt.value}' ohne Gerät — Beispiel: '1 thru 10 - 5'")
+                sel.excludes.append(int(nn))
+                letzte_zahl = f"{tt.value} {int(nn)}"
             else:
                 break
 
     # ── Wert-Teil ───────────────────────────────────────────────────────────
     tt = peek()
-    if tt.type == TokenType.OPERATOR and tt.value == "@":
+    # UI-147 (4): 'at' (steht in lexer.KEYWORDS) gilt wie '@' — frueher wurde
+    # '1 thru 5 at 80' still zur reinen Auswahl, der Wert ging verloren.
+    if (tt.type == TokenType.OPERATOR and tt.value == "@") or (
+            tt.type == TokenType.KEYWORD and tt.value == "at"):
         advance()
         nt = peek()
         if nt.type == TokenType.KEYWORD and nt.value in ("full", "ff"):
@@ -980,6 +1053,13 @@ def parse(text: str) -> Command:
 
     # Nur Selektion
     if not sel.is_empty():
+        rest = peek()
+        if rest.type != TokenType.EOF:
+            # UI-146 (5): ein unverstandener Rest wurde frueher still
+            # verworfen und nur die Auswahl gesetzt.
+            return ErrorCommand(
+                f"'{rest.value}' nach der Auswahl nicht verstanden — "
+                f"Beispiel: '1 thru 5 @ 80' oder '1 thru 5 r 200'")
         return SelectionCommand(sel)
 
     # Empty / unknown

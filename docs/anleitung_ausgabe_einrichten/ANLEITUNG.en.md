@@ -274,7 +274,9 @@ Tab **Art-Net**:
    other universes stay unchanged.
 4. **Ziel-IP / Broadcast:** (target IP / broadcast) — the address of the node (here
    `192.0.2.50`) or `255.255.255.255` for everyone on the network. Empty also means
-   `255.255.255.255`.
+   `255.255.255.255`. An incomplete or wrong address (`abc`, `999.1.1`) is not accepted by
+   **Übernehmen**; the status then says *Nicht übernommen: … keine gültige IP-Adresse*
+   (not applied: not a valid IP address).
 5. **Art-Net Startuniversum:** (Art-Net start universe) — the Art-Net universe number
    the node expects. It is pre-filled with the LightOS universe minus 1: so Universe 2
    sends on Art-Net universe `1`, Universe 1 on `0`.
@@ -299,6 +301,48 @@ Tab **sACN (E1.31)**:
    **unticked**: the address of a single receiver. If it stays empty, it is multicast.
 5. **Übernehmen** — sets up the output and saves it; the status reads, for example,
    `Aktiv · Multicast (239.255.0.x) · Universum 1 (gespeichert)`.
+
+## 4b. DDP (WLED) and pixel controllers
+
+For LED matrices and pixel strips on a **WLED** controller (Wi-Fi) there is the
+output type **"DDP (WLED)"**. DDP has no 512-channel limit: all universes with
+the same target IP go out as **one** data stream, and the controller shows the
+frame only once the last packet has arrived — all parts of a large matrix
+change at the same time.
+
+1. In the **Universen** tab choose **DDP (WLED)** for every universe of the
+   matrix and enter the controller's IP as target (e.g. `192.0.2.50`).
+2. For DDP the **Ext. Universum** column holds the **byte offset** of the
+   universe within the stream. Empty = right after the previous universe with
+   the same IP (512 bytes further).
+3. A matrix from the **LED matrix assistant** uses whole rows per universe
+   (e.g. 20 pixels × 8 rows = 480 channels). For the pixels to arrive without
+   gaps, a part's offset is the sum of the channels of all parts before it:
+   0, 480, 960 … Leave out master or strobe channels for WLED — they would sit
+   in the stream and shift the pixels.
+4. Nothing else to set up in WLED: DDP always runs in "Multi RGB" mode on UDP
+   port 4048.
+
+**Faster with the buttons below the table:**
+
+- **WLED suchen** (find WLED) asks the network for WLED devices (mDNS) and lists
+  each with name, IP and LED count. The chosen IP goes into the selected row and
+  the output type becomes "DDP (WLED)"; without a selected row a new one is
+  added. The search runs in the background and gives up after 10 seconds at
+  most. If it finds nothing (network without multicast), type the IP into
+  "Patch" — the next search asks that address too.
+- **Matrix verteilen…** (distribute matrix) picks a patched matrix from the LED
+  matrix assistant and a WLED IP and fills in universe, "DDP (WLED)", IP and
+  offset for every part (preview in the window).
+
+Both only change the table — nothing is applied until **Speichern** (save).
+
+Pixel controllers with many universes (Advatek PixLite, ENTTEC Octo, Falcon)
+get their universes via **Art-Net** or **sACN** as usual, one row per universe.
+Which protocols the devices speak, with sources, is in
+[PIXEL_CONTROLLER.md](../PIXEL_CONTROLLER.md).
+
+In a dry run (app not started via `main.py`) DDP sends nothing either.
 
 ## 5. All universes at once: the Universen tab
 
@@ -328,15 +372,24 @@ Each row is one universe: **#** (1–32), **Name** (free to choose) and:
    start, the adapter that is plugged into its port at that moment. If the ports were
    swapped just then, the **Dongle** column shows the other adapter's number — use
    **Dongle neu zuordnen** and **Speichern**.
-4. **+ Universum hinzufügen** (add universe) — new row (32 at most). **Löschen** (delete)
-   removes the selected rows from the table; this only takes effect with **Speichern**
-   (save).
+4. **+ Universum hinzufügen** (add universe) — new row (32 at most) with the smallest
+   number still free: after deleting U1 the new row gets 1 again, not a second 2.
+   **Löschen** (delete) removes the selected rows from the table; this only takes effect
+   with **Speichern** (save). If fixtures are still patched to the universe, LightOS asks
+   first and names the count (default *Nein* = no).
 5. **Speichern** — writes `universes.json` (in the LightOS data folder) and applies the configuration
-   **immediately**, without a restart. As confirmation LightOS shows the path of the
-   file.
+   **immediately**, without a restart. As confirmation LightOS names the number of
+   universes and the path of the file.
+
+Closing the dialog with unsaved changes on this tab (**Schließen**, Esc or the window X)
+asks: **Speichern** (save), **Verwerfen** (discard) or **Zurück** (back; the default, also
+with Esc).
 
 When saving, LightOS checks the table and speaks up if
 
+- **a number appears twice** (*Doppelte Universumsnummer — nicht gespeichert* = duplicate
+  universe number, not saved). Then **nothing** is saved, otherwise one row would
+  overwrite the other and an output would be lost. Change a **#** and save again.
 - a **#** is outside 1–32 (*Universumsnummer angepasst* = universe number adjusted),
 - a number under **Ext. Universum** does not fit the output type (*Externe Universumsnummer angepasst*
   = external universe number adjusted),
@@ -455,6 +508,12 @@ sending again for a few seconds; a click on the text opens the dialog from step 
 kiosk mode). If **no** output is set up at all, a subtle `Probenmodus — es wird kein DMX
 gesendet` (rehearsal mode — no DMX is being sent) is shown there.
 
+On Windows a COM port can only be used by one program. If another one already holds it
+(a second LightOS, QLC+, a leftover of an earlier run), the reason reads
+`Port von einem anderen Programm belegt` (port taken by another program) — with the first
+suspected processes (PID). The full list of suspects is in the session log. Then do not
+check the USB cable but close the other program; output then starts by itself.
+
 The bar lies **on top of** the upper edge of the view currently shown, directly below the
 bar with STOP ALL, BLACKOUT and the grand master (in kiosk mode below the strip with
 the grand master, STOP ALL, BLACKOUT and the laser emergency stop). It does not push anything down: when it appears or disappears, all
@@ -543,6 +602,27 @@ there – otherwise it keeps listening on the old one.
 > computer crashes or the power fails, nobody sends anything any more, and an
 > adapter holds whatever it received last. Lasers therefore belong on their own
 > reachable switch at the device.
+
+## 10. Screen universes never go out
+
+A screen or projector (fixture type “screen”) lives in its own **screen
+universe**. Its channels control the picture on the monitor, not a DMX device.
+That is why LightOS sends a universe containing a screen on **no** output –
+not via ENTTEC, uDMX, Art-Net, sACN or DDP, and not in the last frame on quit
+either.
+
+- If an output is still listed for that universe on the **Universes** tab (for
+  example from an older setting), it is not used. A new output cannot be set up
+  there in the first place.
+- The status bar and the **DMX Monitor** show “virtuell (Bildschirm)” (virtual, screen) for this
+  universe. That is not a fault.
+- Fixtures and screens never share a universe. When you patch a screen, LightOS
+  suggests the highest free universe (counting down from 32).
+- **BLACKOUT** and the **Grand Master** darken the screen too – even before an
+  output is running. After a BLACKOUT every area shows the same content again;
+  it keeps running in time instead of starting over.
+- An area's colour only tints the picture. An area only gets brighter through
+  its dimmer and the master dimmer.
 
 ## Network pitfall with Art-Net and sACN
 

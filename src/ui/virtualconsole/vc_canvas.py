@@ -11,6 +11,7 @@ from .vc_widget import VCWidget, KENNUNG_FELD
 from src.ui.widgets.ueberschneidung_hinweis import belegung_geaendert   # ENG-41
 from src.core import undo as _verlauf      # UI-93: gemeinsame Schrittnummern
 from src.ui.ziehen_scrollen import FingerHalten, ist_touch   # UI-117
+from src.ui.abbau import abbau_still
 
 
 WIDGET_REGISTRY: dict[str, type] = {}
@@ -20,6 +21,7 @@ def _register():
     from .vc_slider   import VCSlider
     from .vc_xypad    import VCXYPad
     from .vc_raumpad  import VCRaumPad
+    from .vc_pixelraster import VCPixelraster
     from .vc_label    import VCLabel
     from .vc_cuelist  import VCCueList
     from .vc_speedial import VCSpeedDial
@@ -41,6 +43,7 @@ def _register():
         "VCSlider":   VCSlider,
         "VCXYPad":    VCXYPad,
         "VCRaumPad":  VCRaumPad,       # UI-127
+        "VCPixelraster": VCPixelraster,  # VCB-51
         "VCLabel":    VCLabel,
         "VCCueList":  VCCueList,
         "VCSpeedDial":VCSpeedDial,
@@ -60,6 +63,63 @@ def _register():
     })
 
 _register()
+
+
+#: VCB-52: deutsche Namen fuer die Menues „Hinzufügen" (Flaeche) und „Widget
+#: hinzufügen" (Rahmen) — dieselben Woerter wie die Werkzeugleiste.
+MENUE_NAMEN: dict[str, str] = {
+    "VCButton": "Button", "VCSlider": "Fader", "VCXYPad": "XY Pad",
+    "VCRaumPad": "Raum-Pad", "VCPixelraster": "Pixelraster",
+    "VCLabel": "Label", "VCCueList": "Cueliste", "VCSpeedDial": "SpeedDial",
+    "VCEncoder": "Encoder", "VCStepper": "Schrittzähler", "VCColor": "Farbe",
+    "VCColorList": "Chase-Liste", "VCSongInfo": "Musik", "VCBpmDisplay": "BPM",
+    "VCBusSelector": "Tempo-Bus", "VCTempoBusController": "Tempo-Controller",
+    "VCEffectColors": "Effekt-Farben", "VCFrame": "Frame",
+    "VCEffectEditor": "Effekt-Box", "VCEffectDisplay": "Effekt-Vorschau",
+    "VCMultiLiveEditor": "Live-Edit",
+}
+
+
+def menue_name(wtype: str) -> str:
+    """Anzeigename eines Widget-Typs im Hinzufuegen-Menue (VCB-52)."""
+    return MENUE_NAMEN.get(wtype, wtype.replace("VC", ""))
+
+
+def freie_stelle(eltern, groesse: QSize, wunsch: QPoint, bereich: QRect,
+                 ohne=None, raster: int = 8) -> QPoint:
+    """VCB-52: Stelle fuer ein neues Element der Groesse ``groesse``, die kein
+    sichtbares Geschwister-Element in ``eltern`` ueberdeckt. Ist ``wunsch``
+    frei, bleibt es dort; sonst die naechstgelegene freie Rasterstelle in
+    ``bereich``; ist dort nichts frei, unter allen vorhandenen Elementen."""
+    andere = [o.geometry().adjusted(-2, -2, 2, 2)
+              for o in eltern.findChildren(
+                  VCWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)
+              if o is not ohne and not o.isHidden()]
+
+    def frei(pt: QPoint) -> bool:
+        r = QRect(pt, groesse)
+        return not any(r.intersects(a) for a in andere)
+
+    if frei(wunsch):
+        return wunsch
+    schritt = max(4, raster * 2)
+    best, best_d = None, None
+    y = bereich.top()
+    while y + groesse.height() <= bereich.bottom() + 1:
+        x = bereich.left()
+        while x + groesse.width() <= bereich.right() + 1:
+            pt = QPoint(x, y)
+            if frei(pt):
+                d = (x - wunsch.x()) ** 2 + (y - wunsch.y()) ** 2
+                if best_d is None or d < best_d:
+                    best, best_d = pt, d
+            x += schritt
+        y += schritt
+    if best is not None:
+        return best
+    unten = max((a.bottom() for a in andere), default=bereich.top())
+    y = ((unten + raster) // raster + 1) * raster
+    return QPoint(bereich.left(), y)
 
 
 def _lebt(obj) -> bool:
@@ -118,6 +178,7 @@ class VCCanvas(QWidget):
     function_assign_done = Signal()     # Funktions-Assign abgeschlossen
     snap_assign_done = Signal()         # Bibliothek-Snap-Assign abgeschlossen
     bank_changed = Signal(int)          # aktive Bank (0-basiert) gewechselt
+    geloeste_baenke_geaendert = Signal()  # VCB-45: Bank geloest/angedockt
     widget_selected = Signal(object)    # VC-Widget gewaehlt (None = Auswahl aufgehoben) -> Inspector-Panel
     auswahl_geaendert = Signal(list)    # UI-126: alle gewaehlten Widgets (Mehrfachauswahl)
     handy_seiten_changed = Signal()     # WEB-09: Handy-Seiten geaendert (Editor/Seitenleiste)
@@ -135,6 +196,12 @@ class VCCanvas(QWidget):
         self._kiosk = False
         self._snap_to_grid = False
         self._active_bank = 0
+        # VCB-45 Schritt 3: geloeste Baenke (Bank -> BankFenster). Die Fenster
+        # haengen als Qt-Fenster an der Flaeche (bleiben im Objektbaum), s.
+        # vc_bank_fenster.py. Arbeitsplatz-Zustand, nicht Teil der Show.
+        self._geloeste_baenke: dict = {}
+        # Beim Wechsel in den Bearbeiten-Modus vorlaeufig angedockte Baenke.
+        self._bearbeiten_angedockt: list[int] = []
         # Undo/Redo: Snapshot-Verlauf der VC-Layouts (Hinzufuegen/Loeschen/…).
         self._undo_stack: list[dict] = []
         self._redo_stack: list[dict] = []
@@ -296,6 +363,7 @@ class VCCanvas(QWidget):
             out.append((label, msg_type, channel, data1))
         return out
 
+    @abbau_still
     def closeEvent(self, event):
         self._teardown_midi()
         self._teardown_keyboard()
@@ -475,6 +543,13 @@ class VCCanvas(QWidget):
         from .vc_slider import VCSlider
         for w in self.findChildren(VCSlider):
             try:
+                # VCB-50: ein Playback-Fader zeigt zuerst den Pegel des Executors
+                # der NEUEN Seite (nur Anzeige); Pickup/Motor danach wie bisher.
+                if not self._edit_mode:
+                    w.pegel_nachziehen(nachfuehren=False)
+            except Exception:
+                pass
+            try:
                 w.arm_pickup()
             except Exception:
                 pass
@@ -508,11 +583,255 @@ class VCCanvas(QWidget):
         Pop-up-Feld (VCB-48) — offen. MIDI/Hotkey fragen weiter nur
         :meth:`on_active_bank`: Kinder eines geschlossenen Pop-ups bleiben
         ausloesbar und behalten ihren Zustand (wie Elemente anderer Seiten)."""
-        if not self.on_active_bank(w):
+        if not self.bank_sichtbar(w):
             return False
         if getattr(w, "_popup", False):
             return bool(getattr(w, "_popup_offen", False))
         return True
+
+    # ── VCB-45 Schritt 2/3: Bank loesen / andocken ───────────────────────────
+
+    def in_geloester_bank(self, w) -> bool:
+        """True, wenn ``w`` im Fenster einer geloesten Bank liegt."""
+        from .vc_bank_fenster import BankFlaeche
+        obj = w
+        while obj is not None and obj is not self:
+            if isinstance(obj, BankFlaeche):
+                return True
+            obj = obj.parent()
+        return False
+
+    def bank_sichtbar(self, w) -> bool:
+        """Bank-Anteil der Sichtbarkeit: Widgets einer geloesten Bank sind
+        immer sichtbar (oben weiterblaettern laesst das Fenster stehen), alle
+        anderen nach :meth:`on_active_bank`. MIDI/Tastenkuerzel fragen
+        weiter nur :meth:`on_active_bank` — das Pult bedient die oben
+        gewaehlte Seite."""
+        if self.in_geloester_bank(w):
+            return True
+        return self.on_active_bank(w)
+
+    def oberste_widgets(self) -> list:
+        """Die obersten VC-Widgets: direkt auf der Flaeche UND direkt in den
+        Fenstern geloester Baenke. Ersetzt ``FindDirectChildrenOnly`` ueberall,
+        wo die ganze Konsole gemeint ist (Speichern, Leeren, Sichtbarkeit)."""
+        try:
+            liste = list(self.findChildren(
+                VCWidget, options=Qt.FindChildOption.FindDirectChildrenOnly))
+        except RuntimeError:
+            return []
+        for b in sorted(self._geloeste_baenke):
+            liste.extend(self._geloeste_baenke[b].widgets())
+        return liste
+
+    def geloeste_baenke(self) -> list[int]:
+        return sorted(self._geloeste_baenke)
+
+    def bank_fenster(self, bank: int):
+        return self._geloeste_baenke.get(int(bank))
+
+    def bank_loesen(self, bank: int, haupt=None):
+        """Bank ``bank`` (0..9) als eigenes Fenster loesen und zeigen. Nur im
+        Spielbetrieb (beim Bearbeiten liegt alles auf der Flaeche). Ist die
+        Bank schon geloest, wird ihr Fenster nach vorn geholt. Gibt das
+        Fenster zurueck oder None."""
+        bank = int(bank)
+        if not 0 <= bank <= 9 or self._edit_mode:
+            return None
+        fenster = self._geloeste_baenke.get(bank)
+        if fenster is not None:
+            fenster.show()
+            fenster.raise_()
+            return fenster
+        from .vc_bank_fenster import BankFenster, zeige
+        fenster = BankFenster(self, bank)
+        self._geloeste_baenke[bank] = fenster
+        self._in_bank_fenster_verschieben(bank)
+        zeige(fenster, haupt if haupt is not None else self)
+        self._apply_bank_visibility()
+        self.update()
+        self._geloeste_melden()
+        return fenster
+
+    def _geloeste_melden(self) -> None:
+        """Geloeste Baenke haben sich geaendert: die Blaettern-Knoepfe aller
+        Fenster neu bewerten (sie ueberspringen Baenke anderer Fenster) und
+        die Leiste oben benachrichtigen."""
+        for f in list(self._geloeste_baenke.values()):
+            try:
+                f.anzeige_auffrischen()
+            except RuntimeError:
+                pass
+        self.geloeste_baenke_geaendert.emit()
+
+    # ── VCB-45 Schritt 5: im geloesten Fenster frei blaettern ────────────────
+
+    def naechste_freie_bank(self, bank: int, schritt: int):
+        """Naechste Bank von ``bank`` aus in Richtung ``schritt`` (+1/-1), die
+        kein ANDERES Fenster zeigt — eine Bank hat genau einen Platz. ``None``
+        am Rand (Bank 1 bzw. 10, kein Umlauf wie oben)."""
+        richtung = 1 if int(schritt) > 0 else -1
+        b = int(bank) + richtung
+        while 0 <= b <= 9:
+            if b not in self._geloeste_baenke:
+                return b
+            b += richtung
+        return None
+
+    def bank_fenster_blaettern(self, bank: int, schritt: int):
+        """Das Fenster, das Bank ``bank`` zeigt, eine Bank weiter (+1) bzw.
+        zurueck (-1) blaettern. Gibt die neue Bank zurueck oder ``None``."""
+        ziel = self.naechste_freie_bank(bank, schritt)
+        if ziel is None or not self.bank_im_fenster_wechseln(bank, ziel):
+            return None
+        return ziel
+
+    def bank_im_fenster_wechseln(self, von: int, nach: int) -> bool:
+        """VCB-45 Schritt 5: das Fenster der geloesten Bank ``von`` zeigt ab
+        jetzt Bank ``nach`` — unabhaengig von der Executor-Seite oben.
+
+        * Bank ``von`` kommt dabei an ihren Platz auf der Flaeche zurueck
+          (Koordinaten + Stapel-Reihenfolge wie beim Andocken); ``nach``
+          wandert ins Fenster. Ein Widget hat genau einen Platz: zeigt das
+          Fenster die Bank, die oben gerade aktiv ist, liegen ihre Widgets im
+          Fenster, und oben steht der Hinweis „gelöst" (wie seit Schritt 3).
+        * Eine Bank, die schon ein anderes Fenster zeigt, ist kein Ziel.
+        * Wie der Bankwechsel oben (UI-57): gehaltene Moment-Taster der
+          verlassenen Bank werden losgelassen, laufende Toggles bleiben.
+        * MIDI/Tastenkuerzel/LEDs aendert das nicht — sie folgen weiter nur
+          der Seite oben (:meth:`on_active_bank`).
+        * Die Lage des Fensters gilt ab jetzt (auch) fuer Bank ``nach``.
+        """
+        von, nach = int(von), int(nach)
+        fenster = self._geloeste_baenke.get(von)
+        if (fenster is None or self._edit_mode or von == nach
+                or not 0 <= nach <= 9 or nach in self._geloeste_baenke):
+            return False
+        try:
+            gehalten = list(fenster.flaeche.findChildren(VCWidget))
+        except RuntimeError:
+            gehalten = []
+        for w in gehalten:
+            fn = getattr(w, "release_if_held", None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception as e:
+                    print(f"[VCCanvas] Release beim Blaettern fehlgeschlagen: {e}")
+        del self._geloeste_baenke[von]
+        self._aus_bank_fenster_zurueck(fenster)
+        fenster.bank_wechseln(nach)
+        self._geloeste_baenke[nach] = fenster
+        self._in_bank_fenster_verschieben(nach)
+        self._update_content_extent()
+        self._apply_bank_visibility()
+        self.update()                    # Hinweis „gelöst" oben neu zeichnen
+        self._geloeste_melden()
+        return True
+
+    def _in_bank_fenster_verschieben(self, bank: int) -> None:
+        """Oberste Widgets der Bank von der Flaeche ins Fenster umhaengen
+        (gleiche Koordinaten — beim Andocken liegen sie wieder genau da)."""
+        fenster = self._geloeste_baenke.get(int(bank))
+        if fenster is None:
+            return
+        reihenfolge = getattr(fenster, "_reihenfolge", None)
+        alle = list(self.findChildren(
+            VCWidget, options=Qt.FindChildOption.FindDirectChildrenOnly))
+        bekannt = {id(w) for w in (reihenfolge or []) if _lebt(w)}
+        if reihenfolge is None or any(
+                getattr(w, "bank", -1) == int(bank) and id(w) not in bekannt
+                for w in alle):
+            # Erstes Loesen oder neu geladene Widgets (Laden/Undo/Vorlage):
+            # die Stapel-Reihenfolge der Flaeche JETZT ist die zum Andocken.
+            fenster._reihenfolge = list(alle) + [
+                w for w in fenster.widgets() if w not in alle]
+        for w in alle:
+            if getattr(w, "bank", -1) != int(bank):
+                continue
+            pos = w.pos()
+            w.setParent(fenster.flaeche)
+            w.move(pos)
+            w.setVisible(self.soll_sichtbar(w))
+            if hasattr(w, "_apply_bank_visibility"):
+                w._apply_bank_visibility()
+        fenster.flaeche.groesse_anpassen()
+        try:
+            fenster.anzeige_auffrischen()      # Schritt 5: „leer" im Etikett
+        except RuntimeError:
+            pass
+
+    def _geloeste_neu_befuellen(self) -> None:
+        """Nach Laden/Undo/Vorlage: Widgets geloester Baenke, die (neu) auf
+        der Flaeche liegen, ins jeweilige Fenster bringen."""
+        for b in list(self._geloeste_baenke):
+            self._in_bank_fenster_verschieben(b)
+
+    def bank_andocken(self, bank: int, merken: bool = True) -> bool:
+        """Geloeste Bank zurueck auf die Flaeche legen und ihr Fenster
+        schliessen. Die Stapel-Reihenfolge von vor dem Loesen kommt wieder."""
+        fenster = self._geloeste_baenke.pop(int(bank), None)
+        if fenster is None:
+            return False
+        widgets = self._aus_bank_fenster_zurueck(fenster)
+        fenster._andocken_laeuft = True
+        if merken:
+            try:
+                if fenster._lage_merker is not None:
+                    fenster._lage_merker.sichern()
+            except Exception as e:
+                print(f"[VC] Lage von Bank {int(bank) + 1} nicht gemerkt: {e}")
+        try:
+            fenster.hide()
+            fenster.deleteLater()
+        except RuntimeError:
+            pass
+        self._update_content_extent()
+        self._apply_bank_visibility()
+        if self._edit_mode:
+            for w in widgets:
+                w.set_edit_mode(True)
+        self.update()
+        self._geloeste_melden()
+        return True
+
+    def _aus_bank_fenster_zurueck(self, fenster) -> list:
+        """Die Widgets eines Bank-Fensters zurueck auf die Flaeche legen —
+        gleiche Koordinaten, Stapel-Reihenfolge von vor dem Loesen. Das
+        Fenster selbst bleibt (Andocken schliesst es danach, Blaettern
+        befuellt es neu). Gibt die zurueckgelegten Widgets zurueck."""
+        try:
+            widgets = fenster.widgets()
+        except RuntimeError:
+            widgets = []
+        for w in widgets:
+            pos = w.pos()
+            w.setParent(self)
+            w.move(pos)
+        reihenfolge = [w for w in (getattr(fenster, "_reihenfolge", None) or [])
+                       if _lebt(w)]
+        rang = {id(w): i for i, w in enumerate(reihenfolge)}
+        try:
+            jetzt = list(self.findChildren(
+                VCWidget, options=Qt.FindChildOption.FindDirectChildrenOnly))
+        except RuntimeError:
+            jetzt = []
+        if widgets and reihenfolge:
+            ende = len(rang)
+            for _i, w in sorted(enumerate(jetzt),
+                                key=lambda iw: (rang.get(id(iw[1]), ende), iw[0])):
+                w.raise_()
+        for w in widgets:
+            w.setVisible(self.soll_sichtbar(w))
+            if hasattr(w, "_apply_bank_visibility"):
+                w._apply_bank_visibility()
+        return widgets
+
+    def alle_baenke_andocken(self) -> list[int]:
+        baenke = self.geloeste_baenke()
+        for b in baenke:
+            self.bank_andocken(b)
+        return baenke
 
     def popups_nach_oben(self) -> None:
         """VCB-48: offene Pop-up-Felder liegen ueber allen anderen Elementen —
@@ -544,9 +863,7 @@ class VCCanvas(QWidget):
         return True
 
     def _apply_bank_visibility(self):
-        for child in self.findChildren(
-            VCWidget, options=Qt.FindChildOption.FindDirectChildrenOnly
-        ):
+        for child in self.oberste_widgets():   # VCB-45: auch geloeste Baenke
             child.setVisible(self.soll_sichtbar(child))
             # Frames haben eigene (Seiten x Bank)-Sichtbarkeit fuer ihre Kinder —
             # sonst blieben Bank-Pins verschachtelter Widgets unbeachtet.
@@ -864,9 +1181,17 @@ class VCCanvas(QWidget):
     def set_edit_mode(self, enabled: bool):
         if self._kiosk and enabled:
             enabled = False     # UI-96: im Kiosk nie Bearbeiten-Modus
+        # VCB-45: Bearbeitet wird auf der Flaeche — geloeste Baenke kommen
+        # dafuer vorlaeufig zurueck und gehen danach wieder an ihren Platz.
+        if enabled and not self._edit_mode and self._geloeste_baenke:
+            self._bearbeiten_angedockt = self.alle_baenke_andocken()
         self._edit_mode = enabled
         for child in self.findChildren(VCWidget):
             child.set_edit_mode(enabled)
+        if not enabled and self._bearbeiten_angedockt:
+            baenke, self._bearbeiten_angedockt = self._bearbeiten_angedockt, []
+            for b in baenke:
+                self.bank_loesen(b)
         if not enabled:
             self._on_widget_selected(None)   # Inspector leeren, wenn Edit-Modus aus
         self._handy_abzeichen_aktualisieren()   # WEB-10: Abzeichen nur beim Bearbeiten
@@ -2365,7 +2690,7 @@ class VCCanvas(QWidget):
 
         add_menu = menu.addMenu("Hinzufügen")
         for wtype in WIDGET_REGISTRY:
-            act = add_menu.addAction(wtype.replace("VC", ""))
+            act = add_menu.addAction(menue_name(wtype))     # VCB-52: deutsch
             act.setData((wtype, local_pos))
 
         # VCB-48: Pop-up-Felder sind geschlossen unsichtbar — hier lassen sie
@@ -2440,6 +2765,14 @@ class VCCanvas(QWidget):
         if not self._laedt_layout:
             self.led_rueckmeldung_pruefen()     # MIDI-18
         return w
+
+    def freie_stelle_fuer(self, w, wunsch: QPoint) -> QPoint:
+        """VCB-52: freie Stelle fuer das neue Widget ``w`` im sichtbaren Teil
+        der Flaeche (Raster eingehalten)."""
+        bereich = self.visibleRegion().boundingRect()
+        if bereich.width() < w.width() or bereich.height() < w.height():
+            bereich = QRect(0, 0, max(self.width(), 800), max(self.height(), 600))
+        return freie_stelle(self, w.size(), wunsch, bereich, ohne=w, raster=self.GRID)
 
     def _on_widget_moved(self, _x=0, _y=0):
         self._update_content_extent()
@@ -2722,8 +3055,7 @@ class VCCanvas(QWidget):
             print(f"[VCCanvas] ERROR: Handy-Seiten nach Loeschen: {e}")
 
     def _clear(self):
-        for child in self.findChildren(VCWidget,
-                                       options=Qt.FindChildOption.FindDirectChildrenOnly):
+        for child in self.oberste_widgets():    # VCB-45: auch geloeste Baenke
             self._gehaltene_loslassen(child)        # WEB-12
             self._snap_ansprueche_abmelden(child)
             child.setParent(None)
@@ -2995,7 +3327,7 @@ class VCCanvas(QWidget):
 
     #: Bezeichnungen fuer die Begruendung „nicht fernbedienbar".
     _HANDY_TYPNAMEN = {
-        "VCXYPad": "XY-Pad", "VCRaumPad": "Raum-Pad", "VCLabel": "Beschriftung", "VCSpeedDial": "Tempo-Rad",
+        "VCXYPad": "XY-Pad", "VCRaumPad": "Raum-Pad", "VCPixelraster": "Pixelraster", "VCLabel": "Beschriftung", "VCSpeedDial": "Tempo-Rad",
         "VCFrame": "Kasten", "VCColor": "Farbwähler", "VCEncoder": "Drehregler",
         "VCColorList": "Chase-Liste", "VCSongInfo": "Musik-Anzeige",
         "VCBpmDisplay": "BPM-Anzeige", "VCBusSelector": "Tempo-Bus-Wahl",
@@ -3383,8 +3715,8 @@ class VCCanvas(QWidget):
         # liegen, schreibt der Frame selbst in seinem to_dict (verschachtelt) — ohne
         # FindDirectChildrenOnly wuerden Frame-Kinder doppelt (einmal hier flach,
         # einmal im Frame) gespeichert.
-        for child in self.findChildren(VCWidget,
-                                       options=Qt.FindChildOption.FindDirectChildrenOnly):
+        # VCB-45: Widgets geloester Baenke gehoeren genauso zur Show.
+        for child in self.oberste_widgets():
             widgets.append(child.to_dict())
         d = {"widgets": widgets}
         # WEB-09: Handy-Seiten nur schreiben, wenn es welche gibt — eine Show
@@ -3421,6 +3753,8 @@ class VCCanvas(QWidget):
                     self._uebersprungen.append(f"{wtype or '(ohne Typ)'}: {e}")
         finally:
             self._laedt_layout = False
+        # VCB-45: Widgets einer geloesten Bank gleich wieder in ihr Fenster.
+        self._geloeste_neu_befuellen()
         # WEB-08: eine von Hand zusammenkopierte Layout-Datei kann dieselbe
         # Kennung zweimal tragen — einmal pruefen, wenn alles steht.
         self._kennungen_reparieren()
@@ -3596,6 +3930,7 @@ class VCCanvas(QWidget):
             self._laedt_layout = _prev_laedt
         self._kennungen_reparieren()
         belegung_geaendert()
+        self._geloeste_neu_befuellen()       # VCB-45: Seite liegt evtl. geloest
         self._apply_bank_visibility()
         self._update_content_extent()
         self.led_rueckmeldung_pruefen()
@@ -3633,6 +3968,14 @@ class VCCanvas(QWidget):
                 p.drawLine(x, 0, x, self.height())
             for y in range(0, self.height(), g):
                 p.drawLine(0, y, self.width(), y)
+
+        # VCB-45: die gezeigte Bank liegt in einem eigenen Fenster
+        if self._active_bank in getattr(self, "_geloeste_baenke", {}):
+            p.setPen(QColor("#8b949e"))
+            p.drawText(self.rect().adjusted(8, 28, -8, 0),
+                       Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
+                       f"Bank {self._active_bank + 1} ist gelöst und liegt "
+                       f"in einem eigenen Fenster.")
 
         # Hinweis wenn MIDI-Learn oder Snapshot-Assign aktiv
         mode = getattr(self, "_awaiting_button_click_for", None)

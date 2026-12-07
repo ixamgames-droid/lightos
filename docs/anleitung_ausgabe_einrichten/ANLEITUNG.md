@@ -264,6 +264,8 @@ Reiter **Art-Net**:
    andere Universen bleiben unverändert.
 4. **Ziel-IP / Broadcast:** — die Adresse des Nodes (hier `192.0.2.50`) oder
    `255.255.255.255` für alle im Netz. Leer bedeutet ebenfalls `255.255.255.255`.
+   Eine unvollständige oder falsche Adresse (`abc`, `999.1.1`) nimmt **Übernehmen** nicht
+   an; der Status sagt dann *Nicht übernommen: … keine gültige IP-Adresse*.
 5. **Art-Net Startuniversum:** — die Art-Net-Universumsnummer, die der Node erwartet.
    Vorbelegt ist LightOS-Universum minus 1: Universum 2 sendet also auf Art-Net-Universum
    `1`, Universum 1 auf `0`.
@@ -284,9 +286,54 @@ Reiter **sACN (E1.31)**:
 3. **Multicast (239.255.0.x)** — Standard. Jeder sACN-Empfänger im Netz, der dieses
    Universum hört, bekommt die Daten.
 4. **Unicast Ziel-IP:** — nur wenn der Haken bei Multicast **aus** ist: die Adresse eines
-   einzelnen Empfängers. Leer bleibt es Multicast.
+   einzelnen Empfängers. Leer bleibt es Multicast. Eine unvollständige oder falsche
+   Adresse (`abc`, `999.1.1`) nimmt **Übernehmen** nicht an und sagt es im Status.
 5. **Übernehmen** — richtet den Ausgang ein und speichert ihn; Status zum Beispiel
    `Aktiv · Multicast (239.255.0.x) · Universum 1 (gespeichert)`.
+
+## 4b. DDP (WLED) und Pixel-Controller
+
+Für LED-Matrizen und Pixel-Streifen an einem **WLED**-Controller (WLAN) gibt es
+die Ausgabe-Art **„DDP (WLED)“**. DDP kennt keine 512-Kanal-Grenze: alle
+Universen mit derselben Ziel-IP gehen als **ein** Datenstrom hinaus, und der
+Controller zeigt das Bild erst, wenn das letzte Paket da ist — die Teile einer
+großen Matrix wechseln gleichzeitig.
+
+1. Im Reiter **Universen** für jedes Universum der Matrix die Art
+   **DDP (WLED)** wählen und als Ziel die IP des Controllers eintragen
+   (z. B. `192.0.2.50`).
+2. In die Spalte **Ext. Universum** kommt bei DDP der **Offset in Byte**, ab dem
+   das Universum im Strom liegt. Leer = direkt hinter dem vorigen Universum
+   derselben IP (512 Byte weiter).
+3. Eine Matrix aus dem **LED-Matrix-Assistenten** belegt ganze Zeilen je
+   Universum (z. B. 20 Pixel × 8 Zeilen = 480 Kanäle). Damit die Pixel
+   lückenlos ankommen, ist der Offset eines Teils die Summe der Kanäle aller
+   Teile davor: 0, 480, 960 … Master- oder Strobe-Kanäle für WLED weglassen —
+   sie lägen sonst mit im Strom und verschöben die Pixel.
+4. In WLED unter *Sync Interfaces* nichts weiter einstellen: DDP läuft dort
+   immer im Modus „Multi RGB“ auf UDP-Port 4048.
+
+**Schneller mit den Knöpfen unter der Tabelle:**
+
+- **WLED suchen** fragt das Netz nach WLED-Geräten (mDNS) und zeigt jedes mit
+  Name, IP und LED-Zahl. Die gewählte IP kommt in die markierte Zeile, die
+  Ausgabe-Art wird „DDP (WLED)“; ohne markierte Zeile entsteht eine neue. Die
+  Suche läuft im Hintergrund und gibt nach höchstens 10 Sekunden auf. Findet
+  sie nichts (Netz ohne Multicast), die IP von Hand in „Patch“ eintragen —
+  beim nächsten „WLED suchen“ wird sie mitgefragt.
+- **Matrix verteilen…** wählt eine gepatchte Matrix aus dem
+  LED-Matrix-Assistenten und eine WLED-IP und trägt je Teil Universum,
+  „DDP (WLED)“, IP und Offset ein (Vorschau im Fenster).
+
+Beides ändert nur die Tabelle — übernommen wird erst mit **Speichern**.
+
+Pixel-Controller mit vielen Universen (Advatek PixLite, ENTTEC Octo, Falcon)
+bekommen ihre Universen wie gewohnt per **Art-Net** oder **sACN**, je
+Universum eine Zeile. Welche Protokolle die Geräte sprechen und woher die
+Angaben stammen, steht in [PIXEL_CONTROLLER.md](../PIXEL_CONTROLLER.md).
+
+Im Probelauf (App nicht über `main.py` gestartet) geht auch über DDP nichts ins
+Netz.
 
 ## 5. Alle Universen auf einmal: Reiter Universen
 
@@ -316,13 +363,30 @@ Jede Zeile ist ein Universum: **#** (1–32), **Name** (frei wählbar) und:
    Start den Adapter, der gerade an ihrem Port steckt. Waren die Ports genau dann
    vertauscht, steht in der Spalte **Dongle** die Nummer des anderen Adapters — dann
    **Dongle neu zuordnen** und **Speichern**.
-4. **+ Universum hinzufügen** — neue Zeile (höchstens 32). **Löschen** entfernt die
-   markierten Zeilen aus der Tabelle; wirksam wird das erst mit **Speichern**.
+4. **+ Universum hinzufügen** — neue Zeile (höchstens 32) mit der kleinsten noch freien
+   Nummer: Nach dem Löschen von U1 bekommt die neue Zeile also wieder die 1, nicht eine
+   zweite 2. **Löschen** entfernt die markierten Zeilen aus der Tabelle; wirksam wird das
+   erst mit **Speichern**. Sind auf dem Universum noch Geräte gepatcht, fragt LightOS
+   vorher nach und nennt die Anzahl (Voreinstellung *Nein*).
 5. **Speichern** — schreibt `universes.json` (im LightOS-Datenordner) und wendet die Konfiguration
-   **sofort** an, ohne Neustart. Zur Bestätigung zeigt LightOS den Pfad der Datei.
+   **sofort** an, ohne Neustart. Zur Bestätigung nennt LightOS die Zahl der Universen und den
+   Pfad der Datei.
+
+Wer den Dialog mit ungespeicherten Änderungen in diesem Reiter schließt (**Schließen**,
+Esc oder das Fenster-X), wird gefragt: **Speichern**, **Verwerfen** oder **Zurück**
+(Voreinstellung, auch mit Esc). Dieselbe Frage kommt vor **Übernehmen** bzw.
+**Verbinden** in den Reitern Enttec, uDMX, Art-Net und sACN, denn danach lädt die Tabelle
+neu aus der Datei: **Zurück** übernimmt dann nichts, **Verwerfen** übernimmt und lässt die
+ungespeicherten Zeilen fallen, **Speichern** speichert erst die Tabelle.
 
 Beim Speichern prüft LightOS die Tabelle und meldet sich, wenn
 
+- in einer Zeile **Art-Net**, **sACN** oder **DDP (WLED)** unter **Patch** keine gültige
+  IP-Adresse steht (*Ungültige IP-Adresse — nicht gespeichert*, mit Zeilennummer). Leer ist
+  erlaubt (Art-Net = an alle, sACN = Multicast).
+- **eine Nummer doppelt** vorkommt (*Doppelte Universumsnummer — nicht gespeichert*). Dann
+  wird **nichts** gespeichert, sonst überschriebe eine Zeile die andere und ein Ausgang
+  ginge verloren. Eine **#** ändern und erneut speichern.
 - eine **#** außerhalb von 1–32 liegt (*Universumsnummer angepasst*),
 - eine Zahl unter **Ext. Universum** nicht zum Ausgabetyp passt (*Externe Universumsnummer angepasst*),
 - **zwei Zeilen am selben Ziel** landen (*Zwei Universen auf demselben Ziel*). Das führt
@@ -436,6 +500,12 @@ sendet; ein Klick auf den Text öffnet den Dialog aus Schritt 1 (nicht im Kiosk-
 **gar kein** Ausgang eingerichtet, steht dort dezent `Probenmodus — es wird kein DMX
 gesendet`.
 
+Unter Windows vergibt das System einen COM-Port nur an ein Programm. Hält ihn schon ein
+anderes (ein zweites LightOS, QLC+, ein Rest eines früheren Laufs), lautet der Grund
+`Port von einem anderen Programm belegt` — mit den ersten verdächtigen Prozessen (PID).
+Die vollständige Verdachtsliste steht im Sitzungs-Log. Dann nicht am USB-Kabel suchen,
+sondern das andere Programm beenden; die Ausgabe läuft danach von selbst an.
+
 Der Balken liegt **über** dem oberen Rand der gerade gezeigten Ansicht, direkt unter der
 Leiste mit STOP ALL, BLACKOUT und Grand Master (im Kiosk-Modus unter dem Streifen mit
 Grand Master, STOP ALL, BLACKOUT und Laser-NOT-AUS). Er schiebt nichts nach unten: Erscheint oder verschwindet er, bleiben alle
@@ -527,6 +597,147 @@ dort eine andere Adresse – er hört sonst weiter auf die alte.
 > ab oder fällt der Strom aus, sendet niemand mehr etwas, und ein Adapter hält,
 > was er zuletzt bekam. Laser gehören deshalb an einen eigenen, erreichbaren
 > Schalter am Gerät.
+
+## 10. Bildschirm-Universen gehen nie hinaus
+
+Ein Bildschirm oder Beamer (Gerätetyp „Bildschirm“) liegt in einem eigenen
+**Bildschirm-Universum**. Seine Kanäle steuern das Bild auf dem Monitor, nicht
+ein DMX-Gerät. Deshalb sendet LightOS ein Universum mit einem Bildschirm darin
+auf **keinem** Ausgang – weder über ENTTEC, uDMX, Art-Net, sACN noch DDP, auch
+nicht im letzten Bild beim Beenden.
+
+- Steht für dieses Universum trotzdem ein Ausgang im Reiter **Universen**
+  (etwa aus einer älteren Einstellung), wird er nicht benutzt. Ein neuer Ausgang
+  lässt sich dort gar nicht erst einrichten.
+- Statusleiste und **DMX Monitor** zeigen für dieses Universum
+  „virtuell (Bildschirm)“. Das ist keine Störung.
+- Lampen und Bildschirme teilen sich nie ein Universum. Beim Patchen eines
+  Bildschirms schlägt LightOS das höchste freie Universum vor (von 32 abwärts).
+- **BLACKOUT** und **Grand Master** machen auch den Bildschirm dunkel – auch
+  dann, wenn noch kein Ausgang läuft. Nach dem BLACKOUT zeigt jeder Bereich
+  wieder denselben Inhalt, er läuft im Takt weiter statt neu zu starten.
+- Die Farbe eines Bereichs färbt das Bild nur ein. Hell wird ein Bereich nur
+  über seinen Dimmer und den Master-Dimmer.
+
+### Bildschirm anlegen und Ausgabe einschalten
+
+Menü **Ausgabe → Bildschirme (VJ)…** zeigt je Bildschirm eine Zeile:
+
+- **Bildschirm hinzufügen** patcht einen neuen Bildschirm mit dem gewählten
+  Raster (1 × 1 bis 4 × 4 Bereiche) ins nächste freie Bildschirm-Universum.
+- **Monitor** wählt den Ausgang nach seinem Anschlussnamen, etwa `HDMI-1`.
+  Der Bedienschirm steht nicht in der Liste – dort läuft nie eine Ausgabe.
+  Wählst du für zwei Bildschirme denselben Monitor, zeigt der Dialog eine
+  Warnung. Auf dem Monitor erscheint dann nur der zuerst eingeschaltete
+  Bildschirm. Der zweite wartet („Monitor belegt“) und erscheint, sobald der
+  erste aus ist.
+- **Ausgabe an** öffnet das Ausgabefenster dieses Bildschirms randlos im
+  Vollbild auf seinem Monitor. Jeder Bildschirm hat sein eigenes Fenster;
+  mehrere können gleichzeitig laufen, jeder lässt sich einzeln ausschalten.
+  **Alle Ausgaben an/aus** schaltet alle auf einmal.
+- **Weiß-Grenze** legt fest, wie hell **Alles Weiß** diesen Bildschirm
+  höchstens macht (Standard 100 %). Ein Beamer, der ins Publikum strahlt,
+  kann so gedrosselt mitleuchten. Eine geänderte Grenze wirkt sofort, auch
+  während **Alles Weiß** gerade an ist.
+- **Texte…** bearbeitet die 16 Textplätze, die der Kanal „Text“ eines
+  Bereichs auswählt.
+
+Im **Patch** hat ein Bildschirm im Kontextmenü (Rechtsklick, am Finger lange
+drücken) **Bildschirm-Ausgabe an/aus** und **Bildschirm einstellen…**.
+
+Wird der Monitor abgezogen oder ausgeschaltet, verschwindet seine Ausgabe und
+springt **nie** auf den Bedienschirm. Ist er wieder da, erscheint sie wieder.
+Fehlt der gewählte Monitor schon beim Einschalten, bleibt die Ausgabe
+versteckt, bis er angeschlossen wird. Wird der Monitor zum Hauptbildschirm
+(zum Beispiel, weil der Bedienschirm abgezogen wurde), verschwindet seine
+Ausgabe ebenfalls, damit sie die Bedienung nicht verdeckt.
+
+Das Bild jedes Bildschirms ist auch in der 3D-Ansicht zu sehen, verkleinert
+und auch bei ausgeschalteter Ausgabe (siehe
+[3D-Visualizer → Bildschirme und Beamer im 3D](../anleitung_3d_visualizer_2026/ANLEITUNG_3D_BUEHNE.md#bildschirme-und-beamer-im-3d)).
+
+> Ohne echte Ausgabe (Probelauf, z. B. aus einer Entwickler-Shell gestartet)
+> geht kein Fenster ins Vollbild. Es erscheint ein kleines Fenster mit
+> „PROBELAUF“ im Titel auf dem Bedienschirm.
+
+### Bildschirm schwarz
+
+- **BLACKOUT** macht auch alle Bildschirme schwarz.
+- **Strg+Umschalt+B** (Menü **Ausgabe → Bildschirme schwarz (alle)**) macht
+  alle Bildschirme schwarz, ein zweites Mal wieder an. Lampen bleiben dabei
+  unberührt.
+- In der Virtuellen Konsole gibt es dafür die Tasten-Aktion
+  **Bildschirm schwarz (VJ)**: für alle Bildschirme oder einen, einrastend
+  oder nur gehalten (siehe [Button](../anleitung_vc_widgets/01_button.md)).
+
+Bei **BLACKOUT** zeichnet jedes Ausgabefenster sofort Schwarz – unabhängig
+davon, was der Bildschirm gerade zeigen würde.
+
+### Live spielen: Visual Deck
+
+**Playback → Visual Deck** ist das Live-Raster für Bildschirme im Clip-Modus
+(„2 × 2 Clip“ usw.). Die Kacheln kommen aus der Clip-Bank der Show.
+
+- **Deck** wählt den Bildschirm – oder **Alle Bildschirme (gemeinsam)**. Die
+  **Bereiche** B1 … Bn legen fest, welche Bereiche ein Tipp trifft.
+- Zeile **Clip** und Zeile **Overlay** (darüber gemischt) × sechs Looks.
+  **Tippen** startet den Clip auf dem nächsten **Fang**-Punkt (Standard: die
+  nächste Eins); bis dahin läuft auf der Kachel ein gelber **Countdown-Ring**,
+  danach hat sie einen grünen Rand. **▶ Look n** startet Clip und Overlay der
+  Spalte zusammen. Toggle-Clips stoppen beim zweiten Tipp, Gate-Clips laufen
+  nur, solange du sie hältst (sofort). Ein 🔒-Dauer-Overlay bleibt bei einem
+  Spaltenwechsel stehen.
+- **⚡ Jetzt** führt alle wartenden Starts sofort aus.
+- **Master** (startet bei 0 %) und **Bereiche** (Dimmer der gewählten
+  Bereiche) sind getrennt – ein Clip macht nichts hell von allein.
+- **Weiß** und **Stotter 1/8** wirken, solange du sie hältst; danach steht alles
+  wie vorher. **Bildschirm schwarz** rastet ein.
+- **Look → Cue** speichert die zuletzt gestartete Spalte als Cue (in die
+  Aufnahme-Cueliste, sonst in eine neue Liste „Visual Deck“).
+- **Party-Modus**: große Kacheln, nur die Clip-Zeile.
+
+Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overlay“).
+**BLACKOUT**, Grand Master und Bildschirm-Schwarz gewinnen deshalb immer. Im
+**Programmer** erscheint bei gewähltem Bildschirm der Reiter **Bildschirm** mit
+derselben Clip-Galerie.
+
+### Effekte bauen: VJ-Editor
+
+**Playback → VJ-Editor** (oder **✎ Editor** im Visual Deck und im
+Programmer-Reiter **Bildschirm**; eine Kachel im Visual Deck rechts klicken
+→ **Bearbeiten**) baut die Clips, die das Visual Deck spielt. Am Finger startet
+langes Drücken auf eine Kachel weiterhin den Clip – dort führt **✎ Editor** hin.
+
+1. **Vorlagen:** Filter (Tunnel, Ringe, Partikel, Verlauf, Spektrum, Text,
+   Video/Bild, Matrix, Meine) und Kacheln mit kleiner Live-Vorschau im Beat.
+   Vorlage antippen, rechts erscheint die große Vorschau mit der geschätzten
+   Renderzeit. **Öffnen & anpassen** öffnet eine Kopie im Editor – die Vorlage
+   selbst bleibt unverändert.
+2. **Editor – Ebenen:** bis zu drei Ebenen übereinander. Je Ebene Inhalt,
+   **Mischmodus** (Normal, Addieren, Multiplizieren, Aufhellen), **an**,
+   **🔒** (Remix lässt sie in Ruhe) und **✕**. **+ Ebene** oder **Stapeln mit
+   …** legt eine weitere Vorlage als Ebene darüber.
+3. **Inspektor** (rechts): nur die Felder, die der Inhalt nutzt – z. B.
+   Deckkraft, Helligkeit, Tempo, bei Matrix-Effekten Schritte je Beat, bei
+   Video das Medium. **+ Beat** an einem Feld bewegt es im Takt: Form (Puls,
+   Sinus, Dreieck, Säge, Zufall, Bass), Rate in Beats und Tiefe. Die
+   **Palette** ändert nur den Farbton – die Helligkeit bleibt bei Dimmer und
+   Master.
+4. **Makros** unter der Vorschau: **Energie** (Tempo aller Ebenen),
+   **Beat-Tiefe** (alle „+ Beat“), **Deckkraft oben** und **Helligkeit** –
+   ein Regler fährt mehrere Werte zugleich.
+5. **🎲 Remix** würfelt alle nicht gesperrten Ebenen neu; **Remix zurück**
+   holt den Stand davor genau zurück. **↶/↷** gehen Schritt für Schritt.
+6. **Speichern** legt den Clip in die Clip-Bank der Show (Platz wählen oder
+   „frei“ = nächster neuer Platz). Danach steht er im Visual Deck und lässt
+   sich starten. Solange etwas nicht gespeichert ist, steht oben
+   **● ungespeichert**.
+7. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
+   auf diesem Rechner. Jede Show bekommt beim Speichern eine eigene Kopie und
+   bleibt so auch ohne die Vorlage vollständig.
+
+Die Vorschau im Editor schreibt keine DMX-Werte und rechnet nur, solange der
+Editor zu sehen ist.
 
 ## Netzwerk-Falle bei Art-Net und sACN
 

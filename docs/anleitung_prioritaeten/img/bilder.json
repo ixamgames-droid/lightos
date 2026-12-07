@@ -1,11 +1,22 @@
 {
   "anleitung": "prioritaeten",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "b51fdd5a",
+  "stand": "28148bc4",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py prioritaeten'.",
   "bilder": [
+    {
+      "datei": "01_schichten.png",
+      "szene": "01_schichten",
+      "titel": "Schaubild: die zehn Schichten eines Bildes von Grundwerte bis Laser-NOT-AUS/Grand Master, Stufen nur in Schicht 2",
+      "groesse": [
+        1600,
+        1062
+      ],
+      "marken": [],
+      "md5": "a2878f5b0fd82f1ec80eed34f4d9ee00"
+    },
     {
       "datei": "02_ansicht.png",
       "szene": "02_ansicht",
@@ -15,7 +26,7 @@
         900
       ],
       "marken": [],
-      "md5": "7fee30f6c7e47c4a5960559676defc72"
+      "md5": "f19a941ae3962a0db206eb24fb167501"
     },
     {
       "datei": "03_stufe_aendern.gif",
@@ -30,7 +41,7 @@
         [],
         []
       ],
-      "md5": "4a02692b6f73c00aea56fc01984ccc51",
+      "md5": "3c57d7fd86ca689d65420e09ce43570a",
       "frames": 3,
       "dauern_ms": [
         1600,
@@ -47,7 +58,7 @@
         900
       ],
       "marken": [],
-      "md5": "d9b220813ad5f35582fcfdec746e9afd"
+      "md5": "21bc256d31e0ff968ee2bd5d66403974"
     },
     {
       "datei": "05_stufe_szene.png",
@@ -58,7 +69,7 @@
         900
       ],
       "marken": [],
-      "md5": "dda708cf07154bc8c4e2c917375ee608"
+      "md5": "806d2716a6513dd2a5f0f0105c804156"
     },
     {
       "datei": "06_eigene_zahl.png",
@@ -69,7 +80,7 @@
         900
       ],
       "marken": [],
-      "md5": "34a14dc04d665af7e8e695e53a6ece43"
+      "md5": "ffe60bc1f47455f0cbc92c331824a52b"
     },
     {
       "datei": "07_snap_haken.png",
@@ -80,7 +91,7 @@
         900
       ],
       "marken": [],
-      "md5": "5bad021b557b3aa3d744c7e60a52bcee"
+      "md5": "712913a8d0912f6319b68f1fb9067ef8"
     },
     {
       "datei": "08_blinder_gegen_lauflicht.png",
@@ -91,7 +102,7 @@
         369
       ],
       "marken": [],
-      "md5": "4423fac56471ac0c0a23e8f46dfacf19"
+      "md5": "eaf79cc0f1f57aa6f23d9c98d1f29b82"
     },
     {
       "datei": "09_ueberschneidung.png",
@@ -102,7 +113,7 @@
         900
       ],
       "marken": [],
-      "md5": "6297e29851c97c64be51be508ac21f16"
+      "md5": "8fc4491633539cb607e471b70a133e66"
     },
     {
       "datei": "10_verdeckt.png",
@@ -113,7 +124,7 @@
         900
       ],
       "marken": [],
-      "md5": "47d4801f7735d799ed991022bf6caca9"
+      "md5": "db50ad569159367625bdbeb4f30c0958"
     }
   ]
 }

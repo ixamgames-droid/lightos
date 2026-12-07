@@ -12,11 +12,11 @@ Die VC-Grundlagen (Bearbeiten-Modus, Anlegen, Banks, Touch-Lock) sind in der Üb
 
 ## So sieht es aus & Bedienung im Betrieb
 
-Das sichtbare Element ist eine rechteckige Kachel mit zentrierter, mehrzeiliger **Beschriftung** (im Bild „Effekt an/aus"). Standardgröße 120 × 60 px, Hintergrund dunkelblau (`#1a3a5c`), Schrift weiß. Vorder- und Hintergrundfarbe lassen sich per Rechtsklick-Menü ändern.
+Das sichtbare Element ist eine rechteckige Kachel mit zentrierter, mehrzeiliger **Beschriftung** (im Bild „Effekt an/aus"). Standardgröße 120 × 60 px, Hintergrund dunkelblau (`#1a3a5c`), Schrift weiß. Vorder- und Hintergrundfarbe lassen sich per Rechtsklick-Menü ändern. Passt die Beschriftung nicht in die Taste, wird die Schrift kleiner (bis 7 pt). Ein zu langes Wort wird mit Bindestrich getrennt. Reicht auch das nicht, endet der Text mit „…“, und der Tooltip zeigt ihn vollständig. Der gespeicherte Text bleibt dabei unverändert.
 
 Optische Hinweise auf der Kachel:
 
-- **Farbbalken unten (4 px)** je nach Aktion: orange = Flash · grün = Funktion an/aus / Funktion (nur gehalten) · rot = Blackout · gold = Snapshot · Snap-Farbe = Bibliothek-Farbe/Snap · cyan = Musik-BPM · pink = Musik-Player. Im Beispielbild ist der grüne Balken einer „Funktion an/aus"-Aktion zu sehen.
+- **Farbbalken unten (4 px)** je nach Aktion: orange = Flash · grün = Funktion an/aus / Funktion (nur gehalten) · rot = Blackout · blau = Bildschirm schwarz · gold = Snapshot · Snap-Farbe = Bibliothek-Farbe/Snap · cyan = Musik-BPM · pink = Musik-Player. Im Beispielbild ist der grüne Balken einer „Funktion an/aus"-Aktion zu sehen.
 - **Snapshot-Nummer**: bei Snapshot-Aktion erscheint unter der Beschriftung `[Snap N]`.
 - **Gobo-Icon** oben rechts, wenn der Button (über Snap oder Szene) ein Gobo setzt.
 - **Blaues Quadrat** oben rechts = eine MIDI-Note/CC ist zugewiesen.
@@ -41,7 +41,7 @@ Bedienung (nur im Betrieb, d. h. „Bearbeiten" AUS):
 - **Lang gedrückt halten (ca. 500 ms)** = öffnet bei Aktion „Funktion an/aus" oder „Effekt-Aktion (Live)" mit gebundenem Effekt den **Live-Mini-Editor** (Werte werden erst beim Klick auf „Anwenden" gesendet). Nur aktiv, wenn die Option **Long-Press** gesetzt ist; kurzer Tap bricht den Timer ab. Bei „Flash" bewusst nicht verfügbar (kollidiert mit dem Halten).
 - Ist **Touch-Lock** aktiv, ignoriert der Button Maus/Touch (reine Anzeige); MIDI/APC steuert weiter.
 
-Im **Bearbeiten-Modus** dient die linke Maustaste zum Verschieben/Skalieren; Doppelklick öffnet die Einstellungen; Rechtsklick öffnet das Kontextmenü (Einstellungen, MIDI Teach, Taste zuweisen, Bank, Löschen, Farben).
+Im **Bearbeiten-Modus** dient die linke Maustaste zum Verschieben/Skalieren; Doppelklick öffnet die Einstellungen; Rechtsklick öffnet das Kontextmenü (Einstellungen, MIDI Lernen, Taste zuweisen, Bank, Löschen, Farben).
 
 ## Einstellungen
 
@@ -93,6 +93,7 @@ Der Dialog blendet je nach gewählter **Aktion** nur die passenden Felder ein. B
 | Alles stoppen | Stoppt alle Executors/Playbacks (`stop_all`) |
 | Effekte stoppen (Tempo bleibt) | Stoppt alle laufenden Effekt-Funktionen; Tempo/BPM bleiben unverändert (Pause/Effekt-Stop) |
 | Blackout | Schaltet Blackout an, solange gedrückt (Moment-Override) — alles auf 0, nur Position/Gobo/Optik von Moving Heads mit Dimmer bleiben stehen; Nebel ganz auf 0, Laser auf den Aus-Wert ihres Profils (nicht immer 0, s. u.). Steht der Blackout schon (Knopf oben rechts oder eine andere gehaltene Taste), bleibt es beim Loslassen dunkel: die Taste nimmt nur zurück, was sie selbst gesetzt hat. Mit **Blackout-Ziel** nur die gewählten Geräte/Gruppen (s. u.) |
+| Bildschirm schwarz (VJ) | Macht Bildschirme und Beamer schwarz, Lampen bleiben unberührt. **Bildschirm:** alle (auch später angelegte) oder ein bestimmter. **Tasten-Modus:** *Einrasten* (Druck = schwarz, nächster Druck = wieder an) oder *Nur gehalten* (schwarz, solange gedrückt). Jede Taste nimmt nur ihr eigenes Schwarz zurück; Taste löschen oder Show laden gibt es frei. Blauer Balken, leuchtet, solange sie schwarz hält. Alle auf einmal auch per **Strg+Umschalt+B** |
 | Laser scharf/unscharf | Schaltet den Netzwerk-Laser-Ausgang scharf/unscharf (unscharf = Ausgabe geblankt) — LAS-10 |
 | Laser NOT-AUS | Laser-Not-Aus: sofort dunkel + entwaffnen. Die Taste löst nur aus — gelöst wird mit dem Knopf **LASER NOT-AUS** oben rechts im Hauptfenster (Rückfrage) |
 | Laser-Muster abrufen | Ruft ein gespeichertes Laser-Muster (Muster-Palette) ab — LAS-18 |
@@ -211,7 +212,7 @@ Wurde der gebundene Effekt live verändert (Fader, Effekt-Aktion, Farb-Kachel, L
 
 Der Button unterstützt sowohl MIDI- als auch Tastatur-Zuweisung (beide Teach-Funktionen liefern `True`).
 
-**MIDI** (Kontextmenü „MIDI Teach…" oder die Felder im Dialog):
+**MIDI** (Kontextmenü „MIDI Lernen…" oder die Felder im Dialog):
 
 - **Typ** `note_on`: Note gedrückt (`data2 > 0`) = Druck, Note los (`note_off` oder `data2 = 0`) = Loslassen — so funktionieren Toggle UND Flash exakt wie an der Maus.
 - **Typ** `cc`: absolut ausgewertet — Wert > 63 = gedrückt, sonst losgelassen.

@@ -45,6 +45,8 @@ test_las35_*.py                    # Laser-Anleitung: Planer und Einmess-Assiste
 test_las40_notaus_rueckfrage_knoepfe.py # Laser-Anleitung nennt die Knopftexte der NOT-AUS-Rueckfrage
 test_viz109_spalte_einklappen.py   # 3D-Anleitung nennt Klapp-Knopf und F9
 test_vcb45_popout_lage.py          # VC-Anleitung nennt das gemerkte Popout
+test_vcb45_bank_loesen.py          # VC-Anleitung nennt Bank loesen/andocken
+test_vcb45_frei_blaettern.py       # VC-Anleitung nennt Blaettern im geloesten Fenster
 test_tool14_gen_tools_index_cli.py # tools/README.md
 test_tool12_mh_einmessen_beschreibung.py  # TOOL-12: Einmess-Werkzeug verweist auf docs/anleitung_einmessen
 test_tool23_backlog_ids_tafel_fragmente.py  # BACKLOG / Tafel
@@ -96,6 +98,7 @@ test_backlog_*.py
 test_changelog_fragmente.py
 test_qa55_doku_und_backlog_gates.py
 test_qa64_status_drift.py
+test_qa64_implizite_spur.py        # QA-64: todo-Item mit ID-Testdatei im Baum (liest BACKLOG.md + Fragmente)
 test_tool28_sammeln_freitext.py    # TOOL-28: Sammel-Lauf haengt fehlenden Freitext an vorhandene BACKLOG-Zeilen an
 
 # ── Privatsphaere, Lizenz, Repo-Hygiene (laufen ueber ALLE Dateien) ─────────
@@ -124,6 +127,7 @@ test_tool1_verwaiste_werkzeuge.py
 !test_fm56_review.py               # tools/README.md ist keine Doku -> volle Suite
 !test_session_claim.py             # "docs/y.md" nur als Beispielwert fuer --files
 !test_proc25_tafel_privat.py       # "SESSIONS.md" nur als Datei in Wegwerf-Repos (Tafel), keine Doku
+!test_proc06_id_gate.py            # "BACKLOG.md" nur als Datei in Wegwerf-Repos, keine Doku
 !test_pseudonymisieren.py         # "BACKLOG.md" nur als Datei in Wegwerf-Repos, keine Doku
 !test_tool11_bildschirm_windows.py # docs/.../img nur als Beispielpfade
 !test_tool3_generator_annahmen.py  # "docs" nur in erzeugtem Beispielcode

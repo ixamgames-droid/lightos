@@ -43,6 +43,15 @@ _UNIV_CONFIG_PATH = user_data_file("universes.json")
 # apply_output_config Art-Net werfen bzw. sACN still auf ein falsches Universum wrappen.
 _UNIVERSE_MIN, _UNIVERSE_MAX = 1, 32
 
+#: OUT-85: Statustext, wenn „Übernehmen“ wegen ungespeicherter Universen-
+#: Aenderungen abgebrochen wurde („Zurück“ in der Rueckfrage).
+_UNIV_ABGEBROCHEN = ("Nicht übernommen — erst die Änderungen im Reiter "
+                     "„Universen“ speichern oder verwerfen")
+
+#: OUT-85: Ausgabetypen, deren Spalte „Patch“ eine Ziel-IP ist (leer erlaubt:
+#: Art-Net = Broadcast, sACN = Multicast, DDP = kein Ausgang).
+_IP_TYPEN = ("ArtNet", "sACN", "DDP")
+
 # NET-13: gueltiger Bereich der EXTERNEN Universe-Nummer (`out_universe`) — je
 # AUSGABETYP verschieden, deshalb eine Tabelle und keine einzelne Konstante.
 #
@@ -67,6 +76,9 @@ _UNIVERSE_MIN, _UNIVERSE_MAX = 1, 32
 _EXT_UNIVERSE_BEREICHE: dict[str, tuple[int, int]] = {
     "ArtNet": (0, 32767),    # Art-Net Port-Address, 15 bit
     "sACN": (1, 63999),      # E1.31, 64000..65535 sind reserviert
+    # OUT-82: bei DDP steht in der Spalte der BYTE-OFFSET im DDP-Strom
+    # (32 Bit laut Spezifikation; praktisch begrenzt durch die LED-Zahl).
+    "DDP": (0, 2_000_000),
 }
 
 
@@ -84,12 +96,13 @@ def _ext_universe_bereich(typ) -> tuple[int, int] | None:
 #: Ausgabetypen der Universen-Tabelle — genau die Texte, die in
 #: ``universes.json`` stehen und die ``apply_output_config`` vergleicht.
 #: OUT-68: ``uDMX`` ergaenzt; alle anderen unveraendert an ihrer Stelle.
-AUSGABE_TYPEN = ("Disabled", "Enttec", "uDMX", "sACN", "ArtNet")
+#: OUT-82: ``DDP`` (z. B. WLED) hinten angehaengt.
+AUSGABE_TYPEN = ("Disabled", "Enttec", "uDMX", "sACN", "ArtNet", "DDP")
 
 #: UI-100: ANZEIGE-Texte der Ausgabetypen. Gespeichert und verglichen wird
 #: weiter der Wert aus ``AUSGABE_TYPEN`` (steht als ``userData`` im Combo);
 #: nur „Disabled“ bekommt einen deutschen Text, die anderen sind Eigennamen.
-AUSGABE_TYP_TEXTE = {"Disabled": "Aus"}
+AUSGABE_TYP_TEXTE = {"Disabled": "Aus", "DDP": "DDP (WLED)"}
 
 
 def ausgabe_typ_text(typ: str) -> str:
@@ -1266,6 +1279,36 @@ class OutputConfigDialog(QDialog):
         uf_btns.addWidget(self._btn_dongle_neu)
         uf_btns.addStretch(1)
         uf.addLayout(uf_btns)
+        # OUT-82: WLED im Netz suchen (Hintergrund, Zeitgrenze) und eine
+        # Assistenten-Matrix auf DDP-Offsets verteilen. Beides traegt nur in
+        # die Tabelle ein — gespeichert wird wie immer mit „Speichern“.
+        wled_btns = QHBoxLayout()
+        self._btn_wled_suchen = QPushButton("WLED suchen")
+        self._btn_wled_suchen.setToolTip(
+            "Sucht WLED-Geräte im Netz (mDNS) und fragt Name und LED-Zahl ab. "
+            "Die gewählte IP kommt in die markierte Zeile, Ausgang „DDP (WLED)“. "
+            "Steht in der Zeile schon eine IP, wird sie mitgefragt.")
+        self._btn_wled_suchen.clicked.connect(self._wled_suche_starten)
+        self._btn_matrix_verteilen = QPushButton("Matrix verteilen…")
+        self._btn_matrix_verteilen.setToolTip(
+            "Für eine Matrix aus dem LED-Matrix-Assistenten: je Teil Universum, "
+            "Ausgang „DDP (WLED)“, Ziel-IP und Offset eintragen.")
+        self._btn_matrix_verteilen.clicked.connect(self._matrix_verteilen)
+        self._lbl_wled_status = QLabel("")
+        self._lbl_wled_status.setWordWrap(True)
+        # OUT-85 (5b): Platz fuer zwei Zeilen von Anfang an — sonst wuchs die
+        # Reihe mit einer zweizeiligen Meldung und die Knoepfe sprangen 2 px.
+        _fm = self._lbl_wled_status.fontMetrics()
+        self._lbl_wled_status.setMinimumHeight(
+            _fm.lineSpacing() * 2 + _fm.leading() + 2)
+        from src.ui.widgets import wled_auswahl
+        wled_auswahl.touch_groesse(self._btn_wled_suchen,
+                                   self._btn_matrix_verteilen)
+        wled_btns.addWidget(self._btn_wled_suchen)
+        wled_btns.addWidget(self._btn_matrix_verteilen)
+        wled_btns.addWidget(self._lbl_wled_status, 1)
+        uf.addLayout(wled_btns)
+        self._wled_such_thread = None
         tabs.addTab(univ_tab, "Universen")
         self._univ_load_table()
 
@@ -1514,6 +1557,9 @@ class OutputConfigDialog(QDialog):
         if not self._ersetzen_bestaetigt(om, univ, "Enttec", port):
             self._lbl_enttec_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
+            return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_enttec_status.setText(_UNIV_ABGEBROCHEN)
             return
 
         # Sicherstellen dass das Universe existiert
@@ -1824,6 +1870,9 @@ class OutputConfigDialog(QDialog):
             self._lbl_udmx_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
             return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_udmx_status.setText(_UNIV_ABGEBROCHEN)
+            return
 
         if univ not in state.universes:
             state.universes[univ] = om.add_universe(univ)
@@ -1994,10 +2043,22 @@ class OutputConfigDialog(QDialog):
             self._lbl_artnet_status.setText("Inaktiv")
             return
         ip = self._edit_artnet_ip.text().strip() or "255.255.255.255"
+        # OUT-85 (1): eine ungueltige Ziel-IP („abc“, „999.1.1“) wurde
+        # angenommen, gespeichert und als „Aktiv (gespeichert)“ gemeldet.
+        # Jetzt abgelehnt, BEVOR eine laufende Ausgabe ersetzt wird.
+        from src.ui.widgets.wled_auswahl import ipv4_gueltig
+        if not ipv4_gueltig(ip):
+            self._lbl_artnet_status.setText(
+                f"Nicht übernommen: „{ip}“ ist keine gültige IP-Adresse. "
+                f"Bitte z. B. 192.0.2.10 eingeben (leer = an alle im Netz).")
+            return
         # OUT-75 (d): eine andere laufende Ausgabe dieses Universums wird ersetzt.
         if not self._ersetzen_bestaetigt(state.output_manager, univ, "Art-Net", ip):
             self._lbl_artnet_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
+            return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_artnet_status.setText(_UNIV_ABGEBROCHEN)
             return
         # OUT-04: NUR das gewählte Universum belegen. Die frühere Schleife über ALLE
         # Universen überschrieb jede andere Adapter-Zuweisung — live UND in
@@ -2080,6 +2141,7 @@ class OutputConfigDialog(QDialog):
                 "num0": num0, "sn": enttec_konfig.aus_zeile(r),
                 "patch0": str(r.get("patch") or ""), "vergessen": False})
             self._univ_dongle_zelle(i)
+        self._univ_stand_merken()                          # OUT-85 (2)
 
     # ── OUT-80: Dongle-Seriennummer je Zeile ─────────────────────────────────
 
@@ -2169,21 +2231,265 @@ class OutputConfigDialog(QDialog):
                 continue
         return meta.get("sn")
 
+    # ── OUT-82: WLED suchen / Matrix verteilen ───────────────────────────────
+
+    #: Gesamt-Zeitgrenze der Suche (mDNS 1,5 s + je Treffer /json/info 1,5 s).
+    WLED_ZEITGRENZE_S = 10.0
+
+    def _univ_markierte_zeile(self) -> int:
+        zeilen = sorted({i.row() for i in self._univ_table.selectedIndexes()})
+        if zeilen:
+            return zeilen[0]
+        z = self._univ_table.currentRow()
+        return z if z >= 0 else -1
+
+    def _univ_zelle_text(self, zeile: int, spalte: int) -> str:
+        item = self._univ_table.item(zeile, spalte)
+        return item.text().strip() if item is not None else ""
+
+    def _wled_suche_starten(self):
+        """Suche im Hilfs-Thread (wie die uDMX-Suche): der Thread bekommt nur
+        ein Ergebnis-Dict, nie ``self``; ein Timer holt ab. Die Oberflaeche
+        bleibt bedienbar; nach ``WLED_ZEITGRENZE_S`` wird nicht mehr gewartet."""
+        import threading
+        import time
+        from src.core.dmx import wled
+        t = self._wled_such_thread
+        if t is not None and t.is_alive():
+            return
+        manuell = []
+        z = self._univ_markierte_zeile()
+        if z >= 0:
+            ip = self._univ_zelle_text(z, 3)
+            if ip and all(c.isdigit() or c == "." for c in ip):
+                manuell.append(ip)
+        ergebnis: dict = {}
+        self._wled_such_ergebnis = ergebnis
+        self._wled_such_ende = time.monotonic() + self.WLED_ZEITGRENZE_S
+        self._btn_wled_suchen.setEnabled(False)
+        self._lbl_wled_status.setText("Suche WLED-Geräte …")
+
+        def lauf(ziel=ergebnis, manuell=manuell):
+            try:
+                ziel["geraete"] = wled.wled_suchen(manuell=manuell)
+            except Exception as e:          # Netz weg o. ae. — nie den Dialog
+                ziel["fehler"] = str(e)
+                ziel["geraete"] = []
+
+        self._wled_such_thread = threading.Thread(
+            target=lauf, name="WledSuche", daemon=True)
+        self._wled_such_thread.start()
+        timer = getattr(self, "_wled_such_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setInterval(100)
+            timer.timeout.connect(self._wled_suche_abholen)
+            self._wled_such_timer = timer
+        timer.start()
+
+    def _wled_suche_abholen(self):
+        import time
+        t = self._wled_such_thread
+        laeuft = t is not None and t.is_alive()
+        if laeuft and time.monotonic() < getattr(self, "_wled_such_ende", 0):
+            return
+        self._wled_such_timer.stop()
+        self._btn_wled_suchen.setEnabled(True)
+        if laeuft:
+            # Der Thread laeuft als Daemon aus; sein spaetes Ergebnis landet
+            # nur im eigenen Dict und wird nicht mehr gezeigt.
+            self._wled_such_thread = None
+            self._lbl_wled_status.setText(
+                "Zeitgrenze erreicht — kein WLED gemeldet. IP von Hand in "
+                "„Patch“ eintragen.")
+            return
+        self._wled_ergebnis_zeigen(
+            list((getattr(self, "_wled_such_ergebnis", None) or {}).get("geraete") or []))
+
+    def _wled_ergebnis_zeigen(self, geraete: list[dict]):
+        if not geraete:
+            self._lbl_wled_status.setText(
+                "Kein WLED gefunden (Multicast gesperrt?) — IP von Hand in "
+                "„Patch“ eintragen und erneut suchen.")
+            return
+        from src.ui.dialog_hilfe import offen
+        from src.ui.widgets.wled_auswahl import WledAuswahlDialog
+        with offen(WledAuswahlDialog(geraete, self)) as dlg:
+            if not dlg.exec():
+                self._lbl_wled_status.setText(f"{len(geraete)} WLED gefunden.")
+                return
+            g = dlg.gewaehlt()
+        if g:
+            self._wled_eintragen(str(g.get("ip") or ""), g)
+
+    def _wled_eintragen(self, ip: str, geraet: dict | None = None):
+        """IP in die markierte Zeile (ohne Markierung: neue Zeile), Ausgang DDP."""
+        if not ip:
+            return
+        z = self._univ_markierte_zeile()
+        if z < 0:
+            vorher = self._univ_table.rowCount()
+            self._univ_add()
+            if self._univ_table.rowCount() == vorher:
+                return
+            z = vorher
+            if geraet and geraet.get("name"):
+                self._univ_table.item(z, 1).setText(str(geraet["name"]))
+        war_ddp = self._univ_typ(z) == "DDP"
+        combo = self._univ_table.cellWidget(z, 2)
+        if combo is not None:
+            i = combo.findData("DDP")
+            if i >= 0:
+                combo.setCurrentIndex(i)
+        self._univ_table.setItem(z, 3, QTableWidgetItem(ip))
+        if not war_ddp:
+            # Pruef-Fund: die Spalte hiess vorher z. B. Art-Net-Universum 3 —
+            # bei DDP ist sie der BYTE-Offset; ein stehengebliebenes „3“
+            # verschoebe jedes Pixel um eine Farbe. Ein einzelnes WLED
+            # beginnt bei 0 (mehrere Teile: „Matrix verteilen…“).
+            ext = QTableWidgetItem("0")
+            ext.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._univ_table.setItem(z, 4, ext)
+        self._lbl_wled_status.setText(
+            f"{ip} in Zeile {z + 1} eingetragen — „Speichern“ übernimmt.")
+
+    def _univ_zeile_fuer(self, num: int) -> int:
+        for z in range(self._univ_table.rowCount()):
+            try:
+                if int(self._univ_zelle_text(z, 0)) == int(num):
+                    return z
+            except ValueError:
+                continue
+        vorher = self._univ_table.rowCount()
+        self._univ_add()
+        if self._univ_table.rowCount() == vorher:
+            return -1
+        self._univ_table.item(vorher, 0).setText(str(num))
+        self._univ_table.item(vorher, 1).setText(f"Universe {num}")
+        return vorher
+
+    def _matrix_verteilen(self):
+        from src.ui.dialog_hilfe import offen
+        from src.ui.widgets import wled_auswahl
+        try:
+            geraete = wled_auswahl.matrix_geraete(get_state())
+        except Exception as e:
+            print(f"[output_config] Matrix-Geraete nicht lesbar: {e}")
+            geraete = []
+        if not geraete:
+            self._lbl_wled_status.setText(
+                "Keine Matrix aus dem LED-Matrix-Assistenten gepatcht.")
+            return
+        z = self._univ_markierte_zeile()
+        ip = self._univ_zelle_text(z, 3) if z >= 0 else ""
+        if not ip:
+            ip = next((self._univ_zelle_text(r, 3)
+                       for r in range(self._univ_table.rowCount())
+                       if self._univ_typ(r) == "DDP"
+                       and self._univ_zelle_text(r, 3)), "")
+        with offen(wled_auswahl.MatrixVerteilenDialog(geraete, ip, self)) as dlg:
+            if not dlg.exec():
+                return
+            g, ip = dlg.gewaehlt(), dlg.ip()
+        if g and ip:
+            self._matrix_eintragen(g, ip)
+
+    def _univ_typ(self, zeile: int) -> str:
+        combo = self._univ_table.cellWidget(zeile, 2)
+        return ausgabe_typ_wert(combo) if combo is not None else ""
+
+    def _matrix_eintragen(self, geraet: dict, ip: str):
+        from src.core.dmx import wled
+        verteilung = wled.ddp_verteilung(geraet["angaben"], int(geraet["start"]))
+        fertig = 0
+        for v in verteilung:
+            z = self._univ_zeile_fuer(int(v["universum"]))
+            if z < 0:
+                break
+            combo = self._univ_table.cellWidget(z, 2)
+            if combo is not None:
+                combo.setCurrentIndex(max(0, combo.findData("DDP")))
+            self._univ_table.setItem(z, 3, QTableWidgetItem(ip))
+            ext = QTableWidgetItem(str(int(v["offset"])))
+            ext.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._univ_table.setItem(z, 4, ext)
+            fertig += 1
+        self._lbl_wled_status.setText(
+            f"{fertig} von {len(verteilung)} Teil(en) von „{geraet['name']}“ "
+            f"auf {ip} eingetragen — „Speichern“ übernimmt.")
+
+    def _univ_belegte_nummern(self) -> set[int]:
+        belegt: set[int] = set()
+        for z in range(self._univ_table.rowCount()):
+            try:
+                belegt.add(int(self._univ_zelle_text(z, 0)))
+            except ValueError:
+                continue
+        return belegt
+
     def _univ_add(self):
         row = self._univ_table.rowCount()
-        if row >= 32:
+        # ★ OUT-84: vorher `row + 1` — nach dem Loeschen von U1 (U2 bleibt)
+        # bekam die neue Zeile wieder die 2, und „Speichern“ ueberschrieb damit
+        # still den DDP-Ausgang auf U2. Jetzt die kleinste freie Nummer.
+        belegt = self._univ_belegte_nummern()
+        frei = next((n for n in range(_UNIVERSE_MIN, _UNIVERSE_MAX + 1)
+                     if n not in belegt), None)
+        if row >= 32 or frei is None:
             QMessageBox.information(self, "Limit", "Maximal 32 Universen.")
             return
         self._univ_table.insertRow(row)
-        self._univ_table.setItem(row, 0, QTableWidgetItem(str(row + 1)))
-        self._univ_table.setItem(row, 1, QTableWidgetItem(f"Universe {row + 1}"))
+        num_item = QTableWidgetItem(str(frei))
+        num_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)  # OUT-85 (5a)
+        self._univ_table.setItem(row, 0, num_item)
+        self._univ_table.setItem(row, 1, QTableWidgetItem(f"Universe {frei}"))
         self._univ_table.setCellWidget(row, 2, _ausgabe_typ_combo())
         self._univ_table.setItem(row, 3, QTableWidgetItem(""))
         self._univ_table.setItem(row, 4, QTableWidgetItem(""))
         self._univ_dongle_zelle(row)                       # OUT-80
 
+    @staticmethod
+    def _geraete_je_universum() -> dict[int, int]:
+        """OUT-85 (3): wie viele Geraete auf welchem Universum gepatcht sind."""
+        anzahl: dict[int, int] = {}
+        try:
+            for f in get_state().get_patched_fixtures():
+                try:
+                    u = int(getattr(f, "universe", 0) or 0)
+                except (TypeError, ValueError):
+                    continue
+                anzahl[u] = anzahl.get(u, 0) + 1
+        except Exception as e:
+            print(f"[output_config] Patch nicht lesbar: {e}")
+        return anzahl
+
     def _univ_delete(self):
         rows = sorted({i.row() for i in self._univ_table.selectedIndexes()}, reverse=True)
+        if not rows:
+            return
+        # OUT-85 (3): stehen auf einem der Universen noch Geraete, erst fragen —
+        # vorher war die Zeile sofort weg, und nur die Statusleiste meldete
+        # spaeter „ohne Ausgang“. Voreinstellung „Nein“.
+        anzahl = self._geraete_je_universum()
+        betroffen = []
+        for r in sorted(rows):
+            try:
+                n = int(self._univ_zelle_text(r, 0))
+            except ValueError:
+                continue
+            if anzahl.get(n):
+                betroffen.append(f"U{n}: {anzahl[n]} Gerät(e)")
+        if betroffen:
+            antwort = QMessageBox.question(
+                self, "Universum mit gepatchten Geräten löschen?",
+                "Auf diesem Universum sind noch Geräte gepatcht:\n"
+                + "\n".join(betroffen)
+                + "\n\nNach dem Speichern haben sie keinen Ausgang mehr. "
+                  "Trotzdem löschen?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)
+            if antwort != QMessageBox.StandardButton.Yes:
+                return
         for r in rows:
             self._univ_table.removeRow(r)
 
@@ -2233,6 +2539,39 @@ class OutputConfigDialog(QDialog):
                     if ext_item is not None:
                         ext_item.setText(str(wert))   # UI spiegelt den Wert in der Datei
             rows.append(entry)
+        # ★ OUT-84: zwei Zeilen mit derselben Nummer. `apply_output_config`
+        # richtet je Nummer nur EINE Zeile ein — die spaetere ueberschrieb still
+        # die fruehere (gesehen: eine Zeile „Aus“ loeschte den DDP-Ausgang).
+        # Welche gemeint ist, weiss nur der Bediener: nicht speichern, melden.
+        zeilen_je_num: dict[int, list[int]] = {}
+        for z, entry in enumerate(rows):
+            zeilen_je_num.setdefault(entry["num"], []).append(z + 1)
+        doppelt = {n: z for n, z in zeilen_je_num.items() if len(z) > 1}
+        if doppelt:
+            _lst = "; ".join(
+                f"Nummer {n} in Zeile {', '.join(str(x) for x in z)}"
+                for n, z in sorted(doppelt.items()))
+            QMessageBox.warning(
+                self, "Doppelte Universumsnummer — nicht gespeichert",
+                f"Jede Universumsnummer darf nur einmal vorkommen ({_lst}).\n\n"
+                f"Sonst überschreibt eine Zeile die andere, und ein Ausgang "
+                f"geht verloren. Bitte eine Nummer in der Spalte „#“ ändern "
+                f"und erneut speichern. Es wurde nichts geändert.")
+            return False
+        # OUT-85: eine ungueltige Ziel-IP („abc“) in einer Art-Net-/sACN-/
+        # DDP-Zeile wurde gespeichert, obwohl der Reiter Art-Net sie ablehnt.
+        from src.ui.widgets.wled_auswahl import ipv4_gueltig
+        falsche_ip = [(z + 1, e["patch"].strip()) for z, e in enumerate(rows)
+                      if e["output"] in _IP_TYPEN and e["patch"].strip()
+                      and not ipv4_gueltig(e["patch"])]
+        if falsche_ip:
+            _lst = "; ".join(f"Zeile {z}: „{ip}“" for z, ip in falsche_ip)
+            QMessageBox.warning(
+                self, "Ungültige IP-Adresse — nicht gespeichert",
+                f"In der Spalte „Patch“ steht keine gültige IP-Adresse ({_lst}).\n\n"
+                f"Bitte z. B. 192.0.2.10 eintragen oder das Feld leeren "
+                f"und erneut speichern. Es wurde nichts geändert.")
+            return False
         if adjusted:
             _lst = ", ".join(f"Zeile {r}: → {n}" for r, n in adjusted)
             QMessageBox.warning(
@@ -2315,7 +2654,7 @@ class OutputConfigDialog(QDialog):
                 f"Die Universen-Konfiguration konnte nicht geschrieben werden:\n"
                 f"{_UNIV_CONFIG_PATH}\n\nDie Aenderungen gelten nur bis zum "
                 f"Beenden. Schreibrechte und freien Speicherplatz pruefen.")
-            return
+            return False
         # OUT-80: gespeichert — „neu zuordnen“ ist erledigt, die Zeilen merken
         # sich ihren jetzigen Stand.
         for z, sn in enumerate(seriennr_je_zeile):
@@ -2326,6 +2665,8 @@ class OutputConfigDialog(QDialog):
                 "num0": rows[z]["num"], "sn": sn,
                 "patch0": rows[z]["patch"], "vergessen": False})
             self._univ_dongle_zelle(z)
+        self._univ_stand_merken()                          # OUT-85 (2)
+        self._lbl_wled_status.setText("")                  # OUT-85 (5d)
         # Sofort anwenden, damit Änderungen ohne Neustart greifen.
         angewandt, fehler = True, ""
         try:
@@ -2334,13 +2675,95 @@ class OutputConfigDialog(QDialog):
             angewandt, fehler = False, str(e)
             print(f"[output_config] apply after save error: {e}")
         if angewandt:
-            QMessageBox.information(self, "Gespeichert", _UNIV_CONFIG_PATH)
+            # OUT-85 (5c): ein Satz statt nur des rohen Dateipfads.
+            QMessageBox.information(
+                self, "Gespeichert",
+                f"{len(rows)} Universum/Universen gespeichert und angewendet."
+                f"\n\nDatei: {_UNIV_CONFIG_PATH}")
         else:
             QMessageBox.warning(
                 self, "Gespeichert, aber nicht angewendet",
                 f"Die Datei wurde geschrieben ({_UNIV_CONFIG_PATH}), das "
                 f"Einrichten der Ausgaenge ist aber gescheitert:\n\n{fehler}\n\n"
                 f"Nach einem Neustart wird es erneut versucht.")
+        return True
+
+    # ── OUT-85 (2): ungespeicherte Universen-Aenderungen beim Schliessen ──────
+
+    def _univ_stand(self) -> tuple:
+        """Was „Speichern“ schreiben wuerde, als vergleichbarer Stand."""
+        stand = []
+        for z in range(self._univ_table.rowCount()):
+            stand.append((self._univ_zelle_text(z, 0), self._univ_zelle_text(z, 1),
+                          self._univ_typ(z), self._univ_zelle_text(z, 3),
+                          self._univ_zelle_text(z, 4),
+                          bool(self._univ_meta(z).get("vergessen"))))
+        return tuple(stand)
+
+    def _univ_stand_merken(self) -> None:
+        self._univ_gespeicherter_stand = self._univ_stand()
+
+    def univ_ungespeichert(self) -> bool:
+        stand = getattr(self, "_univ_gespeicherter_stand", None)
+        return stand is not None and self._univ_stand() != stand
+
+    def _univ_rueckfrage(self, anlass: str = "schliessen") -> str:
+        """``"speichern"``, ``"verwerfen"`` oder ``"zurueck"``. Voreinstellung
+        und Esc = „Zurück“ — ein versehentliches Enter verwirft nichts.
+        ``anlass="uebernehmen"``: vor einem „Übernehmen“/„Verbinden“, das die
+        Universen-Tabelle neu aus der Datei laedt."""
+        from src.ui.dialog_hilfe import offen
+        from src.ui.widgets.wled_auswahl import touch_groesse
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("Universen-Änderungen speichern?")
+        box.setText("Im Reiter „Universen“ gibt es ungespeicherte Änderungen.")
+        if anlass == "uebernehmen":
+            box.setInformativeText(
+                "„Übernehmen“ lädt die Tabelle danach neu aus der Datei. "
+                "Erst speichern, verwerfen oder zurück (nichts übernehmen)?")
+        else:
+            box.setInformativeText("Speichern, verwerfen oder zurück zum Dialog?")
+        b_sp = box.addButton("Speichern", QMessageBox.ButtonRole.AcceptRole)
+        b_vw = box.addButton("Verwerfen", QMessageBox.ButtonRole.DestructiveRole)
+        b_zu = box.addButton("Zurück", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(b_zu)
+        box.setEscapeButton(b_zu)
+        touch_groesse(b_sp, b_vw, b_zu)
+        with offen(box):
+            box.exec()
+            geklickt = box.clickedButton()
+        if geklickt is b_sp:
+            return "speichern"
+        if geklickt is b_vw:
+            return "verwerfen"
+        return "zurueck"
+
+    def _univ_vor_nachladen(self) -> bool:
+        """OUT-85: ``True`` = das „Übernehmen“/„Verbinden“ darf weiter.
+
+        Danach laedt ``_univ_tabelle_nachladen`` die Tabelle aus der Datei —
+        ungespeicherte Zeilen (z. B. eine neue DDP-Zeile) waren dann ohne ein
+        Wort weg. Jetzt dieselbe Rueckfrage wie beim Schliessen."""
+        if not self.univ_ungespeichert():
+            return True
+        wahl = self._univ_rueckfrage(anlass="uebernehmen")
+        if wahl == "zurueck":
+            return False
+        if wahl == "speichern":
+            return bool(self._univ_save())
+        return True
+
+    def done(self, r):  # noqa: N802 — Qt-Name
+        # OUT-85 (2): „Schließen“, Esc und das Fenster-X liefen hier durch und
+        # verwarfen eine neue Zeile samt DDP-IP ohne ein Wort.
+        if self.isVisible() and self.univ_ungespeichert():
+            wahl = self._univ_rueckfrage()
+            if wahl == "zurueck":
+                return
+            if wahl == "speichern" and not self._univ_save():
+                return                  # nicht gespeichert -> offen bleiben
+        super().done(r)
 
     def _apply_sacn(self):
         univ = self._spin_sacn_univ.value()
@@ -2357,11 +2780,22 @@ class OutputConfigDialog(QDialog):
             return
         ip_text = self._edit_sacn_ip.text().strip()
         target_ip = None if (self._check_sacn_multicast.isChecked() or not ip_text) else ip_text
+        # OUT-85: eine ungueltige Unicast-IP wurde wie frueher beim Art-Net
+        # angenommen und gespeichert. Jetzt abgelehnt, bevor etwas ersetzt wird.
+        from src.ui.widgets.wled_auswahl import ipv4_gueltig
+        if target_ip is not None and not ipv4_gueltig(target_ip):
+            self._lbl_sacn_status.setText(
+                f"Nicht übernommen: „{target_ip}“ ist keine gültige IP-Adresse. "
+                f"Bitte z. B. 192.0.2.10 eingeben (leer = Multicast).")
+            return
         # OUT-75 (d): eine andere laufende Ausgabe dieses Universums wird ersetzt.
         if not self._ersetzen_bestaetigt(state.output_manager, univ, "sACN",
                                          target_ip or ""):
             self._lbl_sacn_status.setText(
                 "Abgebrochen — die bisherige Ausgabe läuft weiter")
+            return
+        if not self._univ_vor_nachladen():                 # OUT-85
+            self._lbl_sacn_status.setText(_UNIV_ABGEBROCHEN)
             return
         try:
             # OUT-04: NUR das gewählte Universum belegen (nicht mehr alle über eine

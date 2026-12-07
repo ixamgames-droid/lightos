@@ -56,10 +56,11 @@ import { fabDelete, fabRotate, fabPlace, wireTouchLateBindings } from './interac
 import { getBridge, tryChannel, jsAddStageObject, applySettings } from './bridge/bridge.js';
 import { addFixture } from './fixtures/fixtures.js';             // FM-64: Vorschau
 import { applyDmx } from './bridge/dmx_apply.js';                  // VIZ-71
+import { applyScreens, screenBildAktiv, screenInfo } from './bridge/screen_apply.js';   // VJ-1g
 import { dmxCacheInfo, resetDmxCache } from './fixtures/dmx_cache.js';           // VIZ-71
 import { removeFixture as _removeFixtureForTouch, syncSpotShadowBudget,
          beamFalloffTexture, shadowBudgetInfo } from './fixtures/fixtures.js';  // VIZ-15
-import { tickStrobe, strobeInfo, strobeStats, setStrobeUhr } from './fixtures/fixtures.js';   // VIZ-104
+import { tickStrobe, strobeInfo, strobeStats, setStrobeUhr, setStrobeMessUhr } from './fixtures/fixtures.js';   // VIZ-104
 import { updateLabelZoomVisibility } from './fixtures/labels.js';  // VIZ-14: Fixture-Label Zoom-Gate
 import {
   startRenderLoop, requestRender, registerLiveAnimation, renderStats, renderTick,
@@ -78,6 +79,10 @@ import { tickBewegungGlaettung, bewegungGlaettungAktiv, setGlattUhr } from './fi
 import { laserAnimationAktiv, tickLaserAnimation, laserInfo } from './fixtures/laser.js';   // VIZ-79
 import { floorPoolScale, poolFalloffTexture } from './fixtures/floor_pool.js';  // VIZ-15
 import { ausbrennInfo, ausbrennDaempfung, ausbrennSchutz, patchAusbrennShader } from './fixtures/ausbrennen.js';  // VIZ-91
+import { syncStrahlSchatten, strahlOptikInfo, strahlOptikSchalter, patchStrahlOptik } from './fixtures/strahl_optik.js';  // VIZ-15 Schritt 2
+import { patchLichtTon } from './fixtures/lichtfarbe.js';          // VIZ-93
+import { updateParBarDmx } from './fixtures/builders.js';           // VIZ-93 (Test-Seam)
+import { strahlHelligkeit } from './scene/spot_pool.js';           // VIZ-93 (Test-Seam)
 
 // ── Spaet-Bindungen verdrahten (Design-Dokument "Kern-Gotcha") ─────────────
 // interaction/tools.js hat wireFixturesLateBindings({updateOutlines}) bereits
@@ -162,6 +167,8 @@ registerLiveAnimation(() => !!(view.selectedStageId && stageObjects[view.selecte
 registerLiveAnimation(selectionPulseActive);
 // VIZ-79: nur solange ein bewegter Laser sichtbar leuchtet.
 registerLiveAnimation(laserAnimationAktiv);
+// VJ-1g: nach jedem Bildschirm-Bild 500 ms wach (Bildfolgen der Vorschau).
+registerLiveAnimation(screenBildAktiv);
 
 // VIZ-69: Shadow-Maps nur bei geaenderter Licht-/Objektlage neu zeichnen
 // (scene/shadow_update.js). prepareShadowMap() aktualisiert die Weltmatrizen
@@ -191,6 +198,9 @@ function renderFrame() {
   // VIZ-72: im Ansehen-Modus feste Umgebung je Material als ein Koerper.
   syncUmgebung();
   noteShadowPass(prepareShadowMap());
+  // VIZ-BEAM-OCCLUSION Teil 3: Koerper je Kegel fuer den Volumen-Schatten —
+  // NACH prepareShadowMap (Weltmatrizen aktuell). Auf Niedrig/Hoch ein No-Op.
+  syncStrahlSchatten(fixtures, stageObjects);
   scene.autoUpdate = false;
   try {
     renderer.render(scene, view.activeCam);
@@ -355,6 +365,7 @@ window.__lightos = {
   laserInfo,
   // VIZ-104: Strobe-Zustand je Geraet, Kosten-Zaehler, Takt von Hand, Test-Uhr.
   strobeInfo, strobeStats, __strobeTick: tickStrobe, __strobeUhr: setStrobeUhr,
+  __strobeMessUhr: setStrobeMessUhr,   // VIZ-104 3D-Takt: Bildfolgen mit langen Bildern
   // VIZ-79 (Review H1): derselbe Fixture-Pick wie Klick/Hover/Zug.
   __pickFixture: pickFixture,
   // VIZ-15 Boden-Pools: die Groessen-Rechnung ist rein (Abstand + Zoom-Winkel
@@ -365,11 +376,17 @@ window.__lightos = {
   // VIZ-91: Ausbrennschutz — Lasten/Faktoren, reine Kurve, Shader-Patch.
   ausbrennInfo, ausbrennDaempfung, __ausbrennSchutz: ausbrennSchutz,
   __patchAusbrennShader: patchAusbrennShader,
+  // VIZ-93: Farbtonerhaltendes Tone-Mapping der Lichtmaterialien + Seams.
+  __patchLichtTon: patchLichtTon, __updateParBarDmx: updateParBarDmx,
+  __strahlHelligkeit: strahlHelligkeit,
   // VIZ-15 Laengs-Falloff im Kegel: derselbe Gruenkanal-Fallstrick, und
   // zusaetzlich haengt die RICHTUNG an der UV-Orientierung von ConeGeometry
   // (Spitze = v 1) und an CanvasTexture.flipY. Beides gemessen, beides im
   // Test festgenagelt — sonst waere der Kegel still falschherum verlaufen.
   beamFalloffTexture,
+  // VIZ-15 Schritt 2 / VIZ-BEAM-OCCLUSION Teil 3: Kegelrand + Volumen-Schatten.
+  strahlOptikInfo, __strahlOptikSchalter: strahlOptikSchalter,
+  __patchStrahlOptik: patchStrahlOptik,
   // A3D-07: Test-Seam — belegt, dass disposeObj die Light-Shadow-Map freigibt.
   disposeObj,
   // A3D-08 / Klick-Entdock-Guard: Test-Seam fuer die Dock-Entscheidung am
@@ -411,7 +428,9 @@ window.__lightos = {
         const u = gl.getActiveUniform(p.program, i);
         if (u && /^sampler/i.test(typName(gl, u.type))) sampler += u.size;
       }
-      return { name: p.name, sampler, quelle: gl.getShaderSource(p.fragmentShader) || '' };
+      // VIZ-15: `ok` = Programm gelinkt (Shader-Fehler sonst nur im Konsolen-Log).
+      return { name: p.name, sampler, quelle: gl.getShaderSource(p.fragmentShader) || '',
+               ok: gl.getProgramParameter(p.program, gl.LINK_STATUS) === true };
     });
   },
   renderInfo: () => {
@@ -457,6 +476,8 @@ window.__lightos = {
   // VIZ-71: Ziel des DMX-Pushs (Python ruft das per runJavaScript; Rueckgabe
   // ist eine ZAHL — Arrays kommen in PySide 6.11 als '' an) und Test-Seam.
   applyDmx, dmxCacheInfo,
+  // VJ-1g: Ziel des Bildschirm-Bilds (bildschirm_vorschau.py) und Test-Seam.
+  applyScreens, screenInfo,
   // Test-Seam: Szenen-Tests, die eine geteilte Seite zwischen Tests neu
   // aufbauen (XPLAT-33), leeren den DMX-Cache, damit der Vortest nicht
   // nachwirkt — im Betrieb behaelt ein Neubau seinen Stand bewusst (VIZ-71).

@@ -158,7 +158,8 @@ Tabelle „DMX-Kanäle“ oder „DMX chart“.
    **Default** ist der Grundwert, **Highlight** der Wert beim Hervorheben.
 4. **Attribut** — was der Kanal tut: `intensity` (Dimmer), `color_r/g/b/w`, `pan`,
    `tilt`, `shutter` (Strobe/Shutter) … Erst das Attribut macht aus dem Kanal einen
-   Regler im Programmer. Gibt es kein passendes, nimm `raw`.
+   Regler im Programmer. Gibt es kein passendes, nimm `raw`. Ein Klick auf die
+   Zelle klappt die Liste auf; mit der Tastatur geht das über Leertaste oder `F2`.
 5. **+ Kanal** — hängt einen Kanal an. **- Kanal** löscht die markierte Zeile,
    **Hoch**/**Runter** verschieben sie.
 6. **+ Modus** — legt einen weiteren Modus an (**- Modus** löscht den aktuellen).
@@ -204,6 +205,68 @@ betroffenen Geräte und fragt vorher nach.
 
 So nimmst du ein Profil auf einen anderen Rechner mit oder gibst es weiter. Ein
 exportiertes Profil trägt als Herkunft „eigenes Profil“ und `geprueft: false`.
+
+**Eigene Profile in der Show:** Benutzt der Patch eigene Profile (z. B. aus dem
+LED-Matrix-Assistenten), speichert die Show sie mit. Fehlt so ein Profil beim Laden in
+der Bibliothek, legt LightOS es als eigenes Profil an und nennt es im Ladehinweis. Steht
+Hersteller + Modell schon in der Bibliothek, bleibt sie unverändert.
+
+### Eine LED-Matrix mit dem Assistenten anlegen
+
+Für eine eigene LED-Matrix (Panel, Vorhang, Pixel-Leiste …) musst du keine hundert
+Kanäle von Hand eintragen. Öffne **Patchen → Patch → LED-Matrix…** (oder
+**Datenbank → LED-Matrix-Assistent...**) und gib an:
+
+- **Hersteller**, **Modell** und die **Bauform** (Panel/Kachel, LED-Vorhang,
+  Pixel-Leiste/Stab, Ring, Säule/Zylinder). Die Bauform steht im Profil; die
+  3D-Ansicht baut daraus das Modell in echter Größe (siehe
+  [3D-Bühne → LED-Matrizen in ihrer Bauform](../anleitung_3d_visualizer_2026/ANLEITUNG_3D_BUEHNE.md#led-matrizen-in-ihrer-bauform)).
+  Beim **Ring** ist die Breite der Außendurchmesser und die Höhe die Breite des
+  Pixel-Bands (die Felder heißen dann **Durchmesser** und **Bandbreite**, die Vorschau
+  zeigt einen Kranz), bei der **Säule** die Breite der Durchmesser.
+- **Breite** und **Höhe** in Pixeln (z. B. 20 × 40) und die **Fläche** in cm
+  (z. B. 30 × 50). Daraus zeigt der Assistent den **Pixelabstand** (hier 15 × 12,5 mm).
+- **Kanalformat je Pixel** — RGB, GRB, BGR, RGBW oder GRBW, so wie dein
+  Pixel-Controller es erwartet — und auf Wunsch **Master-Dimmer vorn** und
+  **Strobe vorn**. Der Master startet auf 0: Farbe allein macht die Matrix nicht
+  hell.
+- **Verdrahtung** (zeilenweise oder Schlangenlinie) und wo das **erste Pixel** sitzt
+  (oben/unten, links/rechts).
+- **Zeilen je Universum** — normalerweise „so viele wie passen“.
+
+Rechts zeigt die **Vorschau** das Raster mit der Nummer jedes Pixels (so zählt der
+Controller) und färbt jedes Universum anders ein; das erste Pixel ist gelb.
+
+**Mehr als 512 Kanäle:** Ein Gerät belegt in LightOS genau ein Universum. Darum teilt
+der Assistent eine große Matrix in Streifen aus **ganzen Zeilen** — ein Pixel wird nie
+über eine Universumsgrenze geteilt. Ein 20 × 40-Panel in RGB (2400 Kanäle) wird so zu
+fünf Teilen à 8 Zeilen (480 Kanäle, 160 Pixel je Universum). Jeder Teil ist ein Modus
+des Profils und wird beim Patchen ein eigenes Gerät. Stelle am Pixel-Controller
+dieselbe Zahl Pixel je Universum ein, die der Assistent nennt. Master und Strobe
+stehen am Anfang **jedes** Teils.
+
+Mit **Gleich patchen ab Universum** (nur aus dem Patch heraus) legt **In Bibliothek
+speichern** das Profil an und patcht alle Teile: Teil 1 in das gewählte Universum,
+Teil 2 in das nächste und so weiter, jeweils ab Adresse 1. Pixel-Reihenfolge und
+Montage der Teile setzt der Assistent passend zu Verdrahtung und Startecke. Jeder Teil
+bekommt seine Kopf-Gruppe als Raster, und zusätzlich entsteht eine Gruppe
+**„… · Matrix“** über die ganze Fläche — darauf laufen Matrix-Effekte über alle Pixel.
+Ist ein Universum schon belegt, patcht der Assistent nichts und sagt, wo es klemmt.
+LightOS patcht in die Universen 1 bis 32: Reichen die Teile ab dem gewählten
+Universum darüber hinaus, ist **In Bibliothek speichern** gesperrt, bis ein früheres
+Universum gewählt (oder das Patchen abgewählt) ist. Eine Matrix hat darum höchstens
+32 Teile.
+
+**Später ändern:** **Datenbank → Fixture-Profil bearbeiten...**, das Profil wählen und
+**Im Matrix-Assistenten…** drücken. **Profil aktualisieren** ändert dasselbe Profil;
+sind Teile davon gepatcht und ändern sich Modi oder Kanalzahlen, nennt der Assistent
+die betroffenen Geräte vorher. Änderst du nur **Verdrahtung** oder **Startecke**,
+übernehmen die schon gepatchten Teile nach dem **Ja** die neue Pixel-Reihenfolge und
+Montage, und ihre Kopf-Gruppen sowie die Gruppe „… · Matrix“ werden neu aufgebaut
+(eigene Änderungen an diesen Gruppen gehen dabei verloren). Die Rückfrage sagt das
+vorher; im Patch nimmt ein **Rückgängig** alles in einem Schritt zurück. Änderst du das Profil dagegen im Fixture-Editor oder
+-Generator, bleibt die Bauform, aber der Assistent bietet das Profil nicht mehr an —
+er würde deine Handänderungen sonst überschreiben.
 
 ---
 

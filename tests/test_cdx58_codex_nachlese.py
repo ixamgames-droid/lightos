@@ -166,7 +166,7 @@ class BannerTest(unittest.TestCase):
         etikett = self._banner([self._issue("info", "Snap 44 überschreibt Snap 43")])
         self.assertTrue(etikett.sichtbar)
         self.assertIn("1 Hinweis", etikett.text)
-        self.assertNotIn("Issues", etikett.text)
+        self.assertNotIn("Problem", etikett.text)
         # Hinweis sieht nicht wie Warnung/Fehler aus
         self.assertNotIn("#ff4444", etikett.stil)
         self.assertNotIn("#ffaa00", etikett.stil)
@@ -179,10 +179,10 @@ class BannerTest(unittest.TestCase):
     def test_warnung_und_fehler_wie_bisher(self):
         etikett = self._banner([self._issue("warn"), self._issue("info")])
         self.assertTrue(etikett.sichtbar)
-        self.assertIn("1 Issues", etikett.text)
+        self.assertIn("1 Problem", etikett.text)  # FM-83: vorher „1 Issues“
         self.assertIn("#ffaa00", etikett.stil)
         etikett = self._banner([self._issue("error"), self._issue("warn")])
-        self.assertIn("2 Issues", etikett.text)
+        self.assertIn("2 Probleme", etikett.text)
         self.assertIn("#ff4444", etikett.stil)
 
     def test_saubere_show_ohne_banner(self):

@@ -12,6 +12,7 @@ from src.core.engine.function_manager import get_function_manager
 from src.core.engine.script_func import ScriptFunction
 from src.ui.widgets import mini_icons as _mini
 from src.ui.weak_slots import weak_slot
+from src.ui import dialog_hilfe
 
 
 FUNCTION_MIME = "application/x-lightos-function"
@@ -362,9 +363,10 @@ class FunctionManagerView(QWidget):
             from src.ui.widgets.effect_wizard import EffectWizard
             from PySide6.QtWidgets import QDialog
             wiz = EffectWizard(self)
-            if wiz.exec() == QDialog.DialogCode.Accepted and wiz.created_function is not None:
-                self._refresh_tree()
-                self._select_by_id(wiz.created_function.id)
+            with dialog_hilfe.offen(wiz):
+                if wiz.exec() == QDialog.DialogCode.Accepted and wiz.created_function is not None:
+                    self._refresh_tree()
+                    self._select_by_id(wiz.created_function.id)
         except Exception as e:
             QMessageBox.warning(self, "Effekt-Assistent", str(e))
 
@@ -636,6 +638,13 @@ def create_function_editor(f) -> QWidget:
     if getattr(f, "is_script", False):
         from src.ui.views.script_editor import ScriptEditor
         return ScriptEditor(f)
+    if getattr(f, "is_vj_clip", False):
+        # VJ-5: Datenmodell steht, der Clip-Editor kommt mit VJ-8.
+        return _placeholder(
+            f"Bildschirm-Clip: {f.name}\n\nEbenen: {len(f.daten.ebenen)}, "
+            f"Länge {f.daten.laenge_beats:g} Beats.\n"
+            "Der Clip-Editor folgt (VJ-8); abgespielt wird der Clip über "
+            "seinen Platz in der Clip-Bank (Kanal „Clip“ des Bildschirms).")
     if getattr(f, "is_layered_effect", False):
         try:
             from src.ui.views.effect_layer_editor import EffectLayerEditor

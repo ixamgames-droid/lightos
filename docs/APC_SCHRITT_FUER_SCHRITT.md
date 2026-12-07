@@ -42,6 +42,8 @@ mini**. Jeder Abschnitt ist ein konkreter Ablauf zum Mitmachen.
 4. **APC mini anschließen** (USB, kein Treiber nötig). **E/A → MIDI**:
    APC mini muss als Eingang aktiv sein.
 5. **Virtual Console** öffnen → oben **„APC LEDs"** einschalten → die Pads leuchten.
+   Beim **APC mini mk2** ist „APC LEDs“ schon an — LightOS schaltet es ein, sobald es das
+   Gerät erkennt.
 6. **Seiten wechseln:** Mit den **Scene‑Tasten rechts** am APC (mk2: Notes 112–119)
    blätterst du durch die 6 Seiten — gleichzeitig auf dem APC (LED) und im VC.
 
@@ -192,7 +194,7 @@ In der Virtual Console gab es im **Bearbeiten**‑Modus drei Baukästen in der T
 
 **b) „🎨 Color‑Chase" — Live‑Color‑Chase‑Baustein einfügen**
 1. **Bearbeiten** aktivieren → Knopf **🎨 Color‑Chase**.
-2. LightOS legt automatisch eine **Color‑Fade‑Funktion** an und fügt den fertigen
+2. LightOS legt automatisch eine Matrix mit dem Algorithmus **Farbüberblendung** an und fügt den fertigen
    Baustein ein: Farb‑Pads („Farbe hinzufügen"), **Start/Clear/Farbe ±** und die
    beiden Fader **Speed/Übergang** — alles schon verdrahtet.
 3. Den Pads/Fadern per **MIDI Lernen** APC‑Tasten zuweisen (siehe §13). Auf eine
@@ -203,7 +205,7 @@ In der Virtual Console gab es im **Bearbeiten**‑Modus drei Baukästen in der T
 2. Mit der Maus auf der Canvas ein **Rechteck aufziehen** (gedrückt halten + ziehen).
 3. Beim Loslassen baut LightOS einen **passend eingepassten** Color‑Chase in den
    Bereich (Farb‑Pads + Start/Clear/Farbe ± + Speed/Übergang) und legt die zugehörige
-   Color‑Fade‑Funktion an. Danach wie oben Farben antippen → Start, Tasten per MIDI
+   Matrix mit dem Algorithmus Farbüberblendung an. Danach wie oben Farben antippen → Start, Tasten per MIDI
    lernen.
 
 > Tipp: Neue Elemente landen auf der **gerade sichtbaren Bank**. Vorher mit den

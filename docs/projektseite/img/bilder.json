@@ -1,7 +1,7 @@
 {
   "anleitung": "projektseite",
   "werkzeug": "tools/anleitungsbilder.py",
-  "stand": "000e51c2",
+  "stand": "62a8aa7f",
   "schrift": "Roboto Condensed",
   "qt": "6.11.1",
   "hinweis": "Pixelgleich nur auf demselben Rechner mit demselben Schriftsatz; neu erzeugen mit 'venv/bin/python tools/anleitungsbilder.py projektseite'.",
@@ -15,7 +15,7 @@
         900
       ],
       "marken": [],
-      "md5": "43dbada01cc200bfcbd4081c0d6e128e"
+      "md5": "de679ed4f9a9d105bb7d53a7f1ff98c9"
     },
     {
       "datei": "02_patch.png",
@@ -35,7 +35,7 @@
           "beschriftung": "Adressen automatisch vergeben"
         }
       ],
-      "md5": "b6d03a11e4cc3b837a67aa6b4c552d6e"
+      "md5": "e6c4af0b766ab26d8f7ef3a9630293a5"
     },
     {
       "datei": "03_programmer.png",
@@ -59,7 +59,7 @@
           "beschriftung": "Bibliothek"
         }
       ],
-      "md5": "9efc84f5ebdb6cfae39df1615d25f1d4"
+      "md5": "2487c4eb71667708c1df1363c623b2ba"
     },
     {
       "datei": "04_vc.png",
@@ -70,7 +70,7 @@
         900
       ],
       "marken": [],
-      "md5": "d9fcfe85f8550f229f8ed3d545b5b0df"
+      "md5": "9eba8c565598322cea2e434d88f54de8"
     },
     {
       "datei": "05_playback.png",
@@ -81,7 +81,7 @@
         900
       ],
       "marken": [],
-      "md5": "b61e40c85efdcac5f2f2ba4544aace56"
+      "md5": "d9e854b590baaa5933a780ed72900382"
     },
     {
       "datei": "06_bpm.png",
@@ -92,7 +92,7 @@
         900
       ],
       "marken": [],
-      "md5": "9db5dea2baf2a393c342c107e8112aaf"
+      "md5": "e26de7cf4bfdcb8f4b18566122ca83bf"
     },
     {
       "datei": "07_buehne.png",
@@ -103,7 +103,7 @@
         900
       ],
       "marken": [],
-      "md5": "2f6c84ed972c3112220a40ee1a214d9d"
+      "md5": "35c85bb20d5c9a0c7dcc1e5680bd8a0b"
     }
   ]
 }

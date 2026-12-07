@@ -92,6 +92,9 @@ Dieser Pfad führt der Reihe nach durch die wichtigsten Anleitungen. Die Bilder 
 
 Danach nach Thema weiter: **[alle Anleitungen](docs/ANLEITUNGEN.md)**.
 
+Kurz und mit einem GIF je Ablauf: die **[Schritt-für-Schritt-Reihe](docs/ANLEITUNGEN.md#schritt-für-schritt-mit-gif)**
+— 32 kurze Anleitungen von Patch bis Handy-Konsole, auch als Vorlage für eigene Videos.
+
 **Erst einmal nur ansehen?** Das Windows-Setup bringt fünf fertige Demo-Shows mit:
 **Datei → Demo-Show öffnen** (Club-Nacht, Theater/Event, Große Bühnen-Show, Mega Arena,
 Laser- und Gobo-Test). Die Demo öffnet sich als neue, ungespeicherte Show — **Speichern**
@@ -555,7 +558,10 @@ Beispiel-Adressen in Anleitungen stammen aus `192.0.2.x`.
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml): Linux fährt die volle Suite
 segmentiert, Windows x64 einen Smoke-Test, Windows-ARM64 die volle Suite mit x64-Python
 (beobachtend). [`.github/workflows/windows-setup.yml`](.github/workflows/windows-setup.yml)
-baut `LightOS-Setup.exe` (PyInstaller + Inno Setup) samt Rauchtest der installierten exe.
+baut `LightOS-Setup.exe` (PyInstaller + Inno Setup) samt Rauchtest der installierten exe;
+[`.github/workflows/linux-paket.yml`](.github/workflows/linux-paket.yml) baut das
+Linux-Paket `lightos_<Version>_amd64.deb` (Vorabversion, noch kein Release) samt Rauchtest
+in einem frischen Ubuntu-Container.
 
 ### Projektstruktur
 

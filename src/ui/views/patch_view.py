@@ -16,11 +16,12 @@ from src.core.pixel_order import (ELEMENT_ROTATIONS, PIXEL_ORDERS,
                                   PIXEL_ORDER_LABELS,
                                   normalize_element_rotation,
                                   normalize_pixel_order)
-from src.core.app_state import (get_state, AppState, color_head_count,
+from src.core.app_state import (get_state, AppState, _geraet_geaendert_text, color_head_count,
                                  get_channels_for_patched, viz_model_for)
 from src.core.database import fixture_db as fdb
 from src.core.database.models import PatchedFixture
 from src.ui.widgets.fixture_browser import FixtureBrowserDialog, typ_anzeige
+from src.ui import dialog_hilfe
 
 TYPE_COLORS = {
     "moving_head": "#1a4a6e",
@@ -33,6 +34,7 @@ TYPE_COLORS = {
     "matrix":      "#3a2e0a",   # FM-13: Pixel-Panel (gold-orange, wie das Icon)
     "smoke":       "#2e2e2e",
     "hazer":       "#263030",
+    "screen":      "#0a2e3a",   # VJ-1: Bildschirm / Beamer
     "other":       "#222233",
 }
 
@@ -169,6 +171,55 @@ def _dmx_mitte_spin() -> QDoubleSpinBox:
     return sp
 
 
+class _AdressSpin(QSpinBox):
+    """FM-83 Nr. 3: DMX-Startadresse, die beim Tippen nichts verschluckt.
+
+    Vorher stand das Maximum direkt auf der hoechsten Startadresse
+    (``512 - Kanaele + 1``): bei 506 verwarf der Validator die dritte Ziffer
+    von „510“ still, aus 510 wurde 51 — und daraus ein Adresskonflikt. Jetzt
+    nimmt das Feld bis 999 an; die echte Grenze (``obergrenze``) meldet der
+    Dialog und klemmt beim Verlassen des Feldes bzw. beim Speichern sichtbar.
+    Die Pfeile gehen nie ueber die Grenze."""
+
+    EINGABE_MAX = 999
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._ober = 512
+        self.setRange(1, self.EINGABE_MAX)
+        self.editingFinished.connect(self.klemmen)
+
+    def setze_obergrenze(self, n: int) -> None:
+        self._ober = max(1, min(512, int(n)))
+
+    def obergrenze(self) -> int:
+        return self._ober
+
+    def maximum(self) -> int:
+        """Fuer Python-Aufrufer (Ziffernblock im Touch-Modus: „Bereich 1 …
+        N“, Taste „Max“) die ECHTE Grenze — nicht die Tipp-Grenze 999. Der
+        Qt-Validator liest das C++-Maximum und laesst weiter bis 999 zu."""
+        return self._ober
+
+    def zu_gross(self) -> bool:
+        return self.value() > self._ober
+
+    def klemmen(self) -> None:
+        if self.zu_gross():
+            self._geklemmt = True
+            self.setValue(self._ober)
+
+    def geklemmt_abholen(self) -> bool:
+        """Wurde seit der letzten Abfrage auf die Grenze geklemmt?"""
+        war = getattr(self, "_geklemmt", False)
+        self._geklemmt = False
+        return war
+
+    def stepBy(self, steps: int) -> None:
+        super().stepBy(steps)
+        self.klemmen()
+
+
 class PatchFixtureEditDialog(QDialog):
     """Dialog zum Bearbeiten eines gepatchten Geraets."""
 
@@ -224,8 +275,7 @@ class PatchFixtureEditDialog(QDialog):
         self._spin_universe.valueChanged.connect(self._validate)
         form.addRow("Universum:", self._spin_universe)
 
-        self._spin_address = QSpinBox()
-        self._spin_address.setRange(1, 512)
+        self._spin_address = _AdressSpin()
         self._spin_address.setValue(max(1, min(512, int(self._fixture.address))))
         self._spin_address.valueChanged.connect(self._validate)
         form.addRow("DMX-Adresse:", self._spin_address)
@@ -424,6 +474,17 @@ class PatchFixtureEditDialog(QDialog):
         # ("Pixel Flip"). Nur fuer Matrix-Panels: bei allem anderen gibt es keine
         # Pixel-Reihenfolge, ein Feld dort waere eine Behauptung.
         self._combo_pixel_order = None
+        # FM-21 (a): kennt das Profil die Rasterform (passend zur Kopfzahl),
+        # legt LightOS die Auto-Gruppe gleich als Rechteck mit Nummerierung und
+        # Montage an — dann sagen Hinweis und Tooltip das statt „bleibt 1xN“.
+        try:
+            from src.core.app_state import kopf_rasterform
+            _form = kopf_rasterform(self._fixture, _heads)
+        except Exception:
+            _form = None
+        _form_bekannt = _form is not None
+        _hat_auto = str(getattr(self._fixture, "head_mode", "auto")
+                        or "auto") != "single"
         if (getattr(self._fixture, "fixture_type", "") or "") == "matrix":
             self._combo_pixel_order = QComboBox()
             for _key in PIXEL_ORDERS:
@@ -447,12 +508,24 @@ class PatchFixtureEditDialog(QDialog):
                 # schritt hier drin und der ganze Absatz nur bei >= 2 Koepfen: bei
                 # einem Kopf gaebe es weder das Menue noch das Raster, der Satz
                 # waere eine Behauptung ueber etwas, das dieses Geraet nicht hat.
-                _tip += (
-                    "\n\nAm GERAET wirkt die Wahl erst ueber ein Raster, das mit\n"
-                    "ihr gebaut wurde: das Geraet als GANZES in eine Rasterzelle,\n"
-                    "dann Rechtsklick → „aufteilen …“ → „als Block…“. Sonst laeuft\n"
-                    "ein horizontales Lauflicht dort weiter im Zickzack, obwohl die\n"
-                    "3D-Vorschau bereits umspringt.")
+                if _form_bekannt:
+                    # FM-21 (a): mit hinterlegter Rasterform baut LightOS die
+                    # Auto-Gruppe selbst mit dieser Wahl — und fragt beim
+                    # Speichern, ob eine vorhandene neu aufgebaut werden soll.
+                    _tip += (
+                        "\n\nAm GERAET wirkt die Wahl ueber das Raster der Gruppe,\n"
+                        "die der Matrix-Effekt benutzt. Die automatische Gruppe\n"
+                        "„… · Köpfe“ wird damit gebaut; nach einer Aenderung fragt\n"
+                        "LightOS beim Speichern, ob sie neu aufgebaut werden soll.\n"
+                        "Fuer eigene Gruppen: das Geraet als GANZES in eine\n"
+                        "Rasterzelle, dann Rechtsklick → „aufteilen …“ → „als Block…“.")
+                else:
+                    _tip += (
+                        "\n\nAm GERAET wirkt die Wahl erst ueber ein Raster, das mit\n"
+                        "ihr gebaut wurde: das Geraet als GANZES in eine Rasterzelle,\n"
+                        "dann Rechtsklick → „aufteilen …“ → „als Block…“. Sonst laeuft\n"
+                        "ein horizontales Lauflicht dort weiter im Zickzack, obwohl die\n"
+                        "3D-Vorschau bereits umspringt.")
             self._combo_pixel_order.setToolTip(_tip)
             form.addRow("Pixel-Reihenfolge:", self._combo_pixel_order)
 
@@ -531,15 +604,36 @@ class PatchFixtureEditDialog(QDialog):
             # Dinge, die es nicht gibt. Darum `_heads >= 2`: das ist genau die
             # Schwelle, ab der `_build_cell_menu` das Aufteilen anbietet.
             if _heads >= 2:
-                _hinweis = QLabel(
-                    "Wirkt in der 3D-Vorschau — und am Gerät erst über ein "
-                    "Raster, das damit gebaut wurde: Tab „Fixture-Gruppen“, das "
-                    "Gerät als GANZES auf eine Rasterzelle ziehen (in der beim "
-                    "Patchen angelegten Gruppe „… · Köpfe“ steht in jeder Zelle "
-                    "nur EIN Kopf — dort erst Rechtsklick → „… zu einer Zelle "
-                    "zusammenfassen“), dann Rechtsklick auf diese Zelle → "
-                    "„aufteilen …“ → „als Block…“. Die Gruppe „… · Köpfe“ selbst "
-                    "bleibt EINE Reihe und ändert sich dadurch nicht.")
+                # FM-21 (a): drei ehrliche Fassungen. Mit hinterlegter
+                # Rasterform folgt die Auto-Gruppe der Wahl selbst; ohne Form
+                # bleibt sie EINE Reihe; bei „Als EINE Lampe“ gibt es keine
+                # Auto-Gruppe — dann wird sie auch nicht erwaehnt.
+                _weg = ("Tab „Fixture-Gruppen“, das Gerät als GANZES auf eine "
+                        "Rasterzelle ziehen{zwischen}, dann Rechtsklick auf "
+                        "diese Zelle → „aufteilen …“ → „als Block…“.")
+                _zwischen = (" (in der beim Patchen angelegten Gruppe „… · Köpfe“ "
+                             "steht in jeder Zelle nur EIN Kopf — dort erst "
+                             "Rechtsklick → „… zu einer Zelle zusammenfassen“)")
+                if not _hat_auto:
+                    _text = ("Wirkt in der 3D-Vorschau — und am Gerät erst über "
+                             "ein Raster, das damit gebaut wurde: "
+                             + _weg.format(zwischen=""))
+                elif _form_bekannt:
+                    _text = (
+                        "Wirkt in der 3D-Vorschau und in der beim Patchen "
+                        f"angelegten Gruppe „… · Köpfe“: LightOS legt sie als "
+                        f"{_form[0]} × {_form[1]}-Raster nach Pixel-Reihenfolge "
+                        "und Montage an und fragt nach einer Änderung beim "
+                        "Speichern, ob sie neu aufgebaut werden soll. Für ein "
+                        "eigenes Raster: " + _weg.format(zwischen=_zwischen))
+                else:
+                    _text = ("Wirkt in der 3D-Vorschau — und am Gerät erst über "
+                             "ein Raster, das damit gebaut wurde: "
+                             + _weg.format(zwischen=_zwischen)
+                             + " Die Gruppe „… · Köpfe“ selbst bleibt EINE Reihe "
+                             "(für dieses Gerät ist keine Rasterform hinterlegt) "
+                             "und ändert sich dadurch nicht.")
+                _hinweis = QLabel(_text)
                 _hinweis.setWordWrap(True)
                 _hinweis.setStyleSheet("color:#8b949e;")
                 form.addRow("", _hinweis)
@@ -568,9 +662,11 @@ class PatchFixtureEditDialog(QDialog):
             _btn_restore.setToolTip(
                 "Legt die Pro-Kopf-Matrix-Gruppe für dieses Gerät (wieder) an.\n"
                 "Wirkt SOFORT (unabhängig von „Speichern\"/„Abbrechen\" unten).\n"
-                "Idempotent und nicht-destruktiv: existiert bereits eine Gruppe,\n"
-                "die diese Köpfe adressiert, bleibt sie unverändert — es entsteht\n"
-                "kein Duplikat.")
+                "Idempotent: existiert bereits eine Gruppe, die diese Köpfe\n"
+                "adressiert, entsteht kein Duplikat. Weicht die automatische\n"
+                "Gruppe vom Raster ab, das LightOS heute anlegen würde (gespeicherte\n"
+                "Pixel-Reihenfolge/Montage/Rasterform), fragt LightOS, ob sie neu\n"
+                "aufgebaut werden soll — „Nein\" lässt sie unverändert.")
             _btn_restore.clicked.connect(self._restore_head_group)
             _row.addWidget(self._lbl_head_group, 1)
             _row.addWidget(_btn_restore)
@@ -619,9 +715,25 @@ class PatchFixtureEditDialog(QDialog):
         self._lbl_channels.setText(str(ch_count))
 
         max_start = max(1, 512 - ch_count + 1)
-        self._spin_address.setMaximum(max_start)
-        if self._spin_address.value() > max_start:
-            self._spin_address.setValue(max_start)
+        self._spin_address.setze_obergrenze(max_start)
+        hinweis = ""
+        if self._spin_address.zu_gross():
+            # FM-83: beim Tippen nicht klemmen (sonst verschwindet die
+            # Ziffer), sondern sagen, wo die Grenze liegt; ausserhalb des
+            # Feldes (Moduswechsel, Feld verlassen) sichtbar klemmen.
+            if not self._spin_address.hasFocus():
+                self._spin_address.blockSignals(True)
+                self._spin_address.klemmen()
+                self._spin_address.blockSignals(False)
+            else:
+                self._lbl_warn.setText(
+                    f"DMX-Adresse höchstens {max_start} ({ch_count} Kanäle, das "
+                    f"Universum endet bei 512) — wird beim Verlassen des Feldes "
+                    f"begrenzt.")
+                return
+        if self._spin_address.geklemmt_abholen():
+            hinweis = (f"DMX-Adresse auf höchstens {max_start} begrenzt "
+                       f"({ch_count} Kanäle, das Universum endet bei 512). ")
 
         # Netzwerk-Laser belegen keinen DMX-Adressraum -> kein Konflikt.
         if self._network_protocol_selected():
@@ -634,20 +746,39 @@ class PatchFixtureEditDialog(QDialog):
             ch_count,
             exclude_fid=self._fixture.fid,
         )
-        if conflicts:
+        mischung = self._mischung_grund(self._spin_universe.value())
+        if mischung:
+            # VJ-1e: Bildschirm und Lampen nie im selben Universum.
+            self._lbl_warn.setText(hinweis + mischung)
+        elif conflicts:
             self._lbl_warn.setText(
-                "Adresskonflikt mit FID: " + ", ".join(str(fid) for fid in sorted(conflicts))
+                hinweis + "Adresskonflikt mit FID: "
+                + ", ".join(str(fid) for fid in sorted(conflicts))
             )
         else:
-            self._lbl_warn.setText("")
+            self._lbl_warn.setText(hinweis.strip())
+
+    def _mischung_grund(self, universe: int) -> str:
+        """VJ-1e: leer = erlaubt, sonst warum dieses Universum nicht geht."""
+        from src.core.vj.bildschirm_profil import ist_bildschirm, mischung_grund
+        return mischung_grund(self._state.get_patched_fixtures(), universe,
+                              ist_bildschirm(self._fixture),
+                              exclude_fid=self._fixture.fid)
 
     def _on_accept(self):
         mode_name, ch_count = self._selected_mode_and_channels()
         label = (self._edit_label.text() or "").strip() or self._fixture.label
         universe = self._spin_universe.value()
+        self._spin_address.klemmen()            # FM-83: nie ueber 512 hinaus
         address = self._spin_address.value()
 
         network = self._network_protocol_selected()
+        mischung = "" if network else self._mischung_grund(universe)
+        if mischung:
+            # VJ-1e: harte Sperre (kein „trotzdem“) — eine Lampe im
+            # Bildschirm-Universum bliebe stumm dunkel.
+            QMessageBox.warning(self, "Universum nicht möglich", mischung)
+            return
         conflicts = [] if network else self._state.check_address_conflict(
             universe, address, ch_count, exclude_fid=self._fixture.fid
         )
@@ -775,7 +906,50 @@ class PatchFixtureEditDialog(QDialog):
             state.create_head_matrix_group(bound if bound is not None else self._fixture)
         except Exception as e:
             print(f"[patch] Kopf-Matrix-Gruppe wiederherstellen: {e}")
+        # FM-21: steht die Auto-Gruppe schon da, aber in einem anderen Raster
+        # als die Automatik heute baute (alte 1xN-Gruppe, Rasterform erst im
+        # Profil nachgetragen), hier dieselbe Rueckfrage wie nach dem Speichern.
+        if fid is not None:
+            auto_kopfgruppe_nachfragen(self, state, fid)
         self._update_head_group_status()
+
+
+def auto_kopfgruppe_frage(name: str, unveraendert: bool) -> str:
+    """FM-21: Text der Rueckfrage. Wurde die Gruppe nicht umgebaut, reicht die
+    kurze Fassung; sonst wird gesagt, was verloren geht."""
+    text = f"Die automatische Gruppe „{name}“ neu aufbauen?"
+    if unveraendert:
+        return (text + "\n\nSie wird nach der neuen Pixel-Reihenfolge, "
+                "Montage bzw. Rasterform angeordnet.")
+    return text + " Eigene Änderungen an dieser Gruppe gehen dabei verloren."
+
+
+def auto_kopfgruppe_nachfragen(parent, state, fid, alt_soll=None) -> bool:
+    """FM-21 (Entscheidung 17.11.2026): weicht die Auto-Gruppe „… · Köpfe“
+    nach einer Aenderung von Nummerierung, Montage oder Rasterform vom neu
+    berechneten Raster ab, FRAGEN — „Nein“ ist vorgewaehlt und laesst alles,
+    wie es ist. Bei „Ja“ baut der Kern das Raster neu (eigener
+    Rueckgaengig-Schritt; der Aufrufer fasst ihn mit der Feldaenderung
+    zusammen). Rueckgabe: ob neu aufgebaut wurde."""
+    try:
+        befund = state.auto_kopfgruppe_abweichung(fid, alt_soll)
+    except Exception as e:
+        print(f"[patch] Auto-Gruppe pruefen: {e}")
+        return False
+    if not befund:
+        return False
+    antwort = QMessageBox.question(
+        parent, "Automatische Gruppe neu aufbauen?",
+        auto_kopfgruppe_frage(befund.get("name", ""), befund.get("unveraendert", False)),
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+        QMessageBox.StandardButton.No)
+    if antwort != QMessageBox.StandardButton.Yes:
+        return False
+    try:
+        return bool(state.auto_kopfgruppe_neu_aufbauen(fid))
+    except Exception as e:
+        print(f"[patch] Auto-Gruppe neu aufbauen: {e}")
+        return False
 
 
 class PatchView(QWidget):
@@ -831,6 +1005,12 @@ class PatchView(QWidget):
             "Fixture Generator: eigenes Geräte-Profil grafisch anlegen "
             "(Modi, Kanäle, Bereiche, Live-Test) und in die Bibliothek speichern.")
         btn_generator.clicked.connect(self._open_generator)
+        # FM-80: eigene LED-Matrix gefuehrt anlegen (und gleich patchen).
+        btn_matrix = QPushButton("LED-Matrix…")
+        btn_matrix.setToolTip(
+            "LED-Matrix-Assistent: Pixel, Fläche, Bauform, Kanalformat und "
+            "Verdrahtung angeben — legt das Profil an und patcht es auf Wunsch.")
+        btn_matrix.clicked.connect(self._open_matrix_assistent)
 
         # UI-ADDRCONFLICT: aus dem Hinweis wird ein Weg. Vorher war die Meldung
         # eine Sackgasse — sie sagte DASS es klemmt, aber nicht welche Geraete
@@ -853,6 +1033,7 @@ class PatchView(QWidget):
         toolbar.addWidget(self._import_knopf())   # IMP-1
         toolbar.addWidget(btn_autopatch)
         toolbar.addWidget(btn_generator)
+        toolbar.addWidget(btn_matrix)
         toolbar.addStretch()
         toolbar.addWidget(self._lbl_conflict)
         layout.addLayout(toolbar)
@@ -950,7 +1131,7 @@ class PatchView(QWidget):
         aufbauen — die Adressen koennen sich geaendert haben."""
         try:
             from src.ui.widgets.address_conflict_dialog import AddressConflictDialog
-            AddressConflictDialog(self._state, self).exec()
+            dialog_hilfe.ausfuehren(AddressConflictDialog(self._state, self))
         except Exception as e:
             print(f"[patch_view] Konflikt-Dialog fehlgeschlagen: {e}")
         self._refresh_table()
@@ -970,33 +1151,54 @@ class PatchView(QWidget):
 
     def _add_fixture(self):
         dlg = FixtureBrowserDialog(self._state.next_fid(), self)
-        if not dlg.exec():
-            return
-        # FM-39: Meldung VOR dem Patchen bauen — nach add_fixture sind die
-        # Objekte von der Sitzung geloest, ein Lesen von ``label`` wirft dann.
-        gerollt = getattr(dlg, "gerollt", [])
-        zeilen = []
-        if gerollt and dlg.result_fixture:
-            alle = [dlg.result_fixture] + list(getattr(dlg, "extra_fixtures", []))
-            zeilen = [f"• {alle[i].label}: Universum {alle[i].universe}, Adresse 1"
-                      for i in gerollt if i < len(alle)]
-        if dlg.result_fixture:
-            self._state.add_fixture(dlg.result_fixture)
-            for extra in getattr(dlg, "extra_fixtures", []):
-                self._state.add_fixture(extra)
-        skipped = getattr(dlg, "skipped_count", 0)
-        if skipped:
-            QMessageBox.warning(
-                self, "Nicht alle Geräte gepatcht",
-                f"{skipped} Gerät(e) konnten nicht gepatcht werden — "
-                "ab Universum 32 war kein Platz mehr.")
-        # FM-39: ein Ausweichen ins naechste Universe nicht still passieren lassen.
-        if zeilen:
-            QMessageBox.information(
-                self, "Ins nächste Universum verschoben",
-                "Diese Geräte hätten über Kanal 512 hinausgereicht und liegen "
-                "deshalb im nächsten Universum:\n\n" + "\n".join(zeilen[:12])
-                + (f"\n… und {len(zeilen) - 12} weitere" if len(zeilen) > 12 else ""))
+        with dialog_hilfe.offen(dlg):
+            if not dlg.exec():
+                return
+            # FM-39: Meldung VOR dem Patchen bauen — nach add_fixture sind die
+            # Objekte von der Sitzung geloest, ein Lesen von ``label`` wirft dann.
+            gerollt = getattr(dlg, "gerollt", [])
+            zeilen = []
+            if gerollt and dlg.result_fixture:
+                alle = [dlg.result_fixture] + list(getattr(dlg, "extra_fixtures", []))
+                zeilen = [f"• {alle[i].label}: Universum {alle[i].universe}, Adresse 1"
+                          for i in gerollt if i < len(alle)]
+            if dlg.result_fixture:
+                neu = [dlg.result_fixture] + list(getattr(dlg, "extra_fixtures", []))
+                grund = self._mischung_neuer(neu)
+                if grund:
+                    QMessageBox.warning(self, "Universum nicht möglich", grund)
+                    return
+                self._state.add_fixture(dlg.result_fixture)
+                for extra in getattr(dlg, "extra_fixtures", []):
+                    self._state.add_fixture(extra)
+            skipped = getattr(dlg, "skipped_count", 0)
+            if skipped:
+                QMessageBox.warning(
+                    self, "Nicht alle Geräte gepatcht",
+                    f"{skipped} Gerät(e) konnten nicht gepatcht werden — "
+                    "ab Universum 32 war kein Platz mehr.")
+            # FM-39: ein Ausweichen ins naechste Universe nicht still passieren lassen.
+            if zeilen:
+                QMessageBox.information(
+                    self, "Ins nächste Universum verschoben",
+                    "Diese Geräte hätten über Kanal 512 hinausgereicht und liegen "
+                    "deshalb im nächsten Universum:\n\n" + "\n".join(zeilen[:12])
+                    + (f"\n… und {len(zeilen) - 12} weitere" if len(zeilen) > 12 else ""))
+
+    def _mischung_neuer(self, neu) -> str:
+        """VJ-1e: Mischpruefung fuer neu zu patchende Geraete (auch
+        untereinander). Leer = erlaubt."""
+        from src.core.vj.bildschirm_profil import ist_bildschirm, mischung_grund
+        bisher = list(self._state.get_patched_fixtures())
+        for f in neu:
+            if (getattr(f, "protocol", "dmx") or "dmx") != "dmx":
+                continue
+            grund = mischung_grund(bisher, f.universe, ist_bildschirm(f),
+                                   exclude_fid=-10**9)
+            if grund:
+                return grund
+            bisher.append(f)
+        return ""
 
     # ── IMP-1: Patch aus einer Tabelle ──────────────────────────────────────
     def _import_knopf(self) -> QPushButton:
@@ -1056,15 +1258,22 @@ class PatchView(QWidget):
                                 f"Generator konnte nicht geladen werden:\n{e}")
             return
         dlg = FixtureGeneratorDialog(self)
-        if dlg.exec() and dlg.saved_id is not None:
-            self._refresh_table()
-            # FM-71: Erfolg nicht-modal in der Statuszeile (statt Meldungsbox).
-            meldung = getattr(dlg, "gespeichert_meldung", "")
-            if meldung:
-                try:
-                    self.window().statusBar().showMessage(meldung, 6000)
-                except Exception:
-                    pass
+        with dialog_hilfe.offen(dlg):
+            if dlg.exec() and dlg.saved_id is not None:
+                self._refresh_table()
+                # FM-71: Erfolg nicht-modal in der Statuszeile (statt Meldungsbox).
+                meldung = getattr(dlg, "gespeichert_meldung", "")
+                if meldung:
+                    try:
+                        self.window().statusBar().showMessage(meldung, 6000)
+                    except Exception:
+                        pass
+
+    def _open_matrix_assistent(self):
+        """FM-80: LED-Matrix-Assistent mit „gleich patchen“."""
+        from src.ui.widgets.led_matrix_assistent import assistent_oeffnen
+        assistent_oeffnen(self, state=self._state,
+                          nach_speichern=lambda _pid: self._refresh_table())
 
     def _fid_at_row(self, row: int) -> int | None:
         """FID der angezeigten Zeile (aus den Item-Daten, nicht positionsbasiert)."""
@@ -1111,24 +1320,25 @@ class PatchView(QWidget):
             return
         default_offset = max((s.channel_count for s in sources), default=1)
         dlg = CopyWithOffsetDialog(default_offset, self)
-        if not dlg.exec():
-            return
-        count, offset = dlg.count(), dlg.offset()
-        made = skipped = 0
-        for src in sources:
-            # next_fid() je Quelle frisch lesen: nach den Kopien der vorigen Quelle
-            # ist die naechste freie fid bereits weitergewandert.
-            specs, sk = plan_offset_copies(src, count, offset, self._state.next_fid())
-            skipped += sk
-            for spec in specs:
-                self._state.add_fixture(
-                    _copy_fixture(src, spec["fid"], spec["universe"], spec["address"]))
-                made += 1
-        if skipped:
-            QMessageBox.warning(
-                self, "Mit Offset kopieren",
-                f"{made} Kopie(n) angelegt, {skipped} übersprungen "
-                "(Adresse läge außerhalb 1–512).")
+        with dialog_hilfe.offen(dlg):
+            if not dlg.exec():
+                return
+            count, offset = dlg.count(), dlg.offset()
+            made = skipped = 0
+            for src in sources:
+                # next_fid() je Quelle frisch lesen: nach den Kopien der vorigen Quelle
+                # ist die naechste freie fid bereits weitergewandert.
+                specs, sk = plan_offset_copies(src, count, offset, self._state.next_fid())
+                skipped += sk
+                for spec in specs:
+                    self._state.add_fixture(
+                        _copy_fixture(src, spec["fid"], spec["universe"], spec["address"]))
+                    made += 1
+            if skipped:
+                QMessageBox.warning(
+                    self, "Mit Offset kopieren",
+                    f"{made} Kopie(n) angelegt, {skipped} übersprungen "
+                    "(Adresse läge außerhalb 1–512).")
 
     def _auto_patch(self):
         fixtures = self._state.get_patched_fixtures()
@@ -1172,19 +1382,37 @@ class PatchView(QWidget):
         if fixture is None:
             return
         dlg = PatchFixtureEditDialog(self._state, fixture, self)
-        if dlg.exec() and dlg.result_updates:
-            self._state.update_fixture(fixture.fid, **dlg.result_updates)
-            # FM-HEADLAYOUT: Modus „Köpfe einzeln" -> Kopf-Matrix-Gruppe NACH dem
-            # Persistieren aus dem FRISCHEN Patch-Objekt anlegen (Label/Modus/
-            # Kanalzahl sind dann aktuell; idempotent, nicht-destruktiv).
-            if getattr(dlg, "wants_head_group", False):
-                fresh = next((f for f in self._state.get_patched_fixtures()
-                              if f.fid == fid), None)
-                if fresh is not None:
-                    try:
-                        self._state.create_head_matrix_group(fresh)
-                    except Exception as e:
-                        print(f"[patch] Kopf-Matrix-Gruppe anlegen: {e}")
+        with dialog_hilfe.offen(dlg):
+            if dlg.exec() and dlg.result_updates:
+                # FM-21: das Soll-Raster der Auto-Gruppe VOR der Aenderung —
+                # nur so laesst sich danach sagen, ob die Aenderung es
+                # verschoben hat und ob die Gruppe noch die alte Automatik ist.
+                try:
+                    alt_soll = self._state.kopfgruppe_soll(fixture)
+                except Exception:
+                    alt_soll = None
+                # Feldaenderung und ggf. Neuaufbau = EIN Rueckgaengig-Schritt.
+                try:
+                    from src.core.undo import get_undo_stack
+                    schritt = get_undo_stack().gruppe(_geraet_geaendert_text(
+                        getattr(fixture, 'label', '')))
+                except Exception:
+                    schritt = nullcontext()
+                with schritt:
+                    self._state.update_fixture(fixture.fid, **dlg.result_updates)
+                    # FM-HEADLAYOUT: Modus „Köpfe einzeln" -> Kopf-Matrix-Gruppe NACH dem
+                    # Persistieren aus dem FRISCHEN Patch-Objekt anlegen (Label/Modus/
+                    # Kanalzahl sind dann aktuell; idempotent, nicht-destruktiv).
+                    if getattr(dlg, "wants_head_group", False):
+                        fresh = next((f for f in self._state.get_patched_fixtures()
+                                      if f.fid == fid), None)
+                        if fresh is not None:
+                            try:
+                                self._state.create_head_matrix_group(fresh)
+                            except Exception as e:
+                                print(f"[patch] Kopf-Matrix-Gruppe anlegen: {e}")
+                    if alt_soll is not None:
+                        auto_kopfgruppe_nachfragen(self, self._state, fid, alt_soll)
 
     def _profil_id_an_zeile(self, row: int) -> int | None:
         """UI-74: Profil-ID des gepatchten Geraets in Zeile ``row``."""
@@ -1220,7 +1448,25 @@ class PatchView(QWidget):
             text = ("Klonen auf …" if len(quellen) == 1
                     else f"{len(quellen)} Geräte klonen auf …")
             eintraege.append((text, lambda: self._klonen(quellen)))
+            # VJ-1e: Bildschirm-Fixture -> Ausgabe an/aus und Einstellungen.
+            eintraege.extend(self._bildschirm_eintraege(fid))
         return eintraege
+
+    def _bildschirm_eintraege(self, fid: int) -> list[tuple]:
+        from src.core.vj.bildschirm_profil import ist_bildschirm
+        fx = next((f for f in self._state.get_patched_fixtures()
+                   if f.fid == fid), None)
+        fenster = self.window()
+        if fx is None or not ist_bildschirm(fx) or not hasattr(fenster, "vj_steuerung"):
+            return []
+        st = fenster.vj_steuerung()
+        an = st.ist_an(fid)
+        return [
+            ("Bildschirm-Ausgabe aus" if an else "Bildschirm-Ausgabe an",
+             lambda: st.umschalten(fid)),
+            ("Bildschirm einstellen…",
+             lambda: fenster.vj_bildschirme_oeffnen(fid)),
+        ]
 
     def _kontextmenue(self, pos):
         row = self._table.rowAt(pos.y())

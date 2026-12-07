@@ -8,6 +8,7 @@ from .universe import Universe
 from .enttec_pro import EnttecPro, _port_key
 from .artnet import ArtNetSender
 from .sacn import SACNSender
+from .ddp import DDPStrom, DDPTeil
 
 
 def _gleicher_enttec_port(a, b) -> bool:
@@ -68,7 +69,7 @@ class GesperrteAusgabe:
         return False
 
     def grund_kurz(self) -> str:
-        return "STAB-39: echte Ausgabe nur aus der App (main.py)"
+        return "Probelauf: echte Ausgabe gesperrt (STAB-39)"
 
     def close(self) -> None:
         return None
@@ -197,6 +198,8 @@ ZUSTAND_SENDET = "sendet"
 ZUSTAND_TOT = "tot"
 ZUSTAND_VERBINDET = "verbindet"
 ZUSTAND_UNBEKANNT = "unbekannt"
+#: VJ-1: Bildschirm-Universum — eingetragen, aber nie gesendet (virtuell).
+ZUSTAND_BILDSCHIRM = "virtuell (Bildschirm)"
 
 
 def geraet_zustand(dev) -> str:
@@ -346,6 +349,9 @@ class OutputManager:
         # Slot (Widget-ID), damit sich mehrere Submaster nicht ueberschreiben.
         self._submasters: dict = {}
         self._sacn_outputs: dict[int, SACNSender] = {}  # universe → sender
+        # OUT-82: DDP (z. B. WLED). universe → DDPTeil; Universen mit derselben
+        # Ziel-IP teilen sich EINEN DDPStrom (ein Bild, ein Push).
+        self._ddp_outputs: dict[int, DDPTeil] = {}
         # OUT-03: pro internem Universum eine optionale, explizit konfigurierte
         # EXTERNE Universe-Nummer fuer Art-Net/sACN. Fehlt ein Eintrag, gilt der
         # abwaertskompatible Default (Art-Net = num-1, sACN = num). {internal:int
@@ -428,6 +434,12 @@ class OutputManager:
         # Pfad 44 Mal pro Sekunde laeuft und ein Lock hier den Frame-Takt
         # belasten wuerde, ohne dass ein Leser mehr davon haette.
         self._sende_fehler: dict[tuple[str, int], _Sendezaehler] = {}
+        # VJ-1: Bildschirm-Universen (ein ``screen`` ist darin gepatcht). Sie
+        # gehen auf KEINEM Ausgabeweg hinaus — die Bildschirm-Steuerwerte
+        # wuerden sonst als DMX/Art-Net-Broadcast ein echtes Rig treffen. Vom
+        # AppState aus dem Patch gesetzt (_rebuild_render_plan); immer als
+        # Ganzes ersetzt (frozenset), der Ausgabe-Thread liest ohne Sperre.
+        self._bildschirm_universen: frozenset = frozenset()
 
     # ── Grand Master ─────────────────────────────────────────────────────────
 
@@ -861,6 +873,19 @@ class OutputManager:
             reg = self._udmx_outputs = {}
         return reg
 
+    def _ddp_tabelle(self) -> dict:
+        """OUT-82: DDP-Tabelle (Lazy-Init fuer per ``__new__`` gebaute Manager)."""
+        reg = getattr(self, "_ddp_outputs", None)
+        if reg is None:
+            reg = self._ddp_outputs = {}
+        return reg
+
+    @staticmethod
+    def _weg_ddp(dev):
+        """OUT-82: ein DDP-Teil ist ein eigener Weg — Ziel-IP plus Offset."""
+        return ("ddp", str(getattr(dev, "target_ip", "") or ""),
+                int(getattr(dev, "offset", 0) or 0))
+
     @staticmethod
     def _weg_netz(protokoll: str, univ_num: int, ext):
         """Art-Net ``n-1`` und sACN ``n`` sind fuer LightOS dasselbe Universum
@@ -896,6 +921,9 @@ class OutputManager:
             wege.append(self._weg_netz("artnet", univ_num, ext))
         if dict(getattr(self, "_sacn_outputs", None) or {}).get(univ_num) is not None:
             wege.append(self._weg_netz("sacn", univ_num, ext))
+        ddp = dict(getattr(self, "_ddp_outputs", None) or {}).get(univ_num)
+        if ddp is not None:
+            wege.append(self._weg_ddp(ddp))          # OUT-82
         return wege
 
     def _estop_wege_nachfuehren(self):
@@ -988,6 +1016,42 @@ class OutputManager:
         """
         return self._display_frame.get(universe)
 
+    # ── VJ-1: Bildschirm-Universen ───────────────────────────────────────────
+
+    def setze_bildschirm_universen(self, universen) -> None:
+        """VJ-1: diese Universen gehen auf KEINEN Ausgabeweg (Enttec, uDMX,
+        Art-Net, sACN, DDP), auch nicht im Schlussbild. Ihr Display-Frame
+        wird weiter gerechnet — daraus liest der Bildschirm."""
+        neu = set()
+        for u in universen or ():
+            try:
+                neu.add(int(u))
+            except (TypeError, ValueError):
+                continue
+        self._bildschirm_universen = frozenset(neu)
+
+    def bildschirm_universen(self) -> frozenset:
+        return getattr(self, "_bildschirm_universen", frozenset())
+
+    def ist_bildschirm_universum(self, universe: int) -> bool:
+        """Gesperrt — live ODER (im Lade-Fenster) vom Ladebeginn. Waehrend
+        des Ladens ist der Patch kurz leer; die Sperre darf dann nicht fallen,
+        das eingefrorene Bild traegt noch die Bildschirm-Werte."""
+        if universe in getattr(self, "_bildschirm_universen", ()):
+            return True
+        lade = getattr(self, "_lade", None)
+        if lade is not None and len(lade[1]) > 6:
+            return universe in lade[1][6]
+        return False
+
+    def _bildschirm_abgelehnt(self, universe: int, weg: str) -> None:
+        """VJ-1, zweite Schicht: ``add_*`` auf einem Bildschirm-Universum
+        lehnt ab (die erste Schicht sitzt in ``_send_all``)."""
+        if self.ist_bildschirm_universum(int(universe)):
+            raise ValueError(
+                f"Universum {universe} ist ein Bildschirm-Universum — dort wird "
+                f"kein {weg}-Ausgang eingerichtet (es geht nie auf ein Kabel).")
+
     def sendet_wirklich(self, universe: int) -> bool:
         """OUT-52: Geht der Frame dieses Universums an IRGENDEIN Geraet?
 
@@ -996,10 +1060,16 @@ class OutputManager:
         registrierter Adapter auch wirklich sendet, beantwortet
         :meth:`ausgabe_status` (OUT-51); hier geht es nur um „gibt es
         ueberhaupt einen Ausgang".
+
+        VJ-1: ein Bildschirm-Universum sendet nie (``False``), auch wenn ein
+        Adapter dafuer eingetragen ist.
         """
+        if self.ist_bildschirm_universum(universe):
+            return False
         return any(universe in reg for reg in
                    (self._enttec_outputs, self._artnet_outputs,
-                    self._sacn_outputs, self._udmx_tabelle()))
+                    self._sacn_outputs, self._udmx_tabelle(),
+                    self._ddp_tabelle()))
 
     # ── OUT-51: Sendefehler buchen und auslesen ──────────────────────────────
 
@@ -1122,11 +1192,27 @@ class OutputManager:
         gruppen = (("Enttec", dict(self._enttec_outputs)),
                    ("Art-Net", dict(self._artnet_outputs)),
                    ("sACN", dict(self._sacn_outputs)),
-                   ("uDMX", dict(self._udmx_tabelle())))
+                   ("uDMX", dict(self._udmx_tabelle())),
+                   ("DDP", dict(self._ddp_tabelle())))
         paare = [(weg, u, dev) for weg, reg in gruppen
                  for u, dev in sorted(reg.items())]
         anhaltend = {(p["weg"], p["universum"]): p for p in self.sende_probleme()}
         for weg, universum, dev in paare:
+            if self.ist_bildschirm_universum(universum):
+                # VJ-1: eingetragen, aber gesperrt — ehrlich sagen, dass
+                # hier nichts hinausgeht (kein gruener Haken).
+                raus.append({
+                    "universum": universum, "weg": weg,
+                    "ziel": str(getattr(dev, "port", "") or
+                                getattr(dev, "target_ip", "") or
+                                getattr(dev, "_target_ip", "") or ""),
+                    # None = keine Erfolgs- und keine Ausfallmeldung: hier
+                    # geht bewusst nichts hinaus (kein Alarm, kein Haken).
+                    "verbunden": None, "problem": "",
+                    "zustand": ZUSTAND_BILDSCHIRM,
+                    "hinweis": "virtuell (Bildschirm) — wird nicht gesendet",
+                    "seriennr": ""})
+                continue
             problem = anhaltend.get((weg, universum))
             verbunden = geraet_verbunden(dev)
             if problem is not None:
@@ -1145,6 +1231,25 @@ class OutputManager:
                         problem_text = str(f() or "")
                     except Exception:
                         problem_text = ""
+            if weg == "Enttec":
+                # OUT-83: hat die Port-Pruefung beim Anlegen den Port als
+                # belegt gemeldet (Windows, exklusiv), nennt das Banner DAS
+                # statt „Adapter nicht verbunden“ — sonst sucht der Bediener
+                # am USB-Kabel. Sendet der Ausgang wieder, ist der Befund alt.
+                try:
+                    from . import port_check as _pc
+                    # Schluessel ist der KONFIGURIERTE Port — mit ihm hat
+                    # ``_make_enttec_device`` die Pruefung gerufen. ``port``
+                    # kann beim In-Prozess-EnttecPro einem Dongle an eine
+                    # andere Nummer gefolgt sein (OUT-80/SERIAL-02).
+                    port = str(getattr(dev, "konfig_port", "") or
+                               getattr(dev, "port", "") or "")
+                    if verbunden is True:
+                        _pc.vergiss_belegt(port)
+                    elif not problem_text and verbunden is False:
+                        problem_text = _pc.belegt_grund(port)
+                except Exception:                        # noqa: BLE001
+                    pass                                 # Anzeige stoert nie
             # OUT-66 (Review 2): Hinweis ohne Ausfall (z. B. „anderer Enttec
             # uebernommen“) — informativ, kein Problem und kein Alarm.
             hinweis = self._enttec_hinweis(dev) if weg == "Enttec" else ""
@@ -1263,7 +1368,8 @@ class OutputManager:
                       getattr(self, "_ziel_blackout_union", None),
                       self._laser_estop_mask,
                       getattr(self, "_laser_adressen", {}) or {},   # OUT-61b
-                      getattr(self, "_gm_laser_aus_mask", {}) or {})  # LAS-24
+                      getattr(self, "_gm_laser_aus_mask", {}) or {},  # LAS-24
+                      getattr(self, "_bildschirm_universen", frozenset()))  # VJ-1
             self._lade = (frames, masken)        # eine Zuweisung = atomar
         self._lade_tiefe += 1
         try:
@@ -1529,7 +1635,7 @@ class OutputManager:
         (``""`` = der einzige vorhandene)."""
         if name in ("enttec", "udmx"):
             return str(getattr(dev, "port", "") or "")
-        if name == "artnet":
+        if name in ("artnet", "ddp"):
             return str(getattr(dev, "target_ip", "") or "")
         return str(getattr(dev, "_target_ip", None) or "")
 
@@ -1579,7 +1685,7 @@ class OutputManager:
         Attrappe ohne die Methode bleibt beim bisherigen Verhalten. Die Ansage
         gilt fuer genau EIN ``remove_output`` dieses Universums.
         """
-        if name not in ("enttec", "udmx", "artnet", "sacn"):
+        if name not in ("enttec", "udmx", "artnet", "sacn", "ddp"):
             raise ValueError(f"unbekannter Adaptertyp: {name!r}")
         ansagen = dict(getattr(self, "_nachfolger", None) or {})
         ansagen[int(universe)] = (name, str(ziel or ""), out_universe)
@@ -1600,6 +1706,10 @@ class OutputManager:
         if name != n_name or self._ziel_von(name, dev) != self._ziel_wie_gesendet(
                 name, n_ziel):
             return False
+        if name == "ddp":
+            # OUT-82: Offset statt Netz-Universum; ohne angesagten Offset
+            # (automatisch) gilt der Teil als derselbe.
+            return n_ext is None or int(n_ext) == int(getattr(dev, "offset", 0) or 0)
         return (self._netz_universum(name, universe, ext)
                 == self._netz_universum(name, universe, n_ext))
 
@@ -1655,6 +1765,7 @@ class OutputManager:
         # OUT-64: VOR dem Schliessen nachfuehren — haengt der Laser an diesem
         # Port (auch unter neuer COM-Nummer nach einem Reconnect), steht der
         # Weg danach in der Liste, bevor ein anderes Universum ihn bekommt.
+        self._bildschirm_abgelehnt(universe, "Enttec")          # VJ-1
         seriennr = str(seriennr or "").strip() or None
         self._estop_wege_nachfuehren()
         self.close_enttec_on_port(port, fuer_seriennr=seriennr)
@@ -1724,6 +1835,7 @@ class OutputManager:
         Universum, wird er dort zuerst geschlossen — ein Adapter hat einen
         Ausgang. Oeffnen und Senden passieren im Sender (Prozess/Thread), nie
         hier und nie im Ausgabe-Thread."""
+        self._bildschirm_abgelehnt(universe, "uDMX")            # VJ-1
         schluessel = str(schluessel or "").strip()
         self._estop_wege_nachfuehren()       # OUT-64, vor dem Schliessen
         self.close_udmx_on_device(schluessel)
@@ -1792,6 +1904,7 @@ class OutputManager:
 
     def add_artnet(self, universe: int, target_ip: str = "255.255.255.255",
                    out_universe=None):
+        self._bildschirm_abgelehnt(universe, "Art-Net")         # VJ-1
         self._swap_device(self._artnet_outputs, universe, ArtNetSender(target_ip),
                           name="artnet", out_universe=out_universe)
         self._set_out_universe(universe, out_universe)
@@ -1800,6 +1913,7 @@ class OutputManager:
 
     def add_sacn(self, universe: int, target_ip: str | None = None,
                  out_universe=None):
+        self._bildschirm_abgelehnt(universe, "sACN")            # VJ-1
         neu = SACNSender(target_ip)
         # ★★★ NET-12: den Besitz VOR dem Einhaengen uebernehmen. `_swap_device`
         # schliesst den Vorgaenger unmittelbar danach, und dessen `close()`
@@ -1824,8 +1938,41 @@ class OutputManager:
         self._estop_wege_nachfuehren()       # OUT-64
         self._entfernte_wege_vergessen(universe)
 
+    def add_ddp(self, universe: int, target_ip: str, offset=None):
+        """OUT-82: Universum als Teil eines DDP-Stroms an ``target_ip``.
+
+        Alle Universen mit derselben Ziel-IP teilen sich EINEN Strom; jedes
+        legt sein Bild ab ``offset`` (Byte im Empfaenger-Puffer) ab. Ohne
+        Offset: hinter dem letzten schon eingerichteten Teil derselben IP
+        (Universum-Laenge 512). Fuer eine Matrix mit ganzen Zeilen je
+        Universum den Offset aus ``wled.ddp_verteilung`` eintragen."""
+        self._bildschirm_abgelehnt(universe, "DDP")             # VJ-1
+        ip = str(target_ip or "").strip()
+        if not ip:
+            raise ValueError("DDP braucht eine Ziel-IP")
+        reg = self._ddp_tabelle()
+        strom = None
+        ende = 0
+        for u, teil in reg.items():
+            if u != universe and teil.target_ip == ip and not teil._zu:
+                strom = teil.strom
+                ende = max(ende, teil.offset + 512)
+        if offset is None:
+            offset = ende
+        offset = int(offset)
+        if offset < 0:
+            raise ValueError(f"DDP-Offset negativ: {offset}")
+        if strom is None:
+            strom = DDPStrom(ip)
+        self._swap_device(reg, universe, DDPTeil(strom, offset), name="ddp",
+                          out_universe=offset)
+        # Der DDP-Offset ist KEINE externe Universe-Nummer — nichts merken.
+        self._set_out_universe(universe, None)
+        self._estop_wege_nachfuehren()       # OUT-64
+        self._entfernte_wege_vergessen(universe)
+
     #: NET-12: Registry-Name -> Registry-Attribut, fuer ``remove_output(ausser=…)``.
-    _REGISTRY_NAMEN = ("enttec", "artnet", "sacn", "udmx")
+    _REGISTRY_NAMEN = ("enttec", "artnet", "sacn", "udmx", "ddp")
 
     def remove_output(self, universe: int, ausser: str | None = None,
                       schlussbild: bool = False):
@@ -1879,7 +2026,8 @@ class OutputManager:
         registries = {"enttec": self._enttec_outputs,
                       "artnet": self._artnet_outputs,
                       "sacn": self._sacn_outputs,
-                      "udmx": self._udmx_tabelle()}
+                      "udmx": self._udmx_tabelle(),
+                      "ddp": self._ddp_tabelle()}
         if ausser is not None and ausser not in registries:
             raise ValueError(f"unbekannter Adaptertyp: {ausser!r}")
         # OUT-64 (Restluecke a): die Wege VOR dem Entfernen merken. Faellt der
@@ -1943,7 +2091,11 @@ class OutputManager:
         Aufrufer (der Ausgabe-Thread sieht sie nicht mehr; das Herausnehmen
         lief unter ``_io_lock``, ein laufendes Senden war also fertig).
         Begrenzt durch den Schreib-Timeout des Geraets und
-        ``SCHLUSSBILD_AUSSCHREIBEN_S``."""
+        ``SCHLUSSBILD_AUSSCHREIBEN_S``.
+
+        VJ-1: ein Bildschirm-Universum bekommt auch kein Schlussbild."""
+        if self.ist_bildschirm_universum(universe):
+            return
         bilder: dict = {}
         try:
             self._send_all(schlussbild=True, _nur_rechnen=bilder)
@@ -1961,6 +2113,11 @@ class OutputManager:
                     # OUT-68: der Sender legt das Bild nur ab und schickt beim
                     # Schliessen (gleich danach) das zuletzt abgelegte noch einmal.
                     dev.send_dmx(self._bild_fuer_weg(data, self._weg_udmx()))
+                elif name == "ddp":
+                    # OUT-82: Teil in den Strom legen und sofort schicken —
+                    # der Ausgabe-Thread sieht diesen Teil nicht mehr.
+                    dev.send_dmx(self._bild_fuer_weg(data, self._weg_ddp(dev)))
+                    dev.strom.senden()
                 elif name == "artnet":
                     dev.send_dmx(
                         ext if ext is not None else universe - 1,
@@ -2065,7 +2222,8 @@ class OutputManager:
         # Thread ist sicher beendet -> kein gleichzeitiges write() mehr moeglich.
         with self._io_lock:
             for registry in (self._enttec_outputs, self._artnet_outputs,
-                             self._sacn_outputs, self._udmx_tabelle()):
+                             self._sacn_outputs, self._udmx_tabelle(),
+                             self._ddp_tabelle()):
                 for dev in registry.values():
                     try:
                         dev.close()
@@ -2079,7 +2237,8 @@ class OutputManager:
 
     def _hat_ausgaenge(self) -> bool:
         return bool(self._enttec_outputs or self._artnet_outputs
-                    or self._sacn_outputs or self._udmx_tabelle())
+                    or self._sacn_outputs or self._udmx_tabelle()
+                    or self._ddp_tabelle())
 
     def _sende_schlussbild(self):
         """OUT-71: EIN Blackout-Bild an alle Ausgaenge, dann die seriellen
@@ -2311,6 +2470,11 @@ class OutputManager:
         # Ladens aus. Das Schlussbild traegt sie immer.
         verwaist_masken = ((getattr(self, "_laser_aus_verwaist", None) or {})
                            if (lade is None or schlussbild) else {})
+        ddp_faellig: dict = {}       # OUT-82: id(strom) -> (strom, Universum)
+        # VJ-1: Bildschirm-Universen EINMAL je Frame lesen (live + Ladebeginn).
+        bild_sperre = getattr(self, "_bildschirm_universen", None) or frozenset()
+        if lade is not None and len(lade[1]) > 6 and lade[1][6]:
+            bild_sperre = bild_sperre | lade[1][6]
         for univ_num, universe in list(self.universes.items()):
             # Im Freeze den festgehaltenen Stand senden statt des (u. U. direkt
             # beschriebenen) Live-Universums. Ein Universum, das es beim
@@ -2449,6 +2613,11 @@ class OutputManager:
             if _nur_rechnen is not None:
                 # OUT-71: nur das Bild ausrechnen, nichts senden und die Anzeige
                 # nicht anfassen (fuer einen einzelnen Ausgang, der gleich geht).
+                # VJ-1 (Pruefung): ein Bildschirm-Universum bekommt KEIN
+                # Schlussbild — die Aufrufer (``_haengend_abbauen``) senden
+                # jedes ausgerechnete Bild an ihre Geraete.
+                if bild_sperre and univ_num in bild_sperre:
+                    continue
                 _nur_rechnen[univ_num] = data
                 continue
             self._display_frame[univ_num] = data
@@ -2459,6 +2628,27 @@ class OutputManager:
                 udmx = (getattr(self, "_udmx_outputs", None) or {}).get(univ_num)
                 artnet = self._artnet_outputs.get(univ_num)
                 sacn = self._sacn_outputs.get(univ_num)
+                ddp = self._ddp_tabelle().get(univ_num)       # OUT-82
+                # ★ VJ-1: Bildschirm-Universum -> auf KEINEM der fuenf Wege
+                # senden, auch nicht im Schlussbild. Zentral HIER, weil die
+                # Ausgangs-Konfiguration einer Show beim Laden Adapter auf
+                # jedem Universum anlegen kann (Art-Net-Broadcast); die
+                # Ablehnung in add_* ist nur die zweite Schicht. Der
+                # Display-Frame oben ist schon gesetzt — daraus liest der
+                # Bildschirm.
+                if bild_sperre and univ_num in bild_sperre:
+                    # VJ-1 (Pruefung b): haengt das Universum als TEIL an einem
+                    # DDP-Strom mit weiteren Universen, geht der Strom fuer die
+                    # anderen trotzdem hinaus — dieser Teil traegt dann Nullen
+                    # statt des alten Inhalts. Faellig wird der Strom dadurch
+                    # nicht (besteht er nur aus Bildschirm-Teilen, geht nichts).
+                    if ddp is not None and len(
+                            getattr(ddp.strom, "_teile", None) or ()) > 1:
+                        try:
+                            ddp.send_dmx(bytes(len(data)))
+                        except Exception as exc:
+                            self._buche_fehler("DDP", univ_num, exc)
+                    enttec = udmx = artnet = sacn = ddp = None
                 # OUT-03: konfigurierte externe Universe-Nummer (falls gesetzt),
                 # sonst abwaertskompatibler Default (Art-Net num-1, sACN num).
                 ext = self._out_universe.get(univ_num)
@@ -2522,7 +2712,28 @@ class OutputManager:
                         self._buche_fehler("sACN", univ_num, exc)
                     else:
                         self._buche_erfolg("sACN", univ_num)
+                if ddp is not None:
+                    # OUT-82: nur in den Strom legen — gesendet wird nach der
+                    # Schleife EINMAL je Ziel, Push im letzten Paket.
+                    try:
+                        bild = self._weg_nullen(data, wege.get(
+                            self._weg_ddp(ddp)) if wege else None)
+                        gesendet.append(("DDP", str(ddp.target_ip), bild))
+                        ddp.send_dmx(bild)
+                        ddp_faellig[id(ddp.strom)] = (ddp.strom, univ_num)
+                    except Exception as exc:
+                        self._buche_fehler("DDP", univ_num, exc)
                 merk = getattr(self, "_weg_gesendet", None)
                 if merk is None:                 # Manager per __new__ gebaut
                     merk = self._weg_gesendet = {}
                 merk[univ_num] = tuple(gesendet)
+        # OUT-82: jeder DDP-Strom geht als EIN Bild hinaus (alle Universen
+        # derselben Ziel-IP, Push im letzten Paket).
+        for strom, univ_num in ddp_faellig.values():
+            try:
+                with self._io_lock:
+                    strom.senden()
+            except Exception as exc:
+                self._buche_fehler("DDP", univ_num, exc)
+            else:
+                self._buche_erfolg("DDP", univ_num)
