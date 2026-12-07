@@ -705,8 +705,11 @@ derselben Clip-Galerie.
 
 **Playback → VJ-Editor** (oder **✎ Editor** im Visual Deck und im
 Programmer-Reiter **Bildschirm**; eine Kachel im Visual Deck rechts klicken
-→ **Bearbeiten**) baut die Clips, die das Visual Deck spielt. Am Finger startet
-langes Drücken auf eine Kachel weiterhin den Clip – dort führt **✎ Editor** hin.
+→ **Bearbeiten**) baut die Clips, die das Visual Deck spielt. Am Finger öffnet
+langes Drücken auf eine Kachel dasselbe Menü – der Clip startet dabei nicht, ein
+kurzer Tipp startet ihn wie gewohnt. Ausnahmen: Gate-Kacheln (Halten ist dort
+das Gate) und der Party-Modus (kein Menü, auch nicht per Rechtsklick) – dort
+führt **✎ Editor** hin bzw. erst den Party-Modus ausschalten.
 
 1. **Vorlagen:** Filter (Tunnel, Ringe, Partikel, Verlauf, Spektrum, Text,
    Video/Bild, Matrix, Meine) und Kacheln mit kleiner Live-Vorschau im Beat.

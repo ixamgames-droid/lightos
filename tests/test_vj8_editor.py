@@ -450,20 +450,132 @@ class EditorTest(_Basis):
         self.assertEqual(ed.stapel.currentIndex(), 1)
         self.assertFalse(ed.arbeit.dirty)
 
-    def test_langdruck_auf_kachel_startet_weiter(self):
-        """Pruefung VJ-8: am Finger oeffnet langes Druecken auf einer
-        Clip-Kachel kein Menue (Halte-Taste) — der Clip startet wie bisher."""
+    # ── VJ-18: langes Druecken am Finger = Menue „Bearbeiten“ ──────────────
+
+    def _finger_deck(self, trigger: str):
+        """Live-Deck mit einem Clip (``trigger``) im Fenster; echter Finger
+        ueber ``ziehen_scrollen``. Gibt (deck, kachel, fid, menues, starts)."""
+        from PySide6.QtWidgets import QMenu
         from src.ui import ziehen_scrollen as zs
+        from src.ui.vj import live_deck
         from src.ui.vj.live_deck import LiveDeckView
-        BP.bildschirm_patchen(self.state, 1, 1, engine=self.eng, clip=True)
-        a = Arbeitskopie(einfacher_clip("ringe"), "Ringe")
-        _cid, platz = a.speichern(self.state)
+        f = zs.einrichten(self.app)
+        alt_aktiv = f.aktiv
+        f.aktiv = True
+        self.addCleanup(setattr, f, "aktiv", alt_aktiv)
+        self.addCleanup(f._abbrechen)
+        self.addCleanup(f._menue_aus)
+        self.addCleanup(setattr, f, "_menue_schlucken", False)
+        fid = BP.bildschirm_patchen(self.state, 1, 1, engine=self.eng, clip=True)
+        daten = einfacher_clip("ringe")
+        daten.trigger = trigger
+        _cid, platz = Arbeitskopie(daten, "Ringe").speichern(self.state)
         live = LiveDeckView(self.state)
         self.addCleanup(live.deleteLater)
+        live.resize(1200, 800)
+        live.show()
+        from PySide6.QtTest import QTest
+        QTest.qWaitForWindowExposed(live)
         live.neu_aufbauen()
+        self.app.processEvents()
         k = next(x for x in live._kacheln if x.kachel and x.kachel.platz == platz)
-        self.assertNotEqual(k.kachel.trigger, "gate")
+        self.assertEqual(k.kachel.trigger, trigger)
+        menues = []
+
+        class _Menue(QMenu):
+            def exec(self, *a, **kw):          # nie blockierend
+                menues.append([x.text() for x in self.actions()])
+
+        p = mock.patch.object(live_deck, "QMenu", _Menue)
+        p.start()
+        self.addCleanup(p.stop)
+        starts = []
+        echt = live.steuerung.starten
+        live.steuerung.starten = lambda *a, **kw: (starts.append(a), echt(*a, **kw))[1]
+        return live, k, fid, menues, starts
+
+    def _finger(self, k, halten_s: float):
+        import time
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+        win = k.window()
+        geraet = getattr(type(self), "_geraet", None)
+        if geraet is None:
+            geraet = type(self)._geraet = QTest.createTouchDevice()
+        p = k.mapTo(win, QPoint(k.width() // 2, k.height() // 2))
+        QTest.touchEvent(win, geraet).press(0, p, win).commit()
+        QApplication.processEvents()
+        ende = time.monotonic() + halten_s
+        unten = []
+        while time.monotonic() < ende:
+            QApplication.processEvents()
+            unten.append(k.isDown())
+            time.sleep(0.01)
+        QTest.touchEvent(win, geraet).release(0, p, win).commit()
+        QApplication.processEvents()
+        return unten
+
+    def _wert(self, fid):
+        return self.state.get_programmer_value(fid, "vj_clip", head=1)
+
+    def test_langdruck_auf_tipp_kachel_oeffnet_bearbeiten_ohne_start(self):
+        """VJ-18: langes Druecken auf eine Toggle-/Normal-Kachel oeffnet das
+        Menue mit „Bearbeiten“; der Clip startet NICHT."""
+        from src.ui import ziehen_scrollen as zs
+        for trigger in ("toggle", "normal"):
+            with self.subTest(trigger=trigger):
+                self.state.clear_programmer()
+                live, k, fid, menues, starts = self._finger_deck(trigger)
+                self.assertTrue(zs.lang_druck_menue_moeglich(k))
+                self._finger(k, zs.LANG_MENUE_S + 0.4)
+                self.assertEqual(len(menues), 1, "genau ein Menue")
+                self.assertTrue(any("Bearbeiten" in t for t in menues[0]), menues)
+                self.assertEqual(starts, [], "Langdruck startet keinen Clip")
+                self.assertIn(self._wert(fid), (None, 0))
+                self.assertFalse(k.isDown())
+                live.close()
+
+    def test_kurzer_tipp_startet_wie_bisher(self):
+        live, k, fid, menues, starts = self._finger_deck("toggle")
+        self._finger(k, 0.05)
+        self.assertEqual(menues, [])
+        self.assertEqual(len(starts), 1)
+        self.assertEqual(self._wert(fid), k.kachel.platz)
+
+    def test_gate_kachel_halten_bleibt_gate_ohne_menue(self):
+        from src.ui import ziehen_scrollen as zs
+        live, k, fid, menues, starts = self._finger_deck("gate")
         self.assertFalse(zs.lang_druck_menue_moeglich(k))
+        gates = []
+        echt = live.steuerung.gate
+        live.steuerung.gate = lambda kachel, ziele, an, spur=None: (
+            gates.append(an), echt(kachel, ziele, an, spur))[1]
+        unten = self._finger(k, zs.LANG_MENUE_S + 0.4)
+        self.assertEqual(menues, [], "Gate: Halten ist Bedienung, kein Menue")
+        self.assertTrue(all(unten), "Gate bleibt die ganze Zeit gedrueckt")
+        self.assertEqual(gates, [True, False])
+        self.assertEqual(starts, [])
+
+    def test_party_modus_kein_menue(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QContextMenuEvent
+        from src.ui import ziehen_scrollen as zs
+        live, k, fid, menues, starts = self._finger_deck("toggle")
+        live.party_setzen(True)
+        self.app.processEvents()
+        self.assertFalse(zs.lang_druck_menue_moeglich(k))
+        self._finger(k, zs.LANG_MENUE_S + 0.4)
+        self.assertEqual(menues, [], "Party: kein Menue am Finger")
+        # Rechtsklick im Party-Modus ebenfalls ohne Menue (Live-Schutz).
+        ev = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 5),
+                               k.mapToGlobal(QPoint(5, 5)))
+        self.app.sendEvent(k, ev)
+        self.assertEqual(menues, [])
+        live.party_setzen(False)
+        self.app.sendEvent(k, QContextMenuEvent(QContextMenuEvent.Reason.Mouse,
+                                                QPoint(5, 5), k.mapToGlobal(QPoint(5, 5))))
+        self.assertEqual(len(menues), 1)
 
     def test_stapeln_aus_galerie(self):
         v = self._ansicht()

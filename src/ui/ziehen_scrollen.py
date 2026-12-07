@@ -54,7 +54,8 @@ Regeln (``ziel_bereich``):
   Druecken zieht/markiert in der Liste). Nie ein Menue: bei VC-Widgets im
   Spielbetrieb (``lang_druck_menue_erlaubt()`` ist False — FLASH halten geht
   beliebig lange), bei Tasten, die schon auf ``pressed`` reagieren
-  (Halte-Tasten), am Regler, in Eingabefeldern, waehrend eines Zugs und
+  (Halte-Tasten; ein Knopf mit ``halte_taste()`` entscheidet selbst, z. B.
+  die VJ-Kachel nur als Gate, VJ-18), am Regler, in Eingabefeldern, waehrend eines Zugs und
   solange ein Aufklappmenue offen ist. Die Maus bleibt unveraendert
   (Rechtsklick). Abschalten je Widget: Qt-Eigenschaft
   ``lang_druck_menue = False``.
@@ -357,11 +358,21 @@ def _knopf_von(w) -> QAbstractButton | None:
 
 
 def _halte_taste(w) -> QAbstractButton | None:
-    """Ein Knopf mit ``pressed``-Empfaenger in der Elternkette (FLASH/GO)."""
+    """Ein Knopf mit ``pressed``-Empfaenger in der Elternkette (FLASH/GO).
+    Ein Knopf mit eigener Methode ``halte_taste()`` entscheidet selbst
+    (VJ-18: eine Clip-Kachel ist nur als Gate eine Halte-Taste)."""
     x = w
     while x is not None:
-        if isinstance(x, QAbstractButton) and _empfaenger(x, "pressed()"):
-            return x
+        if isinstance(x, QAbstractButton):
+            selbst = getattr(x, "halte_taste", None)
+            if callable(selbst):
+                try:
+                    if selbst():
+                        return x
+                except Exception:
+                    return x        # im Zweifel Halte-Taste (kein Menue)
+            elif _empfaenger(x, "pressed()"):
+                return x
         if x.isWindow():
             return None
         x = x.parentWidget()
