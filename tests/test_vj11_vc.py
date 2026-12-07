@@ -491,5 +491,36 @@ class LauncherTest(_Basis):
         self.assertFalse(w._leer.isHidden())
 
 
+class TouchLockTest(_Basis):
+    """Pruefung VJ-11: Touch-Lock (Display-only) sperrt jede Bedienung des
+    Launchers — aber ein vorher gehaltenes Gate wird beim Loslassen frei."""
+
+    def _sperren(self):
+        from src.ui.virtualconsole.vc_widget import VCWidget
+        alt = VCWidget.input_locked
+        VCWidget.input_locked = True
+        self.addCleanup(setattr, VCWidget, "input_locked", alt)
+
+    def test_gate_wird_unter_sperre_frei(self):
+        w = self._launcher(plaetze=4)
+        gate = w.kacheln()[3]
+        gate.pressed.emit()
+        self.assertEqual(self._wert("vj_clip", 0), 4)
+        self._sperren()
+        gate.released.emit()
+        self.assertIsNone(self._wert("vj_clip", 0), "Gate klemmt unter Touch-Lock")
+        w.kacheln()[0].pressed.emit()
+        self.assertIsNone(self._wert("vj_clip", 0), "gesperrt: kein Start")
+
+    def test_jetzt_und_blaettern_gesperrt(self):
+        w = self._launcher(plaetze=2)
+        self._sperren()
+        with mock.patch.object(VA, "jetzt_taste") as jetzt:
+            w._jetzt.click()
+        jetzt.assert_not_called()
+        w._vor.click()
+        self.assertEqual(w.seite, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

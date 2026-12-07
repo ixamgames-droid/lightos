@@ -236,7 +236,9 @@ class VCClipLauncher(VCWidget):
         return f"launcher:{id(self)}:{zeile}:{spalte}"
 
     def _druck(self, knopf: KachelKnopf, zeile: int, an: bool) -> None:
-        if self._edit_mode or self._run_input_blocked():
+        # Touch-Lock sperrt nur das Druecken: ein vorher gehaltenes Gate muss
+        # beim Loslassen frei werden, sonst klemmt es (Pruefung VJ-11).
+        if self._edit_mode or (an and self._run_input_blocked()):
             return
         k = knopf.kachel
         halter = self._halter_name(zeile, knopf.spalte)
@@ -254,13 +256,15 @@ class VCClipLauncher(VCWidget):
         self.anzeige_auffrischen()
 
     def blaettern(self, schritt: int) -> None:
+        if self._run_input_blocked():       # Display-only: nichts bedienen
+            return
         neu = max(0, min(self.seiten() - 1, self.seite + int(schritt)))
         if neu != self.seite:
             self.seite = neu
             self.neu_aufbauen()
 
     def jetzt(self) -> int:
-        if self._edit_mode:
+        if self._edit_mode or self._run_input_blocked():
             return 0
         return VA.jetzt_taste(self._state(), self.vj_fids)
 
