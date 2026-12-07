@@ -48,6 +48,7 @@ _FX_LASER   = "#cc55ff"
 _FX_SMOKE   = "#a0a8b0"
 _FX_HAZER   = "#88b8b0"
 _FX_SPIDER  = "#5ab0ff"
+_FX_SCREEN  = "#4fd1c5"   # VJ-1h: Bildschirm/Beamer (eigene Farbe, kein Licht-Typ)
 
 
 # ── Cache ─────────────────────────────────────────────────────────────────────
@@ -564,6 +565,29 @@ def _draw_hazer(p: QPainter, s: int, color):
         p.drawEllipse(QRectF(cx - r, cy - r, r * 2, r * 2))
 
 
+def _draw_screen(p: QPainter, s: int, color):
+    """VJ-1h: Bildschirm/Beamer — Monitor mit 2 x 2 Bereichen und Fuss.
+    Vorher fiel ``screen`` auf das Fragezeichen (``fx_other``) zurueck."""
+    col = _qc(color)
+    p.setPen(QPen(col.darker(150), max(1.0, s * 0.06)))
+    p.setBrush(QBrush(col.darker(260)))
+    rahmen = QRectF(s * 0.08, s * 0.14, s * 0.84, s * 0.56)
+    p.drawRoundedRect(rahmen, s * 0.06, s * 0.06)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(col))
+    gap = s * 0.05
+    bw = (rahmen.width() - gap * 3) / 2
+    bh = (rahmen.height() - gap * 3) / 2
+    for r in range(2):
+        for c in range(2):
+            p.drawRect(QRectF(rahmen.left() + gap + c * (bw + gap),
+                              rahmen.top() + gap + r * (bh + gap), bw, bh))
+    p.setBrush(QBrush(col.darker(150)))
+    p.drawRect(QRectF(s * 0.44, s * 0.70, s * 0.12, s * 0.12))
+    p.drawRoundedRect(QRectF(s * 0.28, s * 0.80, s * 0.44, s * 0.08),
+                      s * 0.03, s * 0.03)
+
+
 # ── kind -> (Maler, Farbe) ────────────────────────────────────────────────────
 _PAINTERS = {
     "snap":       (_draw_dot,      _SNAP),
@@ -593,6 +617,7 @@ _PAINTERS = {
     "fx_smoke":       (_draw_smoke,       _FX_SMOKE),
     "fx_hazer":       (_draw_hazer,       _FX_HAZER),
     "fx_spider":      (_draw_spider,      _FX_SPIDER),
+    "fx_screen":      (_draw_screen,      _FX_SCREEN),  # VJ-1h
     "fx_matrix":      (_draw_matrix,      _MATRIX),   # FM-13: Pixel-Panel = buntes Raster-Glyph
     "fx_other":       (_draw_other,       _FX_OTHER),
 }
