@@ -167,8 +167,64 @@ Bereichen Median 11,8 ms (p95 13,8 ms). Gemessen unter Last (Load ~4 auf
 die vier verschiedenen Inhalte (Partikel und Tunnel sind die teuersten) und
 die Einfaerbung je Bereich.
 
-**Offen fuer Windows (Rechner B/D):** dieselbe Messung auf Windows ARM64 und
-Windows x64, dazu ein Lauf mit Vollbild auf einem zweiten Monitor
+**Abnahme VJ-1h (07.12.2026): echter DMX-Takt mit offenem Bildschirm.**
+Gemessen in der echten App (Hauptfenster, Show `tools/build_vj1_abnahme_show.py`
+mit 2x2-Bildschirm, Xephyr unter X11, gleicher Rechner, Probelauf ohne
+Geraete-Ausgabe): ein Tick-Rueckruf am laufenden 44-Hz-Ausgabe-Thread
+(`OutputManager.add_tick_callback`, derselbe Takt, der rendert und sendet)
+nimmt je Frame die Zeit; je Phase rund 10 s, rund 420 Frames. „Abw.“ =
+Abstand zum Soll von 22,7 ms. Mit Bildschirm: Ausgabefenster 640 x 360 offen,
+Renderer mit 30 fps, Szene bzw. Cue mit Tunnel, Text „Happy Birthday“
+pulsierend, Ringe, Partikel, Verlauf.
+
+| Phase | Frame-Abstand Median ms | p95 ms | max ms | Abw. Median ms | Abw. p99 ms |
+|---|---|---|---|---|---|
+| ohne Bildschirm-Fenster | 22,90 | 23,26 | 26,41 | 0,18 | 0,75 |
+| mit Bildschirm (VJ Mix) | 22,88 | 23,57 | 24,77 | 0,19 | 1,87 |
+| mit Bildschirm (Cues, Tap, BLACKOUT, Weiss) | 22,82 | 23,52 | 24,68 | 0,17 | 1,17 |
+| nach dem Schliessen | 22,87 | 23,44 | 25,76 | 0,15 | 1,02 |
+
+**Bewertung:** kein messbarer Jitter durch den offenen Bildschirm — Median
+gleich, Ausreisser unter 2 ms im p99 und unter 4 ms im Maximum, in allen
+Phasen in derselben Groesse wie ohne Fenster. Nicht gemessen: mit offenem
+3D-Visualizer (in Xephyr gibt es kein WebGL, Software-WebGL stuerzt dort
+ab, s. VIZ-115) und echtes Vollbild auf einem zweiten Monitor (nur mit
+`LIGHTOS_ECHTE_AUSGABE=1` am Geraet).
+
+### Messwerte
+
+Vergleich je Rechner, alle Werte in ms als Median / p95 (Takt: Median / p99 /
+max der Verspaetung). Gemessen im Probelauf (`QT_QPA_PLATFORM=offscreen`,
+ohne `LIGHTOS_ECHTE_AUSGABE`).
+
+| Rechner | Tunnel 640x360 | Tunnel 960x540 | 2x2 640x360 | 2x2 960x540 | Clip 3 Ebenen | 44-Hz-Takt ohne Renderer | 44-Hz-Takt mit Tunnel 960x540 | drawImage 640x360 |
+|---|---|---|---|---|---|---|---|---|
+| Linux x64 (A) | 7,0 / 8,6 | 16,3 / 23,3 | 5,0 / 5,5 | 10,2 / 10,9 | – | 0,07 / 1,06 / 1,07 | 0,10 / 1,52 / 1,90 | 0,35 |
+| Windows ARM64 (B) | 6,2 / 7,7 | 14,9 / 15,9 | 5,0 / 5,9 | 11,9 / 13,9 | nicht gemessen | 0,5 / 5–25 / 7–32 | 0,4–0,5 / 4–15 / 4–40 | 0,23 |
+
+**Windows ARM64 (B), 07.12.2026:** Snapdragon X Elite (X1E80100, 12 Kerne),
+Windows 11, am Netz. Python 3.14.5 **x64 unter Emulation** (Prism; die venv
+ist kein natives ARM64-Python), numpy 2.4.6, PySide6 6.11.1.
+
+    QT_QPA_PLATFORM=offscreen venv/Scripts/python.exe tools/vj_messung.py --dauer 4 --bilder 40 --anzeigen
+
+* **Render:** trotz Emulation etwa so schnell wie der Linux-Rechner; bei
+  640 x 360 bleibt jeder Inhalt unter 8 ms (p95), bei 960 x 540 der teuerste
+  (Tunnel) bei 15 ms Median. In einem von zwei Laeufen hatte „Ringe“ bei
+  960 x 540 einen Ausreisser (p95 21,5 ms, max 34,9 ms), im zweiten nicht
+  (p95 9,9 ms).
+* **44-Hz-Takt:** der Median bleibt unter 0,6 ms, die Ausreisser streuen aber
+  stark zwischen den Laeufen (vier Laeufe, 4 s und 10 s): p99 5–25 ms, max bis
+  40 ms — **auch ohne Renderer**. Die Spitzen kommen also vom Schlaf-Takt des
+  Systems, nicht vom Rendern; einzelne Takte koennen damit um mehr als einen
+  DMX-Frame (22,7 ms) spaet kommen. Der Rechner war waehrenddessen nicht leer
+  (andere Programme offen).
+* **Clip mit 3 Ebenen:** nicht messbar — auf `main` gibt es weder ein
+  Clip-Modell mit Ebenen noch eine Messung dafuer in `tools/vj_messung.py`.
+  Nachholen, sobald das Clip-Modell (VJ-5) auf `main` ist.
+
+**Offen fuer Windows:** Windows x64 (Rechner D), ein Lauf mit nativem
+ARM64-Python, und ein Lauf mit Vollbild auf einem zweiten Monitor
 (`LIGHTOS_ECHTE_AUSGABE=1 ... --anzeigen --vollbild`).
 
 ## Werkzeug und Sicherheitsregel

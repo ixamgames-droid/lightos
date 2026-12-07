@@ -79,7 +79,8 @@ def test_offscreen_lauf_endet_sauber(vm, monkeypatch, tmp_path, capsys):
                   "--json", str(ziel)])
     assert rc == 0
     daten = json.loads(ziel.read_text(encoding="utf-8"))
-    assert {r["inhalt"] for r in daten["render"]} == {"tunnel", "matrix_chase", "2x2 (4 Inhalte)"}
+    assert {r["inhalt"] for r in daten["render"]} == {"tunnel", "matrix_chase", "2x2 (4 Inhalte)",
+                                                    "Clip 3 Ebenen"}  # VJ-5
     assert all(r["n"] >= 1 for r in daten["render"])
     assert daten["jitter"][0]["last"] == "ohne Renderer"
     assert daten["jitter"][1]["render_fps"] >= 0

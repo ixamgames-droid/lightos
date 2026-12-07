@@ -56,10 +56,14 @@
 - **Kurven (env_curve)**: `ease_in`, `ease_out`, `linear`, `scurve`, `snap`
 
 ## Bildschirm (VJ)
-- **fixture_type** `screen` · Patchen: `src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten)`
+- **fixture_type** `screen` · Patchen: `src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten, clip=False)`
 - **Modi**: `1x1`, `1x2`, `2x1`, `2x2`, `2x3`, `3x3`, `4x4` · Kanal 1: intensity (Master, Default 0)
 - **Kanäle je Bereich**: `color_r`, `color_g`, `color_b`, `intensity`, `strobe`, `vj_inhalt`, `vj_text`, `vj_textart`, `vj_tempo`
 - **Textarten** (`vj_textart`, je 8): `mitte`, `lauf`, `puls`, `blinken`
+- **Clip-Modi** (VJ-5, `clip=True`): `1x1 Clip`, `1x2 Clip`, `2x1 Clip`, `2x2 Clip`, `2x3 Clip`, `3x3 Clip`, `4x4 Clip` · je Bereich angehängt: `vj_clip`, `vj_overlay` (Wert = Platz der Clip-Bank, 0 = aus)
+- **Clip** (EFX + is_vj_clip (src.core.engine.vj_clip.VjClip)): bis 3 Ebenen, Mischmodi `normal`, `addieren`, `multiplizieren`, `bildschirm`, Modulator-Quellen `puls`, `sinus`, `dreieck`, `saege`, `zufall_beat`, `schritte`, `bass`, `mid`, `high`
+- **Fang** (Beats): `aus` 0, `1/16` 0.25, `beat` 1, `takt` 4, `4takte` 16, `phrase` 32
+- **Live-Raster** (VJ-7, Playback → Visual Deck; Programmer-Reiter Bildschirm): `clip`, `overlay` × 6 Looks · `src.core.vj.live.LiveSteuerung (starten, gate, spalte_starten, jetzt, master_setzen, dimmer_setzen, weiss, stotter, schwarz, look_als_cue, fang_setzen)` · jeder Klick nur `set_programmer_value` (⚡ Jetzt/Schwarz schreiben nichts)
 - **Inhalte** (`vj_inhalt`, DMX-Bereich): `schwarz` 0–7, `vollfarbe` 8–15, `verlauf` 16–23, `tunnel` 24–31, `ringe` 32–39, `partikel` 40–47, `spektrum` 48–55, `medien` 56–63, `matrix_chase` 64–71, `matrix_wipe` 72–79, `matrix_wave` 80–87, `matrix_gradient` 88–95, `matrix_rainbow` 96–103, `matrix_fill` 104–111, `matrix_random` 112–119, `matrix_colorfade` 120–127, `matrix_strobe` 128–135, `matrix_schachbrett` 136–143, `matrix_radar` 144–151, `matrix_spirale` 152–159, `matrix_plasma` 160–167, `matrix_windrad` 168–175, `matrix_atmen` 176–183, `matrix_feuer` 184–191, `matrix_regen` 192–199
 
 ## Fixtures

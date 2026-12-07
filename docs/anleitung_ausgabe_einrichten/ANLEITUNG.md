@@ -673,6 +673,34 @@ und auch bei ausgeschalteter Ausgabe (siehe
 Bei **BLACKOUT** zeichnet jedes Ausgabefenster sofort Schwarz – unabhängig
 davon, was der Bildschirm gerade zeigen würde.
 
+### Live spielen: Visual Deck
+
+**Playback → Visual Deck** ist das Live-Raster für Bildschirme im Clip-Modus
+(„2 × 2 Clip“ usw.). Die Kacheln kommen aus der Clip-Bank der Show.
+
+- **Deck** wählt den Bildschirm – oder **Alle Bildschirme (gemeinsam)**. Die
+  **Bereiche** B1 … Bn legen fest, welche Bereiche ein Tipp trifft.
+- Zeile **Clip** und Zeile **Overlay** (darüber gemischt) × sechs Looks.
+  **Tippen** startet den Clip auf dem nächsten **Fang**-Punkt (Standard: die
+  nächste Eins); bis dahin läuft auf der Kachel ein gelber **Countdown-Ring**,
+  danach hat sie einen grünen Rand. **▶ Look n** startet Clip und Overlay der
+  Spalte zusammen. Toggle-Clips stoppen beim zweiten Tipp, Gate-Clips laufen
+  nur, solange du sie hältst (sofort). Ein 🔒-Dauer-Overlay bleibt bei einem
+  Spaltenwechsel stehen.
+- **⚡ Jetzt** führt alle wartenden Starts sofort aus.
+- **Master** (startet bei 0 %) und **Bereiche** (Dimmer der gewählten
+  Bereiche) sind getrennt – ein Clip macht nichts hell von allein.
+- **Weiß** und **Stotter 1/8** wirken, solange du sie hältst; danach steht alles
+  wie vorher. **Bildschirm schwarz** rastet ein.
+- **Look → Cue** speichert die zuletzt gestartete Spalte als Cue (in die
+  Aufnahme-Cueliste, sonst in eine neue Liste „Visual Deck“).
+- **Party-Modus**: große Kacheln, nur die Clip-Zeile.
+
+Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overlay“).
+**BLACKOUT**, Grand Master und Bildschirm-Schwarz gewinnen deshalb immer. Im
+**Programmer** erscheint bei gewähltem Bildschirm der Reiter **Bildschirm** mit
+derselben Clip-Galerie.
+
 ## Netzwerk-Falle bei Art-Net und sACN
 
 Der Rechner muss **im selben Netz** wie der Node liegen. Hat der Node `192.0.2.50`,

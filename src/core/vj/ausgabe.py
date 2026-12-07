@@ -101,6 +101,17 @@ class VjAusgabe:
             takt = Takt(ist_eingefroren=ist_eingefroren)
         self.takt = takt
         self.text_masken = TextMasken()
+        # VJ-5: Clip-Bank fuer die Render-Threads. Wird nur als Ganzes
+        # ersetzt (eine Zuweisung), nie veraendert — kein Lock noetig.
+        from .clipbank import LEER
+        self._bank = LEER
+        if state is not None and getattr(state, "_session", None) is not None:
+            try:
+                from .clipbank import stand_bauen
+                self._bank = stand_bauen(state)
+            except Exception as e:
+                from src.core.diagnose_log import melde_still
+                melde_still("vj.clipbank", e)
         self.generation = 0
         self._lock = threading.Lock()
         self._renderer: dict[int, Renderer] = {}
@@ -192,6 +203,40 @@ class VjAusgabe:
         except Exception:
             return True                    # im Zweifel dunkel
 
+    # ── VJ-5: Clip-Bank ──────────────────────────────────────────────────────
+    def bank_setzen(self, stand) -> None:
+        """Neuen ``BankStand`` uebernehmen (GUI-Thread, ``clipbank.melden``)."""
+        self._bank = stand
+        for r in self.renderer_liste():
+            r.wecken()
+
+    def bank(self):
+        """Aktueller ``BankStand`` (Render-Thread)."""
+        return self._bank
+
+    def jetzt(self, fids=None) -> int:
+        """VJ-7 „⚡ Jetzt“: wartende Clip-Wechsel der Bildschirme ``fids``
+        (None = alle) sofort ausfuehren. Gibt die Zahl der Renderer zurueck.
+        Schreibt weder DMX noch Programmer."""
+        ziel = None if fids is None else {int(f) for f in fids}
+        n = 0
+        for r in self.renderer_liste():
+            if ziel is None or r.plan.fid in ziel:
+                r.jetzt()
+                n += 1
+        return n
+
+    def weiss(self, fid: int) -> bool:
+        """Steht „Alles Weiss“ fuer diesen Bildschirm? (Render-Thread; die
+        Schicht wird im AppState nur als Ganzes ersetzt.)"""
+        if self._state is None:
+            return False
+        karte = getattr(self._state, "_all_white_map", None)
+        try:
+            return bool(karte) and int(fid) in karte
+        except Exception:
+            return False
+
     def ist_schwarz(self, fid: int) -> bool:
         return (self._schwarz_global or int(fid) in self._schwarz_fids
                 or self._gehalten(int(fid)) or self.blackout())
@@ -269,7 +314,8 @@ class VjAusgabe:
                     r = Renderer(plan, self.quelle, takt=self.takt,
                                  text_masken=self.text_masken, uhr=self._uhr,
                                  fps=self.fps, generation=self.generation,
-                                 audio=self.audio)
+                                 audio=self.audio, bank=self.bank,
+                                 weiss=self.weiss)
                     self._renderer[fid] = r
                     if self.aktiv:
                         start.append(r)
