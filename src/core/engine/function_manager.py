@@ -736,7 +736,12 @@ class FunctionManager:
                 elif ftype == FunctionType.EFX.value:
                     # EFX-Tag wird von EfxInstance (Pan/Tilt-Bewegung), LayeredEffect
                     # und Carousel geteilt. Unterscheidung anhand der Keys.
-                    if fd.get("motion") or "speed_hz" in fd:
+                    # VJ-5: der Bildschirm-Clip zuerst — sein Marker ist
+                    # eindeutig, er traegt keinen der anderen Schluessel.
+                    if fd.get("is_vj_clip"):
+                        from .vj_clip import VjClip
+                        f = VjClip.from_dict(fd)
+                    elif fd.get("motion") or "speed_hz" in fd:
                         f = EfxInstance.from_dict(fd)
                     elif "layers" in fd:
                         f = LayeredEffect.from_dict(fd)

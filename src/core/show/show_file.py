@@ -29,6 +29,10 @@ _KNOWN_SHOW_BLOCKS = frozenset({
 _FOREIGN_MARKERS = frozenset({"format_version", "universes", "software_version"})
 
 
+class _KeinShowDb(Exception):
+    """VJ-5: der State hat keine Show-DB (Test-Attrappe) — Clip-Bank auslassen."""
+
+
 def _replace_scene(state, scene) -> None:
     """Review-Fix (state._scene-Ersetzung desynct lebende Views): einzige
     Stelle in show_file.py, die ``state._scene`` durch ein NEUES SceneGraph-
@@ -1811,6 +1815,17 @@ def _show_daten(state, probleme: list) -> dict:
     # — bewusst kein Knoten im Szenengraph (ein aelterer Programmstand macht aus
     # einer unbekannten Knotenart ein Geraet). Nur geschrieben, wenn es etwas
     # gibt: eine Show ohne Zonen bleibt Byte fuer Byte wie bisher.
+    # VJ-5: Clip-Bank nur, wenn es Plaetze gibt (Show ohne Clips bleibt
+    # Byte fuer Byte wie bisher). Ein Lesefehler wird gemeldet, nicht still
+    # als leere Bank gespeichert.
+    if getattr(state, "_session", None) is not None:
+        try:
+            from src.core.vj import clipbank as _clipbank
+            _bank = _clipbank.als_liste(state)
+            if _bank:
+                show["vj_clipbank"] = _bank
+        except Exception as e:
+            probleme.append(f"Clip-Bank ({e}) — FEHLT in der Datei")
     sperrzonen = getattr(state, "sperrzonen", None)
     if sperrzonen is not None and not sperrzonen.ist_leer():
         show["sperrzonen"] = sperrzonen.to_dict()
@@ -2414,6 +2429,14 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
             s.commit()
     except Exception as e:
         print(f"[show_file] reset groups error: {e}")
+    # VJ-5: Clip-Bank der vorigen Show leeren (Tabelle der Show-DB).
+    if getattr(state, "_session", None) is not None:
+        try:
+            from src.core.vj import clipbank as _clipbank
+            _clipbank.leeren_alle(state)
+            _clipbank.melden(state)
+        except Exception as e:
+            print(f"[show_file] reset vj_clipbank error: {e}")
 
     state.programmer = {}
     # FM-52: der Patch-Ersatz oben leert den Programmer ueber clear_programmer —
@@ -3155,6 +3178,28 @@ def _load_show_impl(path: str | os.PathLike):
                         "umgesetzt (Speicherstand vor/nach LAS-28 nicht erkennbar)"))
     except Exception as e:
         _lenient("load function manager error", e)
+
+    # VJ-5: Clip-Bank (Plaetze -> Clip-Funktionen). Nach den Funktionen, damit
+    # der Bank-Stand fuer den Renderer die Clips schon findet. Fehlt der Block
+    # (Alt-Show), bleibt die Bank leer — die Bildschirme zeigen wie bisher
+    # ihren ``vj_inhalt``.
+    try:
+        from src.core.vj import clipbank as _clipbank
+        _bank = data.get("vj_clipbank")
+        if getattr(state, "_session", None) is None:     # Attrappe ohne Show-DB
+            _bank = None
+            raise _KeinShowDb
+        if _bank is not None and not isinstance(_bank, list):
+            _lenient("Clip-Bank-Block übersprungen",
+                     TypeError(f"'vj_clipbank' ist {type(_bank).__name__}, "
+                               "erwartet Liste"))
+            _bank = []
+        _clipbank.aus_liste(state, _bank or [], melde=_lenient)
+        _clipbank.melden(state)
+    except _KeinShowDb:
+        pass
+    except Exception as e:
+        _lenient("load vj_clipbank error", e)
 
     # CDX-18: fan<-dimmer in allen Sequence-Schritt-Werten (SequenceStep.values
     # nutzt STRING-fid-Keys — _fill_fan_from_dimmer normalisiert via int()).

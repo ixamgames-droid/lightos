@@ -5,7 +5,9 @@ Misst auf DIESEM Rechner, ob der geplante Weg (numpy im eigenen Thread,
 Anzeige per QPainter) traegt — bevor Fenster und Renderer gebaut werden:
 
 * **render**  Renderzeit je Inhalt (``src/core/vj/inhalte``) bei 640x360 und
-              960x540 und fuer ein 2x2-Raster (vier Bereiche) — Median, p95.
+              960x540, fuer ein 2x2-Raster (vier Bereiche) und (VJ-5) fuer
+              einen Clip mit 3 Ebenen (Tunnel normal, Ringe addieren,
+              Partikel bildschirm, ``src/core/vj/ebenen``) — Median, p95.
 * **jitter**  Takt-Treue einer 44-Hz-Schleife (wie der DMX-Ausgabe-Thread:
               Schlaf bis zur Deadline) ohne und mit laufendem Render-Thread
               (Tunnel, 30 fps). Gemessen wird die Verspaetung je Takt.
@@ -108,7 +110,25 @@ def messe_render(bilder: int = 30, groessen=None, schluessel=None) -> list[dict]
                 zeiten.append((time.perf_counter() - t0) * 1000.0)
         ergebnisse.append({"inhalt": "2x2 (4 Inhalte)", "groesse": f"{b}x{h}",
                            **_kennzahlen(zeiten)})
+        ergebnisse.append({"inhalt": "Clip 3 Ebenen", "groesse": f"{b}x{h}",
+                           **_kennzahlen(messe_clip(b, h, bilder))})
     return ergebnisse
+
+
+def messe_clip(b: int, h: int, bilder: int = 30) -> list[float]:
+    """VJ-5: Renderzeiten (ms) eines Clips mit 3 Ebenen und 3 Mischmodi."""
+    from src.core.vj import clip as vjclip
+    from src.core.vj import ebenen
+    c = vjclip.einfacher_clip("tunnel", "ringe", "partikel",
+                              mischmodi=("normal", "addieren", "bildschirm"))
+    cache = ebenen.ErzeugerCache()
+    zeiten = []
+    for i in range(bilder + 1):
+        t0 = time.perf_counter()
+        ebenen.clip_bild(c, b, h, i / RENDER_FPS * 2.0, cache=cache)
+        if i:                                              # erstes = Caches
+            zeiten.append((time.perf_counter() - t0) * 1000.0)
+    return zeiten
 
 
 class _RenderLast(threading.Thread):

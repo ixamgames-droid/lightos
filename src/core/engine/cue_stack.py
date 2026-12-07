@@ -38,6 +38,17 @@ def fade_uhr() -> float:
     return show_zeit.jetzt()
 
 
+#: VJ-5: Attribute, die NIE faden, sondern beim Start des Fades auf den
+#: Zielwert springen. Ein Clip-Platz ist eine Nummer, kein Pegel: ein Fade
+#: von Platz 3 auf 7 riefe sonst 4, 5 und 6 auf. Der Bildschirm-Renderer
+#: rastet den Wechsel danach auf den Takt (Fang) und blendet in Beats.
+SPRUNG_ATTRIBUTE = frozenset({"vj_clip", "vj_overlay"})
+
+
+def _springt(attr: str) -> bool:
+    return attr.split("#", 1)[0] in SPRUNG_ATTRIBUTE
+
+
 class FadeState:
     """Laufender Fade zwischen zwei Cue-Zuständen."""
 
@@ -146,7 +157,7 @@ class FadeState:
                 e = base - extra
                 if e < 0:                 # dieses Attribut noch in seiner Verzögerung
                     merged[attr] = fv
-                elif e >= self.duration:  # dieses Attribut fertig -> exakt Ziel
+                elif e >= self.duration or _springt(attr):  # fertig/Sprung -> Ziel
                     merged[attr] = tv
                 else:
                     t = eval_named(self.curve, e / self.duration)
@@ -167,6 +178,10 @@ class FadeState:
             for attr in all_attrs:
                 fv = from_f.get(attr, 0)
                 tv = to_f.get(attr, fv)
+                if _springt(attr):
+                    # Beim manuellen Crossfade auf Position 0 noch der Ausgang.
+                    merged[attr] = tv if (t > 0 or not self.manual) else fv
+                    continue
                 merged[attr] = int(fv + (tv - fv) * t)
             result[fid] = merged
         return result

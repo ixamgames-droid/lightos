@@ -121,6 +121,8 @@ ATTRIBUTE: dict[str, str] = {
     "vj_text": "Bildschirm: Textplatz (0 = aus)",
     "vj_textart": "Bildschirm: Textdarstellung",
     "vj_tempo": "Bildschirm: Tempo (128 = Takt)",
+    "vj_clip": "Bildschirm: Clip-Bank-Platz (0 = aus, 1..255)",
+    "vj_overlay": "Bildschirm: Overlay-Platz der Clip-Bank (0 = aus, 1..255)",
 }
 
 #: Arten eines Wertebereichs (``ChannelRange.kind``). Aus ihnen baut die UI

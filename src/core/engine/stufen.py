@@ -238,6 +238,10 @@ def bausteine_von(funktion,
         return _UNBEKANNT
     typ = getattr(getattr(f, "function_type", None), "value", "")
 
+    # VJ-5: ein Bildschirm-Clip schreibt nie DMX (der Renderer spielt ihn ab).
+    if getattr(f, "is_vj_clip", False):
+        return Bausteine()
+
     if getattr(f, "is_layered_effect", False):
         return _aus_attributen([getattr(f, "target_attribute", "")]
                                + list(getattr(f, "zusatz_ziele", None) or []))
@@ -361,6 +365,8 @@ _ART = {"Scene": "Szene", "Chaser": "Chaser", "Sequence": "Sequenz",
 def art_von(funktion) -> str:
     if getattr(funktion, "is_script", False):
         return "Skript"
+    if getattr(funktion, "is_vj_clip", False):
+        return "Bildschirm-Clip"
     if getattr(funktion, "is_layered_effect", False):
         return "Ebenen-Effekt"
     if getattr(funktion, "is_carousel", False):

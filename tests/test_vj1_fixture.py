@@ -99,7 +99,8 @@ class BibliothekTest(unittest.TestCase):
             modi = {m.name: (m.channel_count, m.grid_rows, m.grid_cols) for m in p.modes}
         self.assertEqual(modi["2x2"], (37, 2, 2))
         self.assertEqual(modi["4x4"], (145, 4, 4))
-        self.assertEqual(set(modi), {"1x1", "1x2", "2x1", "2x2", "2x3", "3x3", "4x4"})
+        # VJ-5 haengt die Clip-Modi („2x2 Clip“ …) an; die VJ-1-Modi bleiben.
+        self.assertLessEqual({"1x1", "1x2", "2x1", "2x2", "2x3", "3x3", "4x4"}, set(modi))
 
     def test_bibliotheksformat_kennt_typ_und_attribute(self):
         from src.core.database import bibliothek_format as BF

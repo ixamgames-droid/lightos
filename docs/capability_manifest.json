@@ -3499,7 +3499,7 @@
   ],
   "bildschirm": {
     "fixture_type": "screen",
-    "patch": "src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten)",
+    "patch": "src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten, clip=False)",
     "modes": [
       "1x1",
       "1x2",
@@ -3509,6 +3509,58 @@
       "3x3",
       "4x4"
     ],
+    "clip_modes": [
+      "1x1 Clip",
+      "1x2 Clip",
+      "2x1 Clip",
+      "2x2 Clip",
+      "2x3 Clip",
+      "3x3 Clip",
+      "4x4 Clip"
+    ],
+    "kanaele_je_bereich_angehaengt": [
+      "vj_clip",
+      "vj_overlay"
+    ],
+    "clip_bank": {
+      "plaetze": [
+        1,
+        255
+      ],
+      "aus": 0,
+      "tabelle": "vj_clipbank",
+      "api": "src.core.vj.clipbank (belegen, leeren, verschieben)"
+    },
+    "clip": {
+      "funktion": "EFX + is_vj_clip (src.core.engine.vj_clip.VjClip)",
+      "max_ebenen": 3,
+      "mischmodi": [
+        "normal",
+        "addieren",
+        "multiplizieren",
+        "bildschirm"
+      ],
+      "modulator_quellen": [
+        "puls",
+        "sinus",
+        "dreieck",
+        "saege",
+        "zufall_beat",
+        "schritte",
+        "bass",
+        "mid",
+        "high"
+      ],
+      "max_laenge_beats": 256.0
+    },
+    "fang": {
+      "aus": 0.0,
+      "1/16": 0.25,
+      "beat": 1.0,
+      "takt": 4.0,
+      "4takte": 16.0,
+      "phrase": 32.0
+    },
     "kanal_1": "intensity (Master, Default 0)",
     "kanaele_je_bereich": [
       "color_r",

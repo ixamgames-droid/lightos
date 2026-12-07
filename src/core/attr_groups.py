@@ -66,7 +66,9 @@ ATTR_GROUPS: dict[str, set[str]] = {
                   # VJ-1: Bildschirm-Bereiche. Eigene Attribute, NICHT
                   # effect/effect_speed — sonst schaltete „Effekt“ in einer
                   # gemischten Auswahl (PAR + Bildschirm) das Makro des PAR mit.
-                  "vj_inhalt", "vj_text", "vj_textart", "vj_tempo"},
+                  "vj_inhalt", "vj_text", "vj_textart", "vj_tempo",
+                  # VJ-5: Clip-Bank-Platz je Bereich (0 = aus).
+                  "vj_clip", "vj_overlay"},
 }
 
 # Anzeige-/Sortierreihenfolge inkl. Auffang-Gruppe "Other".

@@ -108,13 +108,27 @@ def _bildschirm() -> dict:
     """VJ-1: Bildschirm als Fixture — Modi, Kanaele je Bereich, Inhalte."""
     try:
         from src.core.vj import bildschirm_profil as BP
+        from src.core.vj import clip as VC
         from src.core.vj.katalog import INHALTE, dmx_bereich
+        from src.core.vj.takt import FANG_RASTER
     except Exception:
         return {}
     return {
         "fixture_type": BP.TYP,
-        "patch": "src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten)",
+        "patch": ("src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, "
+                  "spalten, clip=False)"),
         "modes": [BP.modus_name(z, sp) for z, sp in BP.RASTER],
+        # VJ-5: Clip-Modi = VJ-1-Kanaele + je Bereich angehaengt vj_clip/vj_overlay.
+        "clip_modes": [BP.modus_name(z, sp, True) for z, sp in BP.RASTER],
+        "kanaele_je_bereich_angehaengt": list(BP.CLIP_ATTRS),
+        "clip_bank": {"plaetze": [1, BP.BANK_PLAETZE], "aus": 0,
+                      "tabelle": "vj_clipbank",
+                      "api": "src.core.vj.clipbank (belegen, leeren, verschieben)"},
+        "clip": {"funktion": "EFX + is_vj_clip (src.core.engine.vj_clip.VjClip)",
+                 "max_ebenen": VC.MAX_EBENEN, "mischmodi": list(VC.MISCHMODI),
+                 "modulator_quellen": list(VC.QUELLEN),
+                 "max_laenge_beats": VC.MAX_LAENGE_BEATS},
+        "fang": {k: v for k, v in FANG_RASTER.items()},
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],
@@ -248,6 +262,17 @@ def render_markdown(man: dict | None = None) -> str:
                  f"{bs.get('kanal_1', '')}")
         L.append(f"- **Kanäle je Bereich**: {_md_list(bs.get('kanaele_je_bereich', []))}")
         L.append(f"- **Textarten** (`vj_textart`, je 8): {_md_list(bs.get('textarten', []))}")
+        if bs.get("clip_modes"):
+            cl = bs.get("clip") or {}
+            L.append(f"- **Clip-Modi** (VJ-5, `clip=True`): {_md_list(bs['clip_modes'])} · "
+                     f"je Bereich angehängt: "
+                     f"{_md_list(bs.get('kanaele_je_bereich_angehaengt', []))} "
+                     f"(Wert = Platz der Clip-Bank, 0 = aus)")
+            L.append(f"- **Clip** ({cl.get('funktion', '')}): bis {cl.get('max_ebenen')} "
+                     f"Ebenen, Mischmodi {_md_list(cl.get('mischmodi', []))}, "
+                     f"Modulator-Quellen {_md_list(cl.get('modulator_quellen', []))}")
+            L.append("- **Fang** (Beats): " + ", ".join(
+                f"`{k}` {v:g}" for k, v in (bs.get("fang") or {}).items()))
         L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
             f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
         L.append("")

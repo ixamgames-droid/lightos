@@ -8,7 +8,9 @@ Bildnummer — es gibt keine Warteschlange, die volllaufen kann.
 
 * Die Eingaben (Frame-Bytes, Schwarz, Grand-Master) liefert eine
   ``quelle(plan) -> (frame, schwarz, gm)``; der Thread fasst weder AppState
-  noch Qt an. Der :class:`~.kanaele.Plan` wird im GUI-Thread gebaut.
+  noch Qt an. Der :class:`~.kanaele.Plan` wird im GUI-Thread gebaut. VJ-5:
+  die Clip-Bank kommt als unveraenderlicher ``BankStand`` ueber ``bank()``,
+  „Alles Weiss“ ueber ``weiss(fid)``.
 * **Show-Wechsel** (:meth:`show_wechsel`): neue Generation, sofort ein
   schwarzes Bild, neuer Compositor — kein altes Bild einer fremden fid.
 * **Freeze:** steht der Takt (``takt.modus == "freeze"``), bleibt das letzte
@@ -52,10 +54,16 @@ class Renderer:
     def __init__(self, plan: Plan, quelle: Callable, *, takt,
                  text_masken: TextMasken | None = None,
                  uhr: Callable[[], float] | None = None, fps: float = FPS,
-                 generation: int = 0, audio: Callable | None = None):
+                 generation: int = 0, audio: Callable | None = None,
+                 bank: Callable | None = None,
+                 weiss: Callable[[int], bool] | None = None):
         self._plan = plan
         self._quelle = quelle
         self._audio = audio        # -> (spektrum|None, pegel), VJ-1 (Pruefung c)
+        # VJ-5: -> clipbank.BankStand (unveraenderlich, als Ganzes getauscht).
+        self._bank = bank
+        # VJ-5: -> True, solange „Alles Weiss“ diesen Bildschirm haelt.
+        self._weiss = weiss
         self.takt = takt
         self.text_masken = text_masken
         self._uhr = uhr or time.monotonic
@@ -126,6 +134,18 @@ class Renderer:
         with self._lock:
             plan, comp, gen = self._plan, self._compositor, self._generation
         frame, schwarz, gm = self._quelle(plan)
+        weiss = False
+        if self._weiss is not None:
+            try:
+                weiss = bool(self._weiss(plan.fid))
+            except Exception:
+                weiss = False
+        bank = None
+        if self._bank is not None:
+            try:
+                bank = self._bank()
+            except Exception:
+                bank = None
         beat = self.takt.position()
         eingefroren = getattr(self.takt, "modus", "") == "freeze"
         with self._lock:
@@ -143,7 +163,8 @@ class Renderer:
         pixel = comp.bild_aus_frame(frame, beat, zeit=self._uhr(),
                                     bildnummer=self._nummer + 1,
                                     schwarz=bool(schwarz), gm=gm,
-                                    spektrum=spektrum, pegel=pegel)
+                                    spektrum=spektrum, pegel=pegel,
+                                    bank=bank, weiss=weiss)
         with self._lock:
             if gen != self._generation or comp is not self._compositor:
                 return self._bild          # Show-Wechsel waehrend des Rechnens

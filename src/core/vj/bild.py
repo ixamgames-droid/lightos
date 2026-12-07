@@ -36,10 +36,10 @@ import numpy as np
 
 from src.core import strobe as _strobe
 
-from . import inhalte, katalog
+from . import ebenen, inhalte, katalog
 from .bildschirm_profil import TEXT_PLAETZE, TEXTARTEN
 from .kanaele import BereichWerte, Plan, bereiche, werte_aus_frame
-from .takt import tempo_faktor
+from .takt import FANG_EPS, naechster_fang, tempo_faktor
 
 #: Strobe-Kanal: bis hier offen (Profil-Bereich „Offen“ 0-9).
 STROBE_OFFEN_BIS = 9
@@ -163,8 +163,66 @@ def text_alpha(maske: np.ndarray, b: int, h: int, art: str,
 
 # ── Compositor ──────────────────────────────────────────────────────────────
 
+class _Spur:
+    """VJ-5: eine Clip-Spur eines Bereichs (Hauptclip oder Overlay).
+
+    Der Kanal nennt den GEWUENSCHTEN Platz (``ziel``); gezeigt wird ``aktiv``.
+    Ein Wechsel rastet auf den naechsten Fangpunkt (``takt.naechster_fang``)
+    und startet den neuen Clip genau dort bei Beat 0. ``start``/``alt_start``
+    sind Phasen (Takt x Tempo) des Clip-Starts. Danach blendet die Spur
+    ``ueberblend_beats`` lang vom alten Platz (``alt``) her."""
+    __slots__ = ("aktiv", "ziel", "fang_bei", "start", "alt", "alt_start", "blende_ab")
+
+    def __init__(self):
+        self.aktiv: int | None = None
+        self.ziel = 0
+        self.fang_bei: float | None = None
+        self.start = 0.0
+        self.alt = 0
+        self.alt_start = 0.0
+        self.blende_ab: float | None = None
+
+    def melden(self, wunsch: int, beat: float, phase: float, tf: float,
+               raster_beats: float) -> None:
+        w = int(wunsch)
+        if self.aktiv is None:                 # erstes Bild: sofort, ohne Fang
+            self.aktiv = self.ziel = w
+            self.start = phase
+            return
+        if w != self.ziel:
+            self.ziel = w
+            self.fang_bei = (None if w == self.aktiv
+                             else naechster_fang(beat, raster_beats))
+        if self.fang_bei is not None and beat >= self.fang_bei - FANG_EPS:
+            self.alt, self.alt_start = self.aktiv, self.start
+            self.aktiv = self.ziel
+            # Der Clip beginnt AUF dem Fangpunkt, nicht beim (spaeteren) Bild.
+            self.start = phase - max(0.0, beat - self.fang_bei) * tf
+            self.blende_ab = self.fang_bei
+            self.fang_bei = None
+
+    def blende(self, beat: float, dauer: float) -> float | None:
+        """Fortschritt 0..1 der laufenden Ueberblendung oder None."""
+        if self.blende_ab is None or dauer <= 0.0 or self.alt == self.aktiv:
+            self.blende_ab = None
+            return None
+        t = (beat - self.blende_ab) / dauer
+        if t >= 1.0:
+            self.blende_ab = None
+            return None
+        return max(0.0, t)
+
+    def wartet(self, beat: float) -> tuple[int, float] | None:
+        """``(Platz, Beats bis zum Wechsel)`` eines vorgemerkten Wechsels
+        (Countdown-Ring der Kachel, VJ-7) oder None."""
+        if self.fang_bei is None:
+            return None
+        return self.ziel, max(0.0, self.fang_bei - beat)
+
+
 class _Bereich:
-    __slots__ = ("inhalt", "tempo", "text", "textart", "erzeuger", "phase")
+    __slots__ = ("inhalt", "tempo", "text", "textart", "erzeuger", "phase",
+                 "clip", "overlay", "haupt", "ueber", "cache")
 
     def __init__(self):
         self.inhalt = katalog.SCHWARZ
@@ -173,6 +231,11 @@ class _Bereich:
         self.textart = 0
         self.erzeuger = None
         self.phase: float | None = None
+        self.clip = 0
+        self.overlay = 0
+        self.haupt = _Spur()
+        self.ueber = _Spur()
+        self.cache = ebenen.ErzeugerCache()
 
 
 def raster_kanten(laenge: int, n: int) -> list[int]:
@@ -180,7 +243,12 @@ def raster_kanten(laenge: int, n: int) -> list[int]:
 
 
 class Compositor:
-    """Ein Bildschirm: haelt je Bereich Inhalt, Erzeuger und Phase."""
+    """Ein Bildschirm: haelt je Bereich Inhalt, Erzeuger und Phase.
+
+    VJ-5: dazu je Bereich zwei Clip-Spuren (``vj_clip``, ``vj_overlay``).
+    Ein Clip-Platz > 0 ersetzt den ``vj_inhalt`` des Bereichs; die Overlay-
+    Ebenen mischen sich darueber. Die Clips kommen aus dem
+    :class:`~.clipbank.BankStand`, den der Renderer je Bild uebergibt."""
 
     def __init__(self, plan: Plan, text_masken: TextMasken | None = None,
                  fps: float = 30.0):
@@ -201,9 +269,21 @@ class Compositor:
         z = self._bereiche[k]
         return katalog.id_aus_dmx(z.inhalt), z.phase
 
+    def clip_zustand(self, k: int) -> dict:
+        """VJ-5: Clip-Spuren des Bereichs k — aktiver Platz, vorgemerkter
+        Wechsel (Platz, Fangpunkt in Beats), Clip-Start (Phase)."""
+        z = self._bereiche[k]
+        return {"clip": z.haupt.aktiv or 0, "overlay": z.ueber.aktiv or 0,
+                "clip_wartet": (z.haupt.ziel, z.haupt.fang_bei)
+                if z.haupt.fang_bei is not None else None,
+                "overlay_wartet": (z.ueber.ziel, z.ueber.fang_bei)
+                if z.ueber.fang_bei is not None else None,
+                "clip_start": z.haupt.start}
+
     def _merken(self, z: _Bereich, w: BereichWerte, dunkel: bool) -> None:
         for name, wert in (("inhalt", w.inhalt), ("tempo", w.tempo),
-                           ("text", w.text), ("textart", w.textart)):
+                           ("text", w.text), ("textart", w.textart),
+                           ("clip", w.clip), ("overlay", w.overlay)):
             if dunkel and wert == 0:
                 continue                      # Blackout/Dimmer 0: Inhalt halten
             setattr(z, name, wert)
@@ -211,15 +291,20 @@ class Compositor:
     def bild_aus_frame(self, frame, beat: float, *, zeit: float = 0.0,
                        bildnummer: int = 0, schwarz: bool = False,
                        gm: float = 1.0, spektrum=None,
-                       pegel: float = 0.0) -> np.ndarray:
+                       pegel: float = 0.0, bank=None,
+                       weiss: bool = False) -> np.ndarray:
         werte = werte_aus_frame(frame, self.plan.layout, self.plan.lo)
         return self.bild(bereiche(werte, self.plan.anzahl), beat, zeit=zeit,
                          bildnummer=bildnummer, schwarz=schwarz, gm=gm,
-                         spektrum=spektrum, pegel=pegel)
+                         spektrum=spektrum, pegel=pegel, bank=bank, weiss=weiss)
 
     def bild(self, werte: list[BereichWerte], beat: float, *, zeit: float = 0.0,
              bildnummer: int = 0, schwarz: bool = False,
-             gm: float = 1.0, spektrum=None, pegel: float = 0.0) -> np.ndarray:
+             gm: float = 1.0, spektrum=None, pegel: float = 0.0,
+             bank=None, weiss: bool = False) -> np.ndarray:
+        """``weiss`` (VJ-5): „Alles Weiss“ ist fuer diesen Bildschirm aktiv —
+        Clips treten sofort zurueck (kein Fang), ihre Spuren bleiben aber
+        stehen und laufen nach dem Loslassen unveraendert weiter."""
         p = self.plan
         out = np.zeros((p.hoehe, p.breite, 3), np.uint8)
         d_beat = 0.0 if self._beat is None else max(0.0, beat - self._beat)
@@ -230,18 +315,16 @@ class Compositor:
         for k, (z, w) in enumerate(zip(self._bereiche, werte)):
             hell = (w.dimmer / 255.0) * (w.master / 255.0) * gm
             self._merken(z, w, dunkel=hell <= 0.0)
-            z.phase = beat if z.phase is None else z.phase + d_beat * tempo_faktor(z.tempo)
+            tf = tempo_faktor(z.tempo)
+            z.phase = beat if z.phase is None else z.phase + d_beat * tf
+            if not weiss:
+                # Der Fang laeuft auch im Dunkeln weiter (Vorwahl bei Dimmer 0).
+                z.haupt.melden(z.clip, beat, z.phase, tf, p.fang_beats)
+                z.ueber.melden(z.overlay, beat, z.phase, tf, p.fang_beats)
             if schwarz or hell <= 0.0:
                 continue
             if not _strobe.blitz_an(bildnummer, strobe_hz(w.strobe), self.fps):
                 continue
-            iid = katalog.id_aus_dmx(z.inhalt)
-            if iid == katalog.SCHWARZ:
-                z.erzeuger = None
-                continue
-            if z.erzeuger is None or getattr(z.erzeuger, "_vj_id", None) != iid:
-                z.erzeuger = inhalte.erzeuger_fuer(iid)
-                z.erzeuger._vj_id = iid
             r, c = divmod(k, p.spalten)
             x0, x1, y0, y1 = xs[c], xs[c + 1], ys[r], ys[r + 1]
             b, h = x1 - x0, y1 - y0
@@ -249,8 +332,9 @@ class Compositor:
                 continue
             ktx = inhalte.Kontext(beat=z.phase, zeit=zeit, saat=p.fid * 31 + k,
                                   spektrum=spektrum, pegel=float(pegel or 0.0))
-            roh = z.erzeuger.bild(b, h, ktx)
-            self.meldungen[k] = getattr(z.erzeuger, "meldung", "")
+            roh = self._flaeche(z, k, b, h, beat, ktx, bank, weiss)
+            if roh is None:
+                continue
             ziel = out[y0:y1, x0:x1]
             faktor = int(round(hell * 256))
             # Einfaerbung x Dimmer x Master in EINEM Faktor (1/256, uint16).
@@ -267,10 +351,73 @@ class Compositor:
             farbe = (np.array([w.r, w.g, w.b], np.uint32) * 256 // 255).astype(np.uint16)
             teil = (roh[ya:yb].astype(np.uint16) * farbe) >> 8
             a = alpha[ya:yb].astype(np.uint16)[..., None]
-            tf = np.array(p.textfarbe, np.uint16)
-            teil = (teil * (255 - a) + tf * a) // 255
+            tf_ = np.array(p.textfarbe, np.uint16)
+            teil = (teil * (255 - a) + tf_ * a) // 255
             ziel[ya:yb] = (teil * faktor) >> 8
         return out
+
+    # ── Flaeche eines Bereichs (volle Helligkeit, vor Farbe/Dimmer) ──────────
+
+    def _inhalt(self, z: _Bereich, b: int, h: int, ktx) -> np.ndarray | None:
+        """Der ``vj_inhalt`` des Bereichs (VJ-1). None = schwarz."""
+        iid = katalog.id_aus_dmx(z.inhalt)
+        if iid == katalog.SCHWARZ:
+            z.erzeuger = None
+            return None
+        if z.erzeuger is None or getattr(z.erzeuger, "_vj_id", None) != iid:
+            z.erzeuger = inhalte.erzeuger_fuer(iid)
+            z.erzeuger._vj_id = iid
+        return z.erzeuger.bild(b, h, ktx)
+
+    def _clip(self, z: _Bereich, k: int, spur: str, platz: int, start: float,
+              b: int, h: int, ktx, bank, basis=None) -> np.ndarray | None:
+        clip = bank.clip(platz) if bank is not None else None
+        if clip is None:
+            self.meldungen[k] = f"Clip-Platz {platz} ist leer"
+            return basis
+        return ebenen.clip_bild(clip, b, h, (z.phase or 0.0) - start,
+                                cache=z.cache, schluessel=(spur, platz),
+                                zeit=ktx.zeit, saat=ktx.saat,
+                                spektrum=ktx.spektrum, pegel=ktx.pegel, basis=basis)
+
+    def _haupt(self, z: _Bereich, k: int, platz: int, start: float, b: int,
+               h: int, ktx, bank) -> np.ndarray:
+        if platz > 0:
+            bild = self._clip(z, k, "c", platz, start, b, h, ktx, bank)
+        else:
+            bild = self._inhalt(z, b, h, ktx)
+        return bild if bild is not None else np.zeros((h, b, 3), np.uint8)
+
+    def _flaeche(self, z: _Bereich, k: int, b: int, h: int, beat: float,
+                 ktx, bank, weiss: bool) -> np.ndarray | None:
+        self.meldungen[k] = ""
+        if weiss or (not (z.haupt.aktiv or 0) and not (z.ueber.aktiv or 0)
+                     and z.haupt.blende_ab is None and z.ueber.blende_ab is None):
+            roh = self._inhalt(z, b, h, ktx)                 # VJ-1-Weg
+            if not weiss and len(z.cache):
+                z.cache.aufraeumen()                         # kein Clip mehr
+            if roh is not None:
+                self.meldungen[k] = getattr(z.erzeuger, "meldung", "")
+            return roh
+        p = self.plan
+        hs = z.haupt
+        roh = self._haupt(z, k, hs.aktiv or 0, hs.start, b, h, ktx, bank)
+        t = hs.blende(beat, p.ueberblend_beats)
+        if t is not None:
+            alt = self._haupt(z, k, hs.alt or 0, hs.alt_start, b, h, ktx, bank)
+            roh = ebenen.ueberblenden(alt, roh, t)
+        us = z.ueber
+        t = us.blende(beat, p.ueberblend_beats)
+        neu = (self._clip(z, k, "o", us.aktiv, us.start, b, h, ktx, bank, basis=roh)
+               if (us.aktiv or 0) > 0 else roh)
+        if t is not None:
+            alt = (self._clip(z, k, "o", us.alt, us.alt_start, b, h, ktx, bank, basis=roh)
+                   if us.alt > 0 else roh)
+            neu = ebenen.ueberblenden(alt, neu, t)
+        z.cache.aufraeumen()
+        if z.erzeuger is not None and not (hs.aktiv or 0):
+            self.meldungen[k] = self.meldungen[k] or getattr(z.erzeuger, "meldung", "")
+        return neu
 
     def _text(self, z: _Bereich, p: Plan, b: int, h: int):
         platz = text_platz(z.text)
