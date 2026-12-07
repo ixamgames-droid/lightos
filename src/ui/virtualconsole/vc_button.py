@@ -313,6 +313,13 @@ class ButtonAction(str, Enum):
     # (``bildschirm_fids``), einrastend oder nur gehalten (``bildschirm_modus``).
     # Wirkt nur auf die Bildschirm-Ausgabe, nie auf DMX-Lampen.
     BILDSCHIRM_SCHWARZ = "BildschirmSchwarz"
+    # VJ-11: VJ aus der Konsole — alles ueber src.core.vj.vc_anbindung
+    # (LiveSteuerung, VJ-7): nur Programmer-Werte, „⚡ Jetzt“ nur der Zeitpunkt.
+    VJ_CLIP    = "VjClip"      # Clip-Bank-Platz starten (Fang; Gate = halten)
+    VJ_LOOK    = "VjLook"      # Look-Spalte des Decks starten (wie ▶)
+    VJ_JETZT   = "VjJetzt"     # ⚡ Jetzt: wartende Wechsel sofort
+    VJ_WEISS   = "VjWeiss"     # Bildschirm weiss (nur gehalten)
+    VJ_STOTTER = "VjStotter"   # Stotter-Strobe (nur gehalten)
 
 
 # Benutzerfreundliche deutsche Labels für die Aktions-Auswahl (statt der rohen
@@ -330,6 +337,11 @@ BUTTON_ACTION_LABELS: list[tuple[str, str]] = [
     (ButtonAction.STOP_EFFECTS,    "Effekte stoppen (Tempo bleibt)"),
     (ButtonAction.BLACKOUT,        "Blackout"),
     (ButtonAction.BILDSCHIRM_SCHWARZ, "Bildschirm schwarz (VJ)"),
+    (ButtonAction.VJ_CLIP,         "Clip starten (VJ)"),
+    (ButtonAction.VJ_LOOK,         "Look starten (VJ)"),
+    (ButtonAction.VJ_JETZT,        "⚡ Jetzt (VJ)"),
+    (ButtonAction.VJ_WEISS,        "Bildschirm weiß (gehalten, VJ)"),
+    (ButtonAction.VJ_STOTTER,      "Stotter (gehalten, VJ)"),
     (ButtonAction.LASER_ARM,       "Laser scharf/unscharf"),
     (ButtonAction.LASER_ESTOP,     "Laser NOT-AUS"),
     (ButtonAction.LASER_PATTERN,   "Laser-Muster abrufen"),
@@ -397,6 +409,24 @@ def _clear_target_blackout_slot(slot) -> None:
         pass
     _loese_halte_blackout(slot)
     _loese_bildschirm_schwarz(slot)
+    _loese_vj(slot)
+
+
+def _loese_vj(slot) -> None:
+    """VJ-11: gehaltenes Gate/Weiss/Stotter einer geloeschten/umgestellten
+    Taste zuruecknehmen — sonst bliebe der Bildschirm weiss/stotternd."""
+    try:
+        from src.core.app_state import get_state
+        from src.core.vj import vc_anbindung
+        vc_anbindung.loslassen(get_state(), slot)
+    except Exception:
+        pass
+
+
+#: VJ-11: VJ-Tasten-Aktionen (eigene Felder, nur bei ihnen gespeichert).
+def vj_aktionen() -> frozenset:
+    A = ButtonAction
+    return frozenset({A.VJ_CLIP, A.VJ_LOOK, A.VJ_JETZT, A.VJ_WEISS, A.VJ_STOTTER})
 
 
 def _loese_bildschirm_schwarz(slot) -> None:
@@ -600,6 +630,15 @@ class VCButton(VCWidget):
         # VJ-1f: Ziel und Modus von BILDSCHIRM_SCHWARZ. Leer = alle Bildschirme.
         self.bildschirm_fids: list[int] = []
         self.bildschirm_modus: str = "latch"      # "latch" | "flash"
+        # VJ-11: Ziel und Inhalt der VJ-Tasten. Leer = alle Bildschirme bzw.
+        # alle Bereiche (0-basiert). Platz der Clip-Bank, Look-Spalte/-Seite
+        # (0-basiert), „sofort“ = mit ⚡ Jetzt statt auf den Fang.
+        self.vj_fids: list[int] = []
+        self.vj_bereiche: list[int] = []
+        self.vj_platz: int = 1
+        self.vj_spalte: int = 0
+        self.vj_seite: int = 0
+        self.vj_sofort: bool = False
         # VCB-11: Ziel einer BLACKOUT-Taste — einzelne Geraete (fids) und/oder
         # Fixture-Gruppen (zur Laufzeit aufgeloest). Alles leer = globaler
         # Blackout wie bisher (alte Layouts ohne die Felder laden genau so).
@@ -1957,6 +1996,11 @@ class VCButton(VCWidget):
             self.update()
             return
 
+        if self.action in vj_aktionen():
+            self._vj_taste(state, bool(press))
+            self.update()
+            return
+
         if self.action == ButtonAction.STOP_ALL:
             # STOP ALL = echter Panik-Knopf: BEIDE Laufwerke stoppen — die Playback-
             # Cuestacks (Executor) UND die FunctionManager-Funktionen (VC-getriggerte
@@ -2441,6 +2485,29 @@ class VCButton(VCWidget):
 
     # ── Paint ─────────────────────────────────────────────────────────────────
 
+    def _vj_taste(self, state, press: bool) -> None:
+        """VJ-11: die VJ-Aktionen — nur ueber ``vc_anbindung`` (LiveSteuerung)."""
+        from src.core.vj import vc_anbindung as VA
+        A, halter = ButtonAction, id(self)
+        try:
+            if self.action == A.VJ_CLIP:
+                VA.clip_taste(state, self.vj_platz, press, halter, self.vj_fids,
+                              self.vj_bereiche, self.vj_sofort)
+            elif self.action == A.VJ_LOOK:
+                if press:
+                    VA.look_taste(state, self.vj_spalte, self.vj_seite, self.vj_fids,
+                                  self.vj_bereiche, self.vj_sofort)
+            elif self.action == A.VJ_JETZT:
+                if press:
+                    VA.jetzt_taste(state, self.vj_fids)
+            elif self.action == A.VJ_WEISS:
+                VA.weiss_taste(state, press, halter, self.vj_fids, self.vj_bereiche)
+            elif self.action == A.VJ_STOTTER:
+                VA.stotter_taste(state, press, halter, self.vj_fids, self.vj_bereiche)
+        except Exception as e:
+            from src.core.diagnose_log import melde_still
+            melde_still("vc.vj_taste", e)
+
     def _aktionszustand(self) -> bool:
         """VCI-01: „ist der Zustand, den dieser Knopf schaltet, gerade AN?"
 
@@ -2456,6 +2523,14 @@ class VCButton(VCWidget):
             if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
                 from src.core.app_state import get_state as _gs
                 return _gs().vj_schwarz_gehalten(id(self))
+            if self.action in (ButtonAction.VJ_WEISS, ButtonAction.VJ_STOTTER,
+                               ButtonAction.VJ_CLIP):
+                # VJ-11: leuchtet, solange die Taste haelt (Gate/Weiss/Stotter).
+                from src.core.app_state import get_state as _gs
+                from src.core.vj import vc_anbindung as _va
+                art = {ButtonAction.VJ_WEISS: "weiss",
+                       ButtonAction.VJ_STOTTER: "stotter"}.get(self.action, "gate")
+                return _va.haelt(_gs(), art, id(self))
             if self.action == ButtonAction.FREEZE:
                 # EINE Quelle: der globale Freeze-Zustand (er friert den Tempo-Bus
                 # mit, die Anzeige darf also nicht mehr am Bus haengen).
@@ -2613,6 +2688,8 @@ class VCButton(VCWidget):
             bar_color = QColor("#ff2222")
         elif self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
             bar_color = QColor("#3a6cff")      # VJ-1f: Bildschirm-Familie
+        elif self.action in vj_aktionen():
+            bar_color = QColor("#3a6cff")      # VJ-11: Bildschirm-Familie
         elif self.action == ButtonAction.LASER_PATTERN:
             # LAS-18: Laser-Muster-Abruf = gedämpftes Lila (Laser-Familie).
             bar_color = QColor("#a371f7")
@@ -2944,6 +3021,40 @@ class VCButton(VCWidget):
             "Einrasten: ein Druck schwarz, der nächste wieder an. "
             "Nur gehalten: schwarz, solange die Taste gedrückt ist.")
 
+        # VJ-11: Ziel und Inhalt der VJ-Tasten.
+        from src.core.vj import vc_anbindung as _VA
+        vj_ziel_combo = QComboBox()
+        for _i in range(bs_ziel_combo.count()):
+            vj_ziel_combo.addItem(bs_ziel_combo.itemText(_i), bs_ziel_combo.itemData(_i))
+        _vj_ist = self.vj_fids[0] if self.vj_fids else -1
+        if _vj_ist != -1 and vj_ziel_combo.findData(_vj_ist) < 0:
+            vj_ziel_combo.addItem(f"(Bildschirm #{_vj_ist} nicht gepatcht)", _vj_ist)
+        vj_ziel_combo.setCurrentIndex(max(0, vj_ziel_combo.findData(_vj_ist)))
+        vj_ziel_combo.setToolTip("Welcher Bildschirm (im Clip-Modus). „Alle "
+                                 "Bildschirme“ wirkt auf alle gemeinsam.")
+        vj_bereiche_edit = QLineEdit(_VA.bereiche_als_text(self.vj_bereiche))
+        vj_bereiche_edit.setPlaceholderText("leer = alle Bereiche, z. B. 1, 3")
+        vj_bereiche_edit.setToolTip("Bereiche B1 … Bn des Bildschirms, mit Komma "
+                                    "getrennt. Leer = alle Bereiche.")
+        vj_platz_spin = QSpinBox()
+        vj_platz_spin.setRange(1, 999)
+        vj_platz_spin.setValue(max(1, int(self.vj_platz)))
+        vj_platz_spin.setToolTip(
+            "Platz der Clip-Bank. Normaler Clip: startet auf dem nächsten Fangpunkt; "
+            "Toggle: nochmal drücken stoppt; Gate: läuft nur, solange gedrückt.")
+        vj_spalte_spin = QSpinBox()
+        vj_spalte_spin.setRange(1, 6)
+        vj_spalte_spin.setValue(max(0, int(self.vj_spalte)) + 1)
+        vj_spalte_spin.setToolTip("Look-Spalte des Visual Deck (Clip + Overlay).")
+        vj_seite_spin = QSpinBox()
+        vj_seite_spin.setRange(1, 99)
+        vj_seite_spin.setValue(max(0, int(self.vj_seite)) + 1)
+        vj_seite_spin.setToolTip("Deck-Seite (je Seite sechs Looks).")
+        vj_sofort_cb = QCheckBox("sofort (⚡ Jetzt statt Fang)")
+        vj_sofort_cb.setChecked(bool(self.vj_sofort))
+        vj_sofort_cb.setToolTip("Aus: der Wechsel wartet auf den Fangpunkt "
+                                "(Countdown). An: schaltet sofort.")
+
         # LAS-18: Auswahl des Laser-Musters (PaletteType.LASER) für LASER_PATTERN.
         laser_pal_combo = QComboBox()
         laser_pal_combo.setEditable(True)
@@ -3102,6 +3213,8 @@ class VCButton(VCWidget):
         BO = ButtonAction.BLACKOUT        # VCB-11: Blackout mit optionalem Ziel
         PT = ButtonAction.POPUP_TOGGLE    # VCB-48: Pop-up-Feld öffnen/schließen
         BS = ButtonAction.BILDSCHIRM_SCHWARZ  # VJ-1f: Bildschirm schwarz
+        VJC, VJL = ButtonAction.VJ_CLIP, ButtonAction.VJ_LOOK   # VJ-11
+        VJ_ALLE = vj_aktionen()
 
         # VCB-44: ob ein Blackout OHNE Ziel ausdruecklich bestaetigt wurde
         # (Rueckfrage beim OK des Dialogs). ``apply`` liest es.
@@ -3129,6 +3242,21 @@ class VCButton(VCWidget):
                 self.bildschirm_modus = bs_modus_combo.currentData() or "latch"
             else:
                 self.bildschirm_fids, self.bildschirm_modus = [], "latch"
+            # VJ-11: gehaltenes Gate/Weiss/Stotter dieser Taste freigeben,
+            # dann die Felder uebernehmen (andere Aktionen: Grundwerte).
+            _loese_vj(id(self))
+            if _neu in VJ_ALLE:
+                _vz = vj_ziel_combo.currentData()
+                self.vj_fids = [int(_vz)] if _vz not in (None, -1) else []
+                self.vj_bereiche = _VA.bereiche_aus_text(vj_bereiche_edit.text())
+                self.vj_platz = int(vj_platz_spin.value())
+                self.vj_spalte = int(vj_spalte_spin.value()) - 1
+                self.vj_seite = int(vj_seite_spin.value()) - 1
+                self.vj_sofort = bool(vj_sofort_cb.isChecked())
+            else:
+                self.vj_fids, self.vj_bereiche = [], []
+                self.vj_platz, self.vj_spalte, self.vj_seite = 1, 0, 0
+                self.vj_sofort = False
             try:
                 _fid = int(slot.text())
                 self.function_id = _fid if _fid >= 0 else None
@@ -3237,6 +3365,12 @@ class VCButton(VCWidget):
                 popup_combo:      a == PT,
                 bs_ziel_combo:    a == BS,
                 bs_modus_combo:   a == BS,
+                vj_ziel_combo:    a in VJ_ALLE,
+                vj_bereiche_edit: a in VJ_ALLE and a != ButtonAction.VJ_JETZT,
+                vj_platz_spin:    a == VJC,
+                vj_spalte_spin:   a == VJL,
+                vj_seite_spin:    a == VJL,
+                vj_sofort_cb:     a in (VJC, VJL),
                 bus_combo:        a in (TB, SB, AB),
                 edit_slot_edit:   a in (FT, FF, EA),
                 exclusive_cb:     a in (FT, FF),
@@ -3275,6 +3409,12 @@ class VCButton(VCWidget):
             popup_combo.currentIndexChanged.connect(lambda *_: _live())
             bs_ziel_combo.currentIndexChanged.connect(lambda *_: _live())
             bs_modus_combo.currentIndexChanged.connect(lambda *_: _live())
+            vj_ziel_combo.currentIndexChanged.connect(lambda *_: _live())
+            vj_bereiche_edit.textChanged.connect(lambda *_: _live())
+            vj_platz_spin.valueChanged.connect(lambda *_: _live())
+            vj_spalte_spin.valueChanged.connect(lambda *_: _live())
+            vj_seite_spin.valueChanged.connect(lambda *_: _live())
+            vj_sofort_cb.toggled.connect(lambda *_: _live())
             bus_combo.currentIndexChanged.connect(lambda *_: _live())
             edit_slot_edit.textChanged.connect(lambda *_: _live())
             exclusive_cb.toggled.connect(lambda *_: _live())
@@ -3296,6 +3436,12 @@ class VCButton(VCWidget):
             "popup_combo": popup_combo,
             "bs_ziel_combo": bs_ziel_combo,
             "bs_modus_combo": bs_modus_combo,
+            "vj_ziel_combo": vj_ziel_combo,
+            "vj_bereiche_edit": vj_bereiche_edit,
+            "vj_platz_spin": vj_platz_spin,
+            "vj_spalte_spin": vj_spalte_spin,
+            "vj_seite_spin": vj_seite_spin,
+            "vj_sofort_cb": vj_sofort_cb,
             "pad_combo": pad_style_combo,
             "ueberschneidungs_hinweis": ueberschn_hinweis,
             "top": [("Beschriftung:", cap), ("Aktion:", act)],
@@ -3313,6 +3459,12 @@ class VCButton(VCWidget):
                     ("Pop-up-Feld:", popup_combo),
                     ("Bildschirm:", bs_ziel_combo),
                     ("Tasten-Modus (Bildschirm):", bs_modus_combo),
+                    ("Bildschirm (VJ):", vj_ziel_combo),
+                    ("Bereiche (VJ):", vj_bereiche_edit),
+                    ("Clip-Platz:", vj_platz_spin),
+                    ("Look-Spalte:", vj_spalte_spin),
+                    ("Deck-Seite:", vj_seite_spin),
+                    ("Zeitpunkt:", vj_sofort_cb),
                     ("Tempo-Bus:", bus_combo),
                     ("Live-Edit-Slot:", edit_slot_edit),
                     ("Exklusiv:", exclusive_cb),
@@ -3566,6 +3718,14 @@ class VCButton(VCWidget):
         if self.action == ButtonAction.BILDSCHIRM_SCHWARZ:
             d["bildschirm_fids"] = list(self.bildschirm_fids)
             d["bildschirm_modus"] = self.bildschirm_modus
+        # VJ-11: nur bei den VJ-Tasten — andere Tasten bleiben byte-gleich.
+        if self.action in vj_aktionen():
+            d["vj_fids"] = list(self.vj_fids)
+            d["vj_bereiche"] = list(self.vj_bereiche)
+            d["vj_platz"] = int(self.vj_platz)
+            d["vj_spalte"] = int(self.vj_spalte)
+            d["vj_seite"] = int(self.vj_seite)
+            d["vj_sofort"] = bool(self.vj_sofort)
         # VCB-11: Ziel der Blackout-Taste (leer = global).
         d["blackout_fids"] = list(self.blackout_fids)
         jetzt = self._blackout_ziele_nachziehen()   # VCB-42: Umbenanntes mitnehmen
@@ -3669,6 +3829,20 @@ class VCButton(VCWidget):
         self.bildschirm_fids = _bsf
         _bsm = d.get("bildschirm_modus", "latch")
         self.bildschirm_modus = _bsm if _bsm in ("latch", "flash") else "latch"
+        # VJ-11: fehlende/kaputte Felder = alle Bildschirme/Bereiche, Platz 1.
+        from src.core.vj.vc_anbindung import zahlen as _vj_zahlen
+
+        def _vj_int(schl, std, lo, hi):
+            try:
+                return max(lo, min(hi, int(d.get(schl, std))))
+            except (TypeError, ValueError):
+                return std
+        self.vj_fids = _vj_zahlen(d.get("vj_fids"))
+        self.vj_bereiche = _vj_zahlen(d.get("vj_bereiche"))
+        self.vj_platz = _vj_int("vj_platz", 1, 1, 999)
+        self.vj_spalte = _vj_int("vj_spalte", 0, 0, 5)
+        self.vj_seite = _vj_int("vj_seite", 0, 0, 98)
+        self.vj_sofort = d.get("vj_sofort") is True
         # VCB-11: Blackout-Ziel; fehlende Felder (altes Layout) = globaler Blackout.
         _bf = []
         _bf_roh = d.get("blackout_fids", None)
