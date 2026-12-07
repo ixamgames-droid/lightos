@@ -182,6 +182,32 @@ def _tastatur_zeigen(sichtbar, umschalten, alter_weg, spaeter) -> str:
     return weg
 
 
+def _tastatur_verbergen(sichtbar, umschalten) -> bool:
+    """UI-133 (1b): Windows-Tastatur schliessen, wenn sie offen ist.
+
+    ``ITipInvocation::Toggle`` schaltet um - ohne den Blick vorher wuerde eine
+    geschlossene Tastatur dabei AUFgehen. Rueckgabe: True = umgeschaltet."""
+    try:
+        if not sichtbar():
+            return False
+        return bool(umschalten())
+    except Exception:
+        return False
+
+
+def _windows_tastatur_weg_fuer_ziffernblock(feld) -> bool:
+    """UI-133 (1b): Vor dem app-eigenen Ziffernblock die Windows-Tastatur
+    schliessen - sonst bleibt sie vom vorigen Textfeld offen und verdeckt den
+    Block halb (B, Finger-Probe 07.12.). Nur unter Windows, nur fuer Zahlen."""
+    if sys.platform != "win32":
+        return False
+    from src.ui import bildschirm_tastatur as bt
+    ziel = bt.ziel_fuer(feld)
+    if ziel is None or ziel[0] != "zahl":
+        return False
+    return _tastatur_verbergen(_tip_sichtbar, _tip_umschalten)
+
+
 def _show_windows_osk() -> None:
     """Öffnet die Windows-Bildschirmtastatur (Windows 10 und 11)."""
     if sys.platform != "win32":
@@ -607,6 +633,7 @@ def _oeffnen_wenn_gueltig(feld) -> None:
         if not isValid(feld) or not feld.isVisible():
             return
         from src.ui import bildschirm_tastatur as bt
+        _windows_tastatur_weg_fuer_ziffernblock(feld)
         bt.oeffnen(feld)
     except Exception as e:                       # nie die Bedienung abbrechen
         print(f"[touch_keyboard] Bildschirmtastatur: {e}")
