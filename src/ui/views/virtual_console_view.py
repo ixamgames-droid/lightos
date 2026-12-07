@@ -353,6 +353,7 @@ class VirtualConsoleView(QWidget):
             ("Tempo-Bus", "VCBusSelector"),
             ("Tempo-Controller", "VCTempoBusController"),
             ("Live-Edit", "VCMultiLiveEditor"),
+            ("Clip-Launcher", "VCClipLauncher"),   # VJ-11
         ]
         for label, wtype in widget_buttons:
             btn = QPushButton(label)

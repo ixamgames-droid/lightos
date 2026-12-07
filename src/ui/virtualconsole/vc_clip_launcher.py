@@ -1,0 +1,424 @@
+"""VJ-11: Clip-Launcher — das Visual Deck als VC-Widget.
+
+Ein Raster **Bereiche × Plaetze** aus der Clip-Bank: je Zeile ein Bereich
+(B1 …) der gewaehlten Bildschirme (oder eine gemeinsame Zeile fuer alle
+gewaehlten Bereiche), je Spalte ein belegter Platz der gewaehlten Spur
+(Clip/Overlay) mit Name und kleinem Vorschaubild. Seiten blaettern mit ◀ ▶,
+„⚡ Jetzt“ zieht wartende Wechsel vor.
+
+Bedienung wie im Visual Deck (VJ-7), Logik ausschliesslich ueber
+:mod:`src.core.vj.vc_anbindung` (``LiveSteuerung``):
+
+* normaler Clip: Druck startet auf dem naechsten Fangpunkt, der gelbe
+  Countdown-Ring zeigt die Rest-Beats;
+* Toggle-Clip: nochmal druecken stoppt;
+* Gate-Clip: laeuft sofort und nur, solange gedrueckt.
+
+**Nur Programmer-Werte** (``vj_clip#k``/``vj_overlay#k``) — Blackout, Grand-
+Master und Bildschirm-Schwarz gewinnen immer. Die Kacheln sind die
+``KachelKnopf`` des Visual Deck (gleiche Zeichnung, Ring, Tooltips); im
+Bearbeiten-Modus sind sie fuer die Maus durchlaessig, damit das Widget wie
+jedes andere gezogen und skaliert wird. Touch: Ziele ≥ 44 px.
+"""
+from __future__ import annotations
+
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout,
+    QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout,
+)
+
+from src.core.vj import vc_anbindung as VA
+from src.ui.abbau import abbau_still
+from src.ui.vj.live_deck import KachelKnopf, touch_ziel, vorschau_bild
+from src.ui.weak_slots import weak_slot
+
+from .vc_widget import VCWidget
+
+#: Anzeige-Takt (ms), nur sichtbar und im Spielbetrieb.
+TAKT_MS = 80
+#: Kleinste Kachel in der VC (Maus); im Touch-Modus mindestens 44 px.
+KACHEL_MIN = (64, 56)
+SPUREN = [("clip", "Clip"), ("overlay", "Overlay")]
+_KNOPF_QSS = ("QPushButton { background:#21262d; color:#e6edf3; border:1px solid #30363d;"
+              " border-radius:4px; padding:2px 8px; }"
+              " QPushButton:pressed { background:#30363d; }"
+              " QPushButton:disabled { color:#484f58; }")
+
+
+def _halter_loslassen(halter: set) -> None:
+    try:
+        from src.core.app_state import get_state
+        for h in list(halter):
+            VA.loslassen(get_state(), h)
+        halter.clear()
+    except Exception:
+        pass
+
+
+class VCClipLauncher(VCWidget):
+    """Raster Bereiche × Plaetze der Clip-Bank (siehe Modulkopf)."""
+
+    MIN_SIZE = (160, 110)
+
+    def __init__(self, caption: str = "Clip-Launcher", parent=None):
+        super().__init__(caption, parent)
+        self.vj_fids: list[int] = []        # leer = alle Bildschirme
+        self.vj_bereiche: list[int] = []    # leer = alle Bereiche (0-basiert)
+        self.spur: str = "clip"
+        self.plaetze: int = 4               # Spalten je Seite
+        self.seite: int = 0
+        self.je_bereich: bool = True        # eine Zeile je Bereich
+        self._knoepfe: list[tuple[KachelKnopf, int]] = []   # (Kachel, Zeile)
+        self._zeilen: list[list[int]] = []  # Bereiche je Zeile
+        self._halter: set[str] = set()
+        self._stand = None
+        self._bilder: dict = {}
+        self.setStyleSheet("")
+        self.resize(420, 220)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(6, 4, 6, 6)
+        lay.setSpacing(4)
+        kopf = QHBoxLayout()
+        self._titel = QLabel(caption)
+        self._titel.setStyleSheet("color:#7fb0ff; font-weight:bold;")
+        self._zurueck = QPushButton("◀")
+        self._seite_lbl = QLabel("1/1")
+        self._vor = QPushButton("▶")
+        self._jetzt = QPushButton("⚡ Jetzt")
+        self._zurueck.setToolTip("Vorige Seite der Clip-Bank")
+        self._vor.setToolTip("Nächste Seite der Clip-Bank")
+        self._jetzt.setToolTip("Wartende Wechsel sofort statt auf dem Fangpunkt.")
+        for b in (self._zurueck, self._vor, self._jetzt):
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setStyleSheet(_KNOPF_QSS)
+        self._seite_lbl.setStyleSheet("color:#9aa4ad;")
+        self._zurueck.clicked.connect(weak_slot(self.blaettern, -1))
+        self._vor.clicked.connect(weak_slot(self.blaettern, 1))
+        self._jetzt.clicked.connect(weak_slot(self.jetzt))
+        kopf.addWidget(self._titel, 1)
+        kopf.addWidget(self._zurueck)
+        kopf.addWidget(self._seite_lbl)
+        kopf.addWidget(self._vor)
+        kopf.addWidget(self._jetzt)
+        lay.addLayout(kopf)
+        self._raster = QGridLayout()
+        self._raster.setSpacing(4)
+        lay.addLayout(self._raster, 1)
+        self._leer = QLabel("Kein Bildschirm im Clip-Modus — erst einen "
+                            "Bildschirm mit „Clip“-Modus patchen.")
+        self._leer.setWordWrap(True)
+        self._leer.setStyleSheet("color:#8b949e;")
+        lay.addWidget(self._leer)
+        touch_ziel(self._zurueck, self._vor, self._jetzt)
+
+        self._takt = QTimer(self)
+        self._takt.setInterval(TAKT_MS)
+        self._takt.timeout.connect(weak_slot(self._ticken))
+        # Abbau ohne hideEvent: gehaltene Gates trotzdem zuruecknehmen.
+        self.destroyed.connect(lambda *_, h=self._halter: _halter_loslassen(h))
+        self.neu_aufbauen()
+
+    # ── Zustand ─────────────────────────────────────────────────────────────
+    def _state(self):
+        from src.core.app_state import get_state
+        return get_state()
+
+    def _bildschirme(self):
+        st = VA.steuerung(self._state())
+        alle = st.bildschirme()
+        if self.vj_fids:
+            alle = [f for f in alle if int(f.fid) in self.vj_fids]
+        return alle
+
+    def zeilen(self) -> list[list[int]]:
+        """Bereiche je Zeile (``[[0], [1], …]`` oder ``[[gewaehlt…]]``)."""
+        st = VA.steuerung(self._state())
+        n = 0
+        for fx in self._bildschirme():
+            z, s = st.raster(fx)
+            n = max(n, z * s)
+        alle = [k for k in (self.vj_bereiche or range(n)) if k < n]
+        if not alle:
+            return []
+        return [[k] for k in alle] if self.je_bereich else [list(alle)]
+
+    def seiten(self) -> int:
+        n = len(VA.kacheln(self._state(), self.spur))
+        return max(1, -(-n // max(1, self.plaetze)))
+
+    def _seiten_kacheln(self):
+        alle = VA.kacheln(self._state(), self.spur)
+        a = self.seite * self.plaetze
+        teil = alle[a:a + self.plaetze]
+        return teil + [None] * (self.plaetze - len(teil))
+
+    def _stand_jetzt(self):
+        st = VA.steuerung(self._state())
+        try:
+            version = st.bank().version
+        except Exception:
+            version = None
+        return (version, tuple((int(f.fid), str(getattr(f, "mode_name", "")))
+                               for f in self._bildschirme()),
+                tuple(self.vj_fids), tuple(self.vj_bereiche), self.spur,
+                self.plaetze, self.seite, self.je_bereich)
+
+    # ── Aufbau ──────────────────────────────────────────────────────────────
+    def _alles_loslassen(self) -> None:
+        state = self._state()
+        for h in list(self._halter):
+            VA.loslassen(state, h)
+        self._halter.clear()
+
+    def neu_aufbauen(self) -> None:
+        self._alles_loslassen()
+        for knopf, _z in self._knoepfe:
+            self._raster.removeWidget(knopf)
+            knopf.setParent(None)
+            knopf.deleteLater()
+        while self._raster.count():
+            it = self._raster.takeAt(0)
+            w = it.widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+        self._knoepfe = []
+        self.seite = max(0, min(self.seite, self.seiten() - 1))
+        self._zeilen = self.zeilen()
+        self._stand = self._stand_jetzt()
+        self._titel.setText(self.caption)
+        self._seite_lbl.setText(f"{self.seite + 1}/{self.seiten()}")
+        self._leer.setVisible(not self._zeilen)
+        kacheln = self._seiten_kacheln() if self._zeilen else []
+        bank = None
+        try:
+            bank = VA.steuerung(self._state()).bank()
+        except Exception:
+            pass
+        if bank is not None and getattr(bank, "version", None) != self._bilder.get("_v"):
+            self._bilder = {"_v": getattr(bank, "version", None)}
+        for z, bereiche in enumerate(self._zeilen):
+            text = ("B" + ", B".join(str(k + 1) for k in bereiche)
+                    if len(bereiche) <= 3 else f"{len(bereiche)} Bereiche")
+            lbl = QLabel(text)
+            lbl.setStyleSheet("color:#9aa4ad;")
+            self._raster.addWidget(lbl, z, 0)
+            for sp, k in enumerate(kacheln):
+                knopf = KachelKnopf(self.spur, sp, self)
+                knopf.setMinimumSize(*KACHEL_MIN)
+                touch_ziel(knopf)
+                bild = None
+                if k is not None and bank is not None:
+                    if k.platz not in self._bilder:
+                        self._bilder[k.platz] = vorschau_bild(bank.clip(k.platz))
+                    bild = self._bilder[k.platz]
+                knopf.setzen(k, bild)
+                knopf.pressed.connect(weak_slot(self._druck, knopf, z, True))
+                knopf.released.connect(weak_slot(self._druck, knopf, z, False))
+                knopf.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                                   bool(self._edit_mode))
+                self._raster.addWidget(knopf, z, sp + 1)
+                self._knoepfe.append((knopf, z))
+        for w in (self._zurueck, self._vor, self._jetzt):
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                           bool(self._edit_mode))
+        self._zurueck.setEnabled(self.seite > 0)
+        self._vor.setEnabled(self.seite < self.seiten() - 1)
+        self.anzeige_auffrischen()
+
+    def kacheln(self) -> list[KachelKnopf]:
+        return [k for k, _z in self._knoepfe]
+
+    # ── Bedienung ───────────────────────────────────────────────────────────
+    def _halter_name(self, zeile: int, spalte: int) -> str:
+        return f"launcher:{id(self)}:{zeile}:{spalte}"
+
+    def _druck(self, knopf: KachelKnopf, zeile: int, an: bool) -> None:
+        if self._edit_mode or self._run_input_blocked():
+            return
+        k = knopf.kachel
+        halter = self._halter_name(zeile, knopf.spalte)
+        if k is None and not an:
+            VA.loslassen(self._state(), halter)
+            return
+        if k is None or zeile >= len(self._zeilen):
+            return
+        state = self._state()
+        if an:
+            self._halter.add(halter)
+        VA.clip_taste(state, k.platz, an, halter, self.vj_fids, self._zeilen[zeile])
+        if not an:
+            self._halter.discard(halter)
+        self.anzeige_auffrischen()
+
+    def blaettern(self, schritt: int) -> None:
+        neu = max(0, min(self.seiten() - 1, self.seite + int(schritt)))
+        if neu != self.seite:
+            self.seite = neu
+            self.neu_aufbauen()
+
+    def jetzt(self) -> int:
+        if self._edit_mode:
+            return 0
+        return VA.jetzt_taste(self._state(), self.vj_fids)
+
+    def release_if_held(self) -> bool:
+        los = bool(self._halter)
+        self._alles_loslassen()
+        for k in self.kacheln():
+            k.setDown(False)
+        return los
+
+    # ── Anzeige ─────────────────────────────────────────────────────────────
+    def _ziele(self, zeile: int):
+        return VA.ziele(self._state(), self.vj_fids, self._zeilen[zeile])
+
+    def anzeige_auffrischen(self) -> None:
+        state = self._state()
+        cache: dict = {}
+        ziele_je_zeile = [self._ziele(z) for z in range(len(self._zeilen))]
+        for knopf, z in self._knoepfe:
+            k = knopf.kachel
+            ziele = ziele_je_zeile[z] if z < len(ziele_je_zeile) else []
+            if k is None or not ziele:
+                knopf.anzeige(False, None, None)
+                continue
+            laeuft, anteil, rest = True, None, None
+            for fid, b in ziele:
+                schl = (fid, b, knopf.spur)
+                if schl not in cache:
+                    cache[schl] = VA.zustand(state, fid, b, knopf.spur)
+                zs = cache[schl]
+                if zs["wartet"] == k.platz:
+                    anteil, rest = zs["anteil"], zs["rest"]
+                if zs["aktiv"] != k.platz:
+                    laeuft = False
+            knopf.anzeige(laeuft, anteil, rest)
+
+    def _ticken(self) -> None:
+        try:
+            if not self.isVisible() or self._edit_mode:
+                self._takt.stop()
+                return
+            if self._stand_jetzt() != self._stand:
+                self.neu_aufbauen()
+            else:
+                self.anzeige_auffrischen()
+        except RuntimeError:
+            self._takt.stop()
+
+    def showEvent(self, ev):  # noqa: N802
+        super().showEvent(ev)
+        if not self._edit_mode:
+            self._takt.start()
+
+    @abbau_still
+    def hideEvent(self, ev):  # noqa: N802
+        super().hideEvent(ev)
+        self._takt.stop()
+        self._alles_loslassen()
+
+    def set_edit_mode(self, enabled: bool):
+        super().set_edit_mode(enabled)
+        if enabled:
+            self._alles_loslassen()
+            self._takt.stop()
+        elif self.isVisible():
+            self._takt.start()
+        for w in self.kacheln() + [self._zurueck, self._vor, self._jetzt]:
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, bool(enabled))
+
+    # ── Maus: Ziehen im Bearbeiten-Modus (VCWidget) ─────────────────────────
+    # Eigene Overrides: das Widget ist ein Bedienelement (``finger_
+    # bedienelement`` — kein Zwei-Finger-Bildlauf ueber den Kacheln).
+    def mousePressEvent(self, event):  # noqa: N802
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        super().mouseReleaseEvent(event)
+
+    # ── Eigenschaften ───────────────────────────────────────────────────────
+    def _open_properties(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Clip-Launcher")
+        form = QFormLayout(dlg)
+        cap = QLineEdit(self.caption)
+        ziel = QComboBox()
+        ziel.addItem("Alle Bildschirme", -1)
+        try:
+            for fx in VA.steuerung(self._state()).bildschirme():
+                ziel.addItem(f"{getattr(fx, 'label', '') or 'Bildschirm'} (#{fx.fid})",
+                             int(fx.fid))
+        except Exception:
+            pass
+        ist = self.vj_fids[0] if self.vj_fids else -1
+        if ist != -1 and ziel.findData(ist) < 0:
+            ziel.addItem(f"(Bildschirm #{ist} nicht gepatcht)", ist)
+        ziel.setCurrentIndex(max(0, ziel.findData(ist)))
+        bereiche = QLineEdit(VA.bereiche_als_text(self.vj_bereiche))
+        bereiche.setPlaceholderText("leer = alle Bereiche, z. B. 1, 2")
+        spur = QComboBox()
+        for k, t in SPUREN:
+            spur.addItem(t, k)
+        spur.setCurrentIndex(max(0, spur.findData(self.spur)))
+        plaetze = QSpinBox()
+        plaetze.setRange(1, 12)
+        plaetze.setValue(self.plaetze)
+        je = QCheckBox("eine Zeile je Bereich")
+        je.setChecked(self.je_bereich)
+        je.setToolTip("Aus: eine Zeile startet in allen gewählten Bereichen gemeinsam.")
+        form.addRow("Beschriftung:", cap)
+        form.addRow("Bildschirm:", ziel)
+        form.addRow("Bereiche:", bereiche)
+        form.addRow("Spur:", spur)
+        form.addRow("Plätze je Seite:", plaetze)
+        form.addRow("", je)
+        btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
+                                | QDialogButtonBox.StandardButton.Cancel)
+        btns.accepted.connect(dlg.accept)
+        btns.rejected.connect(dlg.reject)
+        form.addRow(btns)
+        self._dialog = {"dlg": dlg, "caption": cap, "ziel": ziel, "bereiche": bereiche,
+                        "spur": spur, "plaetze": plaetze, "je_bereich": je}
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            self._dialog_uebernehmen()
+        self._dialog = None
+
+    def _dialog_uebernehmen(self) -> None:
+        d = self._dialog
+        self.caption = d["caption"].text() or self.caption
+        z = d["ziel"].currentData()
+        self.vj_fids = [int(z)] if z not in (None, -1) else []
+        self.vj_bereiche = VA.bereiche_aus_text(d["bereiche"].text())
+        self.spur = d["spur"].currentData() or "clip"
+        self.plaetze = int(d["plaetze"].value())
+        self.je_bereich = bool(d["je_bereich"].isChecked())
+        self.seite = 0
+        self.neu_aufbauen()
+
+    # ── Serialisierung ──────────────────────────────────────────────────────
+    def to_dict(self) -> dict:
+        d = super().to_dict()
+        d.update({"vj_fids": list(self.vj_fids), "vj_bereiche": list(self.vj_bereiche),
+                  "spur": self.spur, "plaetze": int(self.plaetze),
+                  "seite": int(self.seite), "je_bereich": bool(self.je_bereich)})
+        return d
+
+    def apply_dict(self, d: dict):
+        super().apply_dict(d)
+        self.vj_fids = VA.zahlen(d.get("vj_fids"))
+        self.vj_bereiche = VA.zahlen(d.get("vj_bereiche"))
+        sp = d.get("spur", "clip")
+        self.spur = sp if sp in dict(SPUREN) else "clip"
+
+        def _int(schl, std, lo, hi):
+            try:
+                return max(lo, min(hi, int(d.get(schl, std))))
+            except (TypeError, ValueError):
+                return std
+        self.plaetze = _int("plaetze", 4, 1, 12)
+        self.seite = _int("seite", 0, 0, 999)
+        self.je_bereich = d.get("je_bereich", True) is not False
+        self.neu_aufbauen()

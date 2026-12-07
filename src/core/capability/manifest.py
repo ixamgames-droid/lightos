@@ -135,6 +135,14 @@ def _bildschirm() -> dict:
                         "weiss, stotter, schwarz, look_als_cue, fang_setzen)",
                  "spalten": 6, "zeilen": ["clip", "overlay"],
                  "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"},
+        # VJ-11: dieselbe Logik aus der Virtuellen Konsole.
+        "vc": {"api": "src.core.vj.vc_anbindung (clip_taste, look_taste, "
+                      "jetzt_taste, weiss_taste, stotter_taste, loslassen)",
+               "widget": "VCClipLauncher (Bereiche × Plaetze, Countdown-Ring, "
+                         "Toggle/Gate, Seiten)",
+               "tasten": ["VjClip", "VjLook", "VjJetzt", "VjWeiss", "VjStotter"],
+               "fader": "VCSlider Programmer + Gruppe: intensity (Master), "
+                        "intensity#k (Bereichs-Dimmer)"},
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],
@@ -285,6 +293,11 @@ def render_markdown(man: dict | None = None) -> str:
                      f"{_md_list(lv.get('zeilen', []))} × {lv.get('spalten')} Looks · "
                      f"`{lv.get('api', '')}` · jeder Klick nur "
                      f"`set_programmer_value` (⚡ Jetzt/Schwarz schreiben nichts)")
+        if bs.get("vc"):
+            vc = bs["vc"]
+            L.append(f"- **Virtuelle Konsole** (VJ-11): Widget {vc.get('widget', '')} · "
+                     f"Tasten {_md_list(vc.get('tasten', []))} · Fader: "
+                     f"{vc.get('fader', '')} · `{vc.get('api', '')}`")
         L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
             f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
         L.append("")

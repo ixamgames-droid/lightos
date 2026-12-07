@@ -38,6 +38,7 @@ def _register():
     from .vc_effect_editor import VCEffectEditor
     from .vc_effect_display import VCEffectDisplay
     from .vc_multi_live_editor import VCMultiLiveEditor
+    from .vc_clip_launcher import VCClipLauncher
     WIDGET_REGISTRY.update({
         "VCButton":   VCButton,
         "VCSlider":   VCSlider,
@@ -60,6 +61,7 @@ def _register():
         "VCEffectEditor": VCEffectEditor,
         "VCEffectDisplay": VCEffectDisplay,
         "VCMultiLiveEditor": VCMultiLiveEditor,
+        "VCClipLauncher": VCClipLauncher,   # VJ-11
     })
 
 _register()
@@ -76,7 +78,7 @@ MENUE_NAMEN: dict[str, str] = {
     "VCBusSelector": "Tempo-Bus", "VCTempoBusController": "Tempo-Controller",
     "VCEffectColors": "Effekt-Farben", "VCFrame": "Frame",
     "VCEffectEditor": "Effekt-Box", "VCEffectDisplay": "Effekt-Vorschau",
-    "VCMultiLiveEditor": "Live-Edit",
+    "VCMultiLiveEditor": "Live-Edit", "VCClipLauncher": "Clip-Launcher",
 }
 
 
@@ -3334,6 +3336,7 @@ class VCCanvas(QWidget):
         "VCTempoBusController": "Tempo-Controller", "VCEffectColors": "Effekt-Farben",
         "VCStepper": "Schrittschalter", "VCEffectEditor": "Effekt-Editor",
         "VCEffectDisplay": "Effekt-Anzeige", "VCMultiLiveEditor": "Live-Editor",
+        "VCClipLauncher": "Clip-Launcher",
     }
 
     def handy_auskunft(self, widget) -> dict | None:

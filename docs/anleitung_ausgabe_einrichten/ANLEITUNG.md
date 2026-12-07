@@ -701,6 +701,12 @@ Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overl
 **Programmer** erscheint bei gewähltem Bildschirm der Reiter **Bildschirm** mit
 derselben Clip-Galerie.
 
+**In der Virtuellen Konsole:** das Element **Clip-Launcher** (Raster Bereiche ×
+Plätze mit Countdown-Ring, Toggle/Gate, Seiten, ⚡ Jetzt) und die Tasten-Aktionen
+*Clip starten*, *Look starten*, *⚡ Jetzt*, *Bildschirm weiß* und *Stotter* legen
+dieselbe Bedienung auf eigene Pads, MIDI und Tastenkürzel – siehe
+[Clip-Launcher](../anleitung_vc_widgets/26_clip_launcher.md).
+
 ## Netzwerk-Falle bei Art-Net und sACN
 
 Der Rechner muss **im selben Netz** wie der Node liegen. Hat der Node `192.0.2.50`,

@@ -245,10 +245,12 @@ class LiveSteuerung:
             self._setzen(fid, attr, wert, k)
         return "stopp" if stopp else "start"
 
-    def gate(self, kachel: Kachel, ziele, an: bool, spur: str | None = None) -> None:
+    def gate(self, kachel: Kachel, ziele, an: bool, spur: str | None = None,
+             name: str | None = None) -> None:
         """Gate-Kachel: solange gedrueckt laeuft der Clip — sofort, ohne
-        Fang; Loslassen holt den vorherigen Wert zurueck."""
-        name = f"gate:{kachel.platz}"
+        Fang; Loslassen holt den vorherigen Wert zurueck. ``name`` = eigener
+        Halter (VJ-11: je VC-Taste), sonst je Platz."""
+        name = name or f"gate:{kachel.platz}"
         spur = spur or kachel.spur
         attr = SPUR_ATTR[spur]
         if an:
@@ -377,13 +379,13 @@ class LiveSteuerung:
             if schl is not None:
                 self.state.set_programmer_value(int(fid), schl, max(0, min(255, int(wert))))
 
-    def weiss(self, ziele, an: bool) -> None:
+    def weiss(self, ziele, an: bool, name: str = "weiss") -> None:
         """Weiss (halten): die gewaehlten Bereiche zeigen Vollfarbe Weiss —
         Bereichs-Dimmer voll, Farbe weiss, Strobe offen, kein Text, Clip und
         Overlay aus (sofort). Der Master bleibt, wie er ist (die Weiss-Grenze
         des Bildschirms gilt nur fuer „Alles Weiss“). Loslassen holt alle
-        vorherigen Werte zurueck; die Clips laufen sofort wieder an."""
-        name = "weiss"
+        vorherigen Werte zurueck; die Clips laufen sofort wieder an.
+        ``name`` = eigener Halter (VJ-11: je VC-Taste)."""
         ziele = list(ziele)
         if an:
             if self.haelt(name):
@@ -402,10 +404,10 @@ class LiveSteuerung:
             return
         self.jetzt({f for f, _k in ziele})
 
-    def stotter(self, ziele, an: bool, bpm: float | None = None) -> None:
+    def stotter(self, ziele, an: bool, bpm: float | None = None,
+                name: str = "stotter") -> None:
         """Stotter (halten): Strobe der Bereiche im 1/8-Takt; Loslassen holt
-        den vorherigen Strobe-Wert zurueck."""
-        name = "stotter"
+        den vorherigen Strobe-Wert zurueck. ``name`` = eigener Halter."""
         if an:
             if self.haelt(name):
                 return

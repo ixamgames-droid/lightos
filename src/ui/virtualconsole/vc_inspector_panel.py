@@ -38,7 +38,7 @@ _TYPE_LABELS = {
     "VCEffectDisplay": "Effekt-Vorschau", "VCColorList": "Farbliste",
     "VCEffectColors": "Effekt-Farben", "VCCueList": "Cueliste",
     "VCBpmDisplay": "BPM-Anzeige", "VCSongInfo": "Song-Info",
-    "VCMultiLiveEditor": "Live-Edit",
+    "VCMultiLiveEditor": "Live-Edit", "VCClipLauncher": "Clip-Launcher",
 }
 
 

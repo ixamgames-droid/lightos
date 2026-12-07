@@ -5149,7 +5149,13 @@ class AppState:
     def vj_show_wechsel(self) -> None:
         """Show-Wechsel (``show_file._reset_state``): neue Generation, Text-
         Cache leeren, jeder Bildschirm sofort schwarz — eine fid der neuen
-        Show zeigt nie ein Bild der alten."""
+        Show zeigt nie ein Bild der alten. VJ-11: gehaltene VC-Tasten
+        (Gate/Weiss/Stotter) verwerfen ihre Vorwerte ohne Zurueckschreiben."""
+        try:
+            from src.core.vj.vc_anbindung import show_wechsel as _vc_wechsel
+            _vc_wechsel(self)
+        except Exception as e:
+            print(f"[AppState] vj vc show-wechsel: {e}")
         ausgabe = getattr(self, "vj_ausgabe", None)
         if ausgabe is not None:
             ausgabe.show_wechsel()
