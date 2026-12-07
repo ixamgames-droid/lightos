@@ -109,6 +109,7 @@ def _bildschirm() -> dict:
     try:
         from src.core.vj import bildschirm_profil as BP
         from src.core.vj import clip as VC
+        from src.core.vj import vorlagen as VV
         from src.core.vj.katalog import INHALTE, dmx_bereich
         from src.core.vj.takt import FANG_RASTER
     except Exception:
@@ -143,6 +144,14 @@ def _bildschirm() -> dict:
                "tasten": ["VjClip", "VjLook", "VjJetzt", "VjWeiss", "VjStotter"],
                "fader": "VCSlider Programmer + Gruppe: intensity (Master), "
                         "intensity#k (Bereichs-Dimmer)"},
+        # VJ-8: VJ-Editor (Vorlagen, Ebenen-Stapel, „+ Beat“, Remix).
+        "editor": {"api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, "
+                          "remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",
+                   "vorlagen_eingebaut": len(VV.EINGEBAUT),
+                   "arten": [a for a, _n in VV.ARTEN],
+                   "meine": "app_data_dir()/" + VV.ORDNER_NAME,
+                   "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
+                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],
@@ -298,6 +307,12 @@ def render_markdown(man: dict | None = None) -> str:
             L.append(f"- **Virtuelle Konsole** (VJ-11): Widget {vc.get('widget', '')} · "
                      f"Tasten {_md_list(vc.get('tasten', []))} · Fader: "
                      f"{vc.get('fader', '')} · `{vc.get('api', '')}`")
+        if bs.get("editor"):
+            ed = bs["editor"]
+            L.append(f"- **VJ-Editor** (VJ-8, {ed.get('ansicht', '')}): "
+                     f"{ed.get('vorlagen_eingebaut')} eingebaute Vorlagen, Filter "
+                     f"{_md_list(ed.get('arten', []))} · „Meine“ in "
+                     f"`{ed.get('meine', '')}` · `{ed.get('api', '')}`")
         L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
             f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
         L.append("")

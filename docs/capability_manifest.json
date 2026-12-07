@@ -3588,6 +3588,24 @@
       ],
       "fader": "VCSlider Programmer + Gruppe: intensity (Master), intensity#k (Bereichs-Dimmer)"
     },
+    "editor": {
+      "api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",
+      "vorlagen_eingebaut": 16,
+      "arten": [
+        "alle",
+        "tunnel",
+        "ringe",
+        "partikel",
+        "verlauf",
+        "spektrum",
+        "text",
+        "medien",
+        "matrix",
+        "meine"
+      ],
+      "meine": "app_data_dir()/vj_vorlagen",
+      "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel „Bearbeiten“; Programmer-Reiter Bildschirm ✎"
+    },
     "kanal_1": "intensity (Master, Default 0)",
     "kanaele_je_bereich": [
       "color_r",
