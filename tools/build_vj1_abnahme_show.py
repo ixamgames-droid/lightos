@@ -23,6 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import _gen_env  # noqa: F401,E402  # DEMO-02: spawn-sichere Env-Schalter vor src.core (tools/_gen_env.py)
 from _builder import ShowBuilder, ButtonAction, build_and_verify   # noqa: E402
 
 from src.core.app_state import get_channels_for_patched   # noqa: E402

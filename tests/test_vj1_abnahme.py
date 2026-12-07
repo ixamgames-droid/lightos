@@ -62,6 +62,7 @@ class AbnahmeShowTest(unittest.TestCase):
                 [sys.executable, os.path.join(_REPO, "tools",
                                               "build_vj1_abnahme_show.py")],
                 cwd=_REPO, env=env, capture_output=True, text=True,
+                encoding="utf-8", errors="replace",
                 timeout=240)
             self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:])
             self.assertTrue(os.path.exists(ziel))
