@@ -83,6 +83,7 @@ from src.ui.virtualconsole.vc_effect_display import VCEffectDisplay
 from src.ui.virtualconsole.vc_multi_live_editor import VCMultiLiveEditor
 from src.ui.virtualconsole.vc_raumpad import VCRaumPad
 from src.ui.virtualconsole.vc_pixelraster import VCPixelraster
+from src.ui.virtualconsole.vc_clip_launcher import VCClipLauncher
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # TOOL-10: LIGHTOS_GEN_OUT lenkt die Show in einen Wegwerf-Ordner um (Test baut
@@ -941,6 +942,12 @@ def pixelraster(caption, x, y, bank, gruppe, ww=320, hh=200):
     _add(w, x, y, ww, hh, bank)
 
 
+def clip_launcher(caption, x, y, bank, ww=420, hh=200):
+    """VJ-11: Clip-Bank als Raster (ohne Bildschirm: Leerhinweis)."""
+    w = VCClipLauncher(caption)
+    _add(w, x, y, ww, hh, bank)
+
+
 def multi_live_editor(caption, x, y, bank, fids, ww=300, hh=240):
     w = VCMultiLiveEditor(caption)
     for fid in fids:
@@ -998,6 +1005,7 @@ eff_colors("Effekt-Farben (Verlauf)", RX, Y0, B_COLOR, cf_front_grad.id)
 color_list("Farb-Sequenz (Farbwechsel)", RX, Y0 + 94, B_COLOR, cf_front_cycle.id)
 song_info(RX, Y0 + 200, B_COLOR)
 pixelraster("PAR-Reihe malen", RX + 320, Y0, B_COLOR, "PAR-Reihe")
+clip_launcher("Clips", RX + 320, Y0 + 220, B_COLOR)
 fader("Master", 0, B_COLOR, SliderMode.EFFECT_INTENSITY, midi_cc=48, value=255)
 fader("Front-Dim", 3, B_COLOR, SliderMode.GROUP_DIMMER, programmer_group="Paarlichter", midi_cc=51, value=255)
 label("BANK 1  FARBEFFEKTE (nur Farbe)  —  R0: Farbe → färbt den LAUFENDEN Effekt um. R1-2: Paarlichter "

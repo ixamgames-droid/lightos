@@ -227,6 +227,11 @@ _TASTE_LASER = {
     ButtonAction.LASER_PATTERN: ("muster", True),
     # ohne Laser-Ziel moeglich: dunkel, stoppen, Tempo, Auswahl, Musik, Pop-up
     ButtonAction.BILDSCHIRM_SCHWARZ: ("funktion", False),   # VJ-1: macht nur dunkel
+    ButtonAction.VJ_CLIP: ("funktion", False),      # VJ-11: nur Bildschirm-Werte
+    ButtonAction.VJ_LOOK: ("funktion", False),
+    ButtonAction.VJ_JETZT: ("funktion", False),
+    ButtonAction.VJ_WEISS: ("funktion", False),
+    ButtonAction.VJ_STOTTER: ("funktion", False),
     ButtonAction.BLACKOUT: ("funktion", False),
     ButtonAction.STOP_ALL: ("funktion", False),
     ButtonAction.CLEAR: ("funktion", False),
