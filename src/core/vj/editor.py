@@ -211,6 +211,11 @@ class Arbeitskopie:
                 if b.start_beat == 0.0:
                     b.laenge_beats = beats
 
+    def makro_setzen(self, i: int, wert: float) -> None:
+        """Makro (Dial-Range) bewegen: mehrere Parameter zugleich."""
+        self._merken()
+        V.makro_setzen(self.daten, i, wert)
+
     # ── Remix ───────────────────────────────────────────────────────────────
     def remix(self, saat: int | None = None) -> int:
         """Nicht gesperrte Ebenen wuerfeln. Merkt den Stand fuer

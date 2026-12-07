@@ -9,6 +9,7 @@ Geprueft (Erledigt-Kriterium aus Backlog VJ-8):
 * **Vorlage aus „Meine“** (Wegwerf-Ordner) in einer zweiten Show nutzbar.
 * **Gespeicherter Clip** steht in der Clip-Bank und ist im Live-Raster
   startbar — auch ohne Bildschirm-Ausgabe (gemerkter Bank-Stand).
+* **Makros** (Dial-Range): ein Regler faehrt mehrere Parameter.
 * **Dirty-Hinweis**, 44-px-Ziele (mit Finger-Tipp), Abbau ohne Warnungen,
   Alt-Clips ohne ``tempo`` bitgleich, Vorschau ohne Programmer-Werte.
 
@@ -178,6 +179,49 @@ class VorlagenTest(unittest.TestCase):
         self.assertEqual([e.bloecke[0].erzeuger for e in a.daten.ebenen],
                          ["tunnel", "partikel", "matrix_plasma"])
         self.assertEqual(a.daten.ebenen[1].mischmodus, "addieren")
+
+
+class MakroTest(unittest.TestCase):
+
+    def test_ein_regler_faehrt_mehrere_parameter(self):
+        a = Arbeitskopie.aus_vorlage(V.eingebaut("tunnel_ringe"))
+        ms = V.makros(a.daten)
+        self.assertEqual(len(ms), V.MAKRO_ANZAHL)
+        energie = next(i for i, m in enumerate(ms) if m.name == "Energie")
+        self.assertEqual(len(ms[energie].ziele), 2)
+        a.makro_setzen(energie, 1.0)
+        self.assertEqual([V.wert_lesen(e, "tempo") for e in a.daten.ebenen], [2.0, 2.0])
+        a.makro_setzen(energie, 0.0)
+        self.assertEqual([V.wert_lesen(e, "tempo") for e in a.daten.ebenen], [0.5, 0.5])
+        self.assertTrue(a.rueckgaengig())
+        self.assertEqual([V.wert_lesen(e, "tempo") for e in a.daten.ebenen], [2.0, 2.0])
+
+    def test_makros_bleiben_im_clip_und_laden_robust(self):
+        a = Arbeitskopie.aus_vorlage(V.eingebaut("neon_tunnel"))
+        tiefe = next(i for i, m in enumerate(V.makros(a.daten)) if m.name == "Beat-Tiefe")
+        a.makro_setzen(tiefe, 0.25)
+        d = ClipDaten.aus_dict(a.daten.als_dict())
+        self.assertAlmostEqual(V.makros(d)[tiefe].wert, 0.25)
+        self.assertAlmostEqual(d.ebenen[0].bloecke[0].modulatoren[0].tiefe, 0.25)
+        d.rest["makros"] = ["kaputt", {"ziele": "x"}]
+        self.assertEqual([m.name for m in V.makros(d)],
+                         [m.name for m in V.standard_makros(d)])
+
+    def test_regler_in_der_ansicht(self):
+        from src.ui.vj.editor_view import VjEditorView
+        _app()
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        with mock.patch.object(V, "ordner_vorgabe", ordner.name):
+            v = VjEditorView(object(), uhr=_Uhr())
+        self.addCleanup(v.deleteLater)
+        v.galerie._oeffnen()
+        hell = next(i for i, n in enumerate(v.makro_namen) if n.text() == "Helligkeit")
+        v.makro_regler[hell].setValue(0)
+        v._makro_bewegt(hell)
+        _app().processEvents()
+        self.assertAlmostEqual(V.wert_lesen(v.arbeit.daten.ebenen[0], "helligkeit"), 0.2)
+        self.assertTrue(v.arbeit.dirty)
 
 
 class EditorTest(_Basis):

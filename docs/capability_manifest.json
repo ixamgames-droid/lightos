@@ -3571,7 +3571,7 @@
       "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"
     },
     "editor": {
-      "api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, remix, remix_zurueck, speichern, als_vorlage)",
+      "api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",
       "vorlagen_eingebaut": 16,
       "arten": [
         "alle",

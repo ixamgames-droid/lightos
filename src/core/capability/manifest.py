@@ -138,7 +138,7 @@ def _bildschirm() -> dict:
                  "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"},
         # VJ-8: VJ-Editor (Vorlagen, Ebenen-Stapel, „+ Beat“, Remix).
         "editor": {"api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, "
-                          "remix, remix_zurueck, speichern, als_vorlage)",
+                          "remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",
                    "vorlagen_eingebaut": len(VV.EINGEBAUT),
                    "arten": [a for a, _n in VV.ARTEN],
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,

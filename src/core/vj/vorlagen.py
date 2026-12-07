@@ -463,6 +463,121 @@ def remix(daten: ClipDaten, saat: int | None = None) -> int:
     return n
 
 
+# ── Makros (Dial-Range) ────────────────────────────────────────────────────
+
+#: Makros je Clip (Endkonzept: Energie, Farbe/Deckkraft, Tiefe, Helligkeit).
+MAKRO_ANZAHL = 4
+#: Ziel-Parameter fuer die Tiefe aller Beat-Modulatoren einer Ebene.
+MOD_TIEFE = "beat_tiefe"
+
+
+@dataclass
+class Makro:
+    """Ein Regler, der mehrere Parameter zugleich faehrt (Dial-Range):
+    ``ziele`` = ``[{ebene_id, param, von, bis}]``, ``wert`` 0..1."""
+    name: str
+    wert: float
+    ziele: list
+
+    def als_dict(self) -> dict:
+        return {"name": self.name, "wert": self.wert,
+                "ziele": [dict(z) for z in self.ziele]}
+
+
+def _ziel_lesen(daten: ClipDaten, z: dict) -> float | None:
+    e = next((x for x in daten.ebenen if x.id == z.get("ebene_id")), None)
+    if e is None:
+        return None
+    if z.get("param") == MOD_TIEFE:
+        mods = [m for b in e.bloecke[:1] for m in b.modulatoren]
+        return mods[0].tiefe if mods else None
+    return wert_lesen(e, str(z.get("param")))
+
+
+def _anteil(daten: ClipDaten, ziele: list) -> float:
+    """Stellung = Mittel der lesbaren Ziele (0..1)."""
+    werte = []
+    for z in ziele:
+        w = _ziel_lesen(daten, z)
+        try:
+            von, bis = float(z.get("von", 0.0)), float(z.get("bis", 1.0))
+        except (TypeError, ValueError):
+            continue
+        if w is not None and bis != von:
+            werte.append(max(0.0, min(1.0, (w - von) / (bis - von))))
+    return sum(werte) / len(werte) if werte else 0.5
+
+
+def standard_makros(daten: ClipDaten) -> list[Makro]:
+    """Vier Makros passend zum Clip: Energie (Tempo aller Ebenen),
+    Beat-Tiefe (alle Modulatoren), Deckkraft der obersten Ebene, Helligkeit
+    (alle Ebenen). Farbe zieht dabei nie den Dimmer: kein Makro fasst
+    Farbe und Helligkeit zusammen."""
+    tempo, tiefe, hell = [], [], []
+    for e in daten.ebenen:
+        erz = e.bloecke[0].erzeuger if e.bloecke else "schwarz"
+        if feld(erz, "tempo") is not None:
+            tempo.append({"ebene_id": e.id, "param": "tempo", "von": 0.5, "bis": 2.0})
+        if feld(erz, "helligkeit") is not None:
+            hell.append({"ebene_id": e.id, "param": "helligkeit", "von": 0.2, "bis": 1.0})
+        tiefe.append({"ebene_id": e.id, "param": MOD_TIEFE, "von": 0.0, "bis": 1.0})
+    oben = daten.ebenen[-1].id if daten.ebenen else 1
+    deck = [{"ebene_id": oben, "param": "deckkraft", "von": 0.0, "bis": 1.0}]
+    out = []
+    for name, ziele in (("Energie", tempo), ("Beat-Tiefe", tiefe),
+                        ("Deckkraft oben", deck), ("Helligkeit", hell)):
+        out.append(Makro(name, _anteil(daten, ziele), ziele))
+    return out
+
+
+def makros(daten: ClipDaten) -> list[Makro]:
+    """Gespeicherte Makros des Clips (``rest['makros']``) oder die
+    Standard-Makros. Kaputte Eintraege fallen auf den Standard."""
+    roh = daten.rest.get("makros")
+    std = standard_makros(daten)
+    if not isinstance(roh, list):
+        return std
+    out = []
+    for i in range(MAKRO_ANZAHL):
+        m = roh[i] if i < len(roh) and isinstance(roh[i], dict) else None
+        if m is None or not isinstance(m.get("ziele"), list):
+            out.append(std[i])
+            continue
+        ziele = [z for z in m["ziele"] if isinstance(z, dict)]
+        # Stellung aus dem Clip ablesen (Remix/Felder koennen sie verschoben
+        # haben), nicht blind den gemerkten Wert nehmen.
+        out.append(Makro(str(m.get("name") or std[i].name)[:40],
+                         _anteil(daten, ziele), ziele))
+    return out
+
+
+def makro_setzen(daten: ClipDaten, i: int, wert: float) -> None:
+    """Makro ``i`` auf ``wert`` (0..1): alle Ziele zugleich auf
+    ``von + wert·(bis−von)``. Die Makros stehen danach im Clip."""
+    liste = makros(daten)
+    if not 0 <= i < len(liste):
+        return
+    w = max(0.0, min(1.0, float(wert)))
+    m = liste[i]
+    m.wert = w
+    for z in m.ziele:
+        e = next((x for x in daten.ebenen if x.id == z.get("ebene_id")), None)
+        if e is None:
+            continue
+        try:
+            von, bis = float(z.get("von", 0.0)), float(z.get("bis", 1.0))
+        except (TypeError, ValueError):
+            continue
+        ziel = von + w * (bis - von)
+        if z.get("param") == MOD_TIEFE:
+            for b in e.bloecke:
+                for mod in b.modulatoren:
+                    mod.tiefe = max(0.0, min(1.0, ziel))
+        else:
+            wert_setzen(e, str(z.get("param")), ziel)
+    daten.rest["makros"] = [x.als_dict() for x in liste]
+
+
 # ── Kosten ─────────────────────────────────────────────────────────────────
 
 #: Geschaetzte ms je Bild bei 1920x1080 (numpy, ein Kern; gerundet).

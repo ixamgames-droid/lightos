@@ -12,7 +12,8 @@ Bedienvorlage: Reiter „Vorlagen“ und „Editor“ des Endkonzept-Mockups
   Kosten, rechts der Inspektor nur mit den Feldern, die der Inhalt nutzt —
   an jedem Zahlenfeld ein „+ Beat“-Chip (Form, Rate in Beats, Tiefe).
   Werkzeugleiste: Name, Laenge, ↶/↷, 🎲 Remix, Remix zurück, Platz,
-  Speichern (mit „● ungespeichert“), Als Vorlage merken.
+  Speichern (mit „● ungespeichert“), Als Vorlage merken. Unter der Vorschau
+  vier Makros (Dial-Range: ein Regler faehrt mehrere Parameter).
 
 **Vorschau ohne DMX:** die Bilder rechnet der Editor selbst
 (``ebenen.clip_bild``) in kleinen Groessen; er schreibt nie Programmer-
@@ -41,6 +42,7 @@ from src.core.vj import vorlagen as V
 from src.core.vj.clip import MAX_EBENEN, MISCHMODI
 from src.core.vj.editor import Arbeitskopie
 from src.ui.abbau import abbau_still
+from src.ui.layout_leeren import layout_leeren
 from src.ui.vj.live_deck import TOUCH_PX, touch_ziel
 from src.ui.weak_slots import weak_slot, weak_slot_fwd
 
@@ -528,6 +530,8 @@ class VjEditorView(QWidget):
         self.arbeit._gespeichert = ""
         self.ebene_i = 0
         self._vorschau_cache = None
+        self._zeilen: list[EbenenZeile] = []
+        self.feld_zeilen: list[FeldZeile] = []
         self._bauen()
         self._takt = QTimer(self)
         self._takt.setInterval(TAKT_MS)
@@ -642,6 +646,23 @@ class VjEditorView(QWidget):
         self.kosten_lbl.setToolTip("Geschätzte Renderzeit je Bild bei Full-HD "
                                    "(Budget 40 ms bei 25 Bildern/s).")
         mv.addWidget(self.kosten_lbl)
+        makro_lay = QGridLayout()
+        self.makro_regler: list[QSlider] = []
+        self.makro_namen: list[QLabel] = []
+        for i in range(V.MAKRO_ANZAHL):
+            name = QLabel("")
+            r = QSlider(Qt.Orientation.Horizontal)
+            r.setRange(0, 100)
+            r.setMinimumHeight(30)
+            r.setToolTip("Makro: ein Regler fährt mehrere Parameter zugleich "
+                         "(Dial-Range).")
+            touch_ziel(r)
+            r.sliderReleased.connect(weak_slot(self._makro_bewegt, i))
+            makro_lay.addWidget(name, i // 2, (i % 2) * 2)
+            makro_lay.addWidget(r, i // 2, (i % 2) * 2 + 1)
+            self.makro_regler.append(r)
+            self.makro_namen.append(name)
+        mv.addLayout(makro_lay)
         mv.addStretch(1)
         mitte.addLayout(mv, 3)
         rechts = QVBoxLayout()
@@ -788,22 +809,20 @@ class VjEditorView(QWidget):
         self.galerie.stapeln_knopf.setEnabled(
             self.galerie.gewaehlt is not None and len(a.daten.ebenen) < MAX_EBENEN)
         self.kosten_lbl.setText("Kosten: " + a.kosten().text)
-        self._leeren(self.ebenen_box)
-        for i in reversed(range(len(a.daten.ebenen))):
-            self.ebenen_box.addWidget(EbenenZeile(self, i))
+        for m, r, n in zip(V.makros(a.daten), self.makro_regler, self.makro_namen):
+            n.setText(m.name)
+            r.setEnabled(bool(m.ziele))
+            r.blockSignals(True)
+            r.setValue(int(round(m.wert * 100)))
+            r.blockSignals(False)
+        layout_leeren(self.ebenen_box)
+        self._zeilen = [EbenenZeile(self, i) for i in reversed(range(len(a.daten.ebenen)))]
+        for z in self._zeilen:
+            self.ebenen_box.addWidget(z)
         self._inspektor_bauen()
 
-    @staticmethod
-    def _leeren(lay) -> None:
-        while lay.count():
-            it = lay.takeAt(0)
-            w = it.widget()
-            if w is not None:
-                w.setParent(None)
-                w.deleteLater()
-
     def _inspektor_bauen(self) -> None:
-        self._leeren(self.inspektor)
+        layout_leeren(self.inspektor)
         e = self.arbeit.ebene(self.ebene_i)
         if e is None:
             return
@@ -867,15 +886,10 @@ class VjEditorView(QWidget):
         self._geaendert()
 
     def _zeile(self, i: int) -> EbenenZeile | None:
-        for n in range(self.ebenen_box.count()):
-            w = self.ebenen_box.itemAt(n).widget()
-            if isinstance(w, EbenenZeile) and w.i == i:
-                return w
-        return None
+        return next((z for z in self._zeilen if z.i == i), None)
 
     def ebenen_zeilen(self) -> list[EbenenZeile]:
-        return [self.ebenen_box.itemAt(n).widget() for n in range(self.ebenen_box.count())
-                if isinstance(self.ebenen_box.itemAt(n).widget(), EbenenZeile)]
+        return list(self._zeilen)
 
     def ebene_neu(self) -> None:
         if self.arbeit.ebene_neu():
@@ -905,6 +919,13 @@ class VjEditorView(QWidget):
                                     zeile.form.currentData(), zeile.rate.currentData(),
                                     zeile.tiefe.value() / 100.0)
         # Neu bauen erst nach dem Signal (die Zeile loest es gerade aus).
+        QTimer.singleShot(0, weak_slot(self._geaendert))
+
+    def _makro_bewegt(self, i: int) -> None:
+        self.makro_setzen(i, self.makro_regler[i].value() / 100.0)
+
+    def makro_setzen(self, i: int, wert: float) -> None:
+        self.arbeit.makro_setzen(i, wert)
         QTimer.singleShot(0, weak_slot(self._geaendert))
 
     def _palette_gewaehlt(self) -> None:

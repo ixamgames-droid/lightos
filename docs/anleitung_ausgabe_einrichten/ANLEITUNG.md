@@ -723,13 +723,16 @@ spielt.
    Sinus, Dreieck, Säge, Zufall, Bass), Rate in Beats und Tiefe. Die
    **Palette** ändert nur den Farbton – die Helligkeit bleibt bei Dimmer und
    Master.
-4. **🎲 Remix** würfelt alle nicht gesperrten Ebenen neu; **Remix zurück**
+4. **Makros** unter der Vorschau: **Energie** (Tempo aller Ebenen),
+   **Beat-Tiefe** (alle „+ Beat“), **Deckkraft oben** und **Helligkeit** –
+   ein Regler fährt mehrere Werte zugleich.
+5. **🎲 Remix** würfelt alle nicht gesperrten Ebenen neu; **Remix zurück**
    holt den Stand davor genau zurück. **↶/↷** gehen Schritt für Schritt.
-5. **Speichern** legt den Clip in die Clip-Bank der Show (Platz wählen oder
+6. **Speichern** legt den Clip in die Clip-Bank der Show (Platz wählen oder
    „frei“ = nächster neuer Platz). Danach steht er im Visual Deck und lässt
    sich starten. Solange etwas nicht gespeichert ist, steht oben
    **● ungespeichert**.
-6. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
+7. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
    auf diesem Rechner. Jede Show bekommt beim Speichern eine eigene Kopie und
    bleibt so auch ohne die Vorlage vollständig.
 
