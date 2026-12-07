@@ -241,6 +241,8 @@ Renderer hängen daran). Gibt es kein passendes, `raw`.
 | `vj_text` | Bildschirm: Textplatz eines Bereichs (0 = aus, sonst 1..16) |
 | `vj_textart` | Bildschirm: Textart (Mitte, Laufschrift, Puls, Blinken) |
 | `vj_tempo` | Bildschirm: Tempo-Faktor zum Beat (1/4 bis 4x) |
+| `vj_clip` | Bildschirm (VJ-5): Platz der Clip-Bank als Hauptclip eines Bereichs (0 = aus, 1..255) |
+| `vj_overlay` | Bildschirm (VJ-5): Platz der Clip-Bank als Dauerebene über dem Hauptclip (0 = aus) |
 
 ### Bereichs-Arten (`art`)
 

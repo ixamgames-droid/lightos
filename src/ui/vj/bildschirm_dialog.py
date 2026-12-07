@@ -255,7 +255,9 @@ class BildschirmDialog(QDialog):
                   if (getattr(f, "fixture_type", "") or "") == "screen"]
         angaben = BildschirmAngaben(monitor=wahl.vorschlag(self._schirme(), belegt))
         try:
-            fid = bildschirm_patchen(self._state, z, s, angaben=angaben)
+            # VJ-5: neue Bildschirme bekommen den Clip-Modus (je Bereich
+            # zusaetzlich Clip- und Overlay-Platz der Clip-Bank).
+            fid = bildschirm_patchen(self._state, z, s, angaben=angaben, clip=True)
         except ValueError as e:
             QMessageBox.warning(self, "Bildschirm hinzufügen", str(e))
             return None

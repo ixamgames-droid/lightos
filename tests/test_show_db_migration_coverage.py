@@ -39,7 +39,7 @@ from sqlalchemy.orm import Session                                   # noqa: E40
 
 from src.core.database.models import (Base, FixtureGroup,            # noqa: E402
                                       PatchedFixture, QuarantinedFixture,
-                                      migrate_show_db)
+                                      VjClipBankPlatz, migrate_show_db)
 
 # Das Schema, wie es VOR der ersten Light-Migration aussah. Alles, was danach
 # dazukam, MUSS ``migrate_show_db`` selbst nachziehen — genau das misst der
@@ -60,6 +60,8 @@ _URSCHEMA: dict[str, set[str]] = {
     # und genau das haelt der Eintrag hier fest.
     "quarantined_fixtures": {"id", "fid", "label", "universe", "address",
                              "grund", "verschoben_am", "daten_json"},
+    # VJ-5: ebenfalls als ganze Tabelle dazugekommen (Clip-Bank).
+    "vj_clipbank": {"platz", "clip_id"},
 }
 
 # Genau die Modelle, die auf der SHOW-Engine abgefragt werden (``AppState._session``
@@ -67,7 +69,8 @@ _URSCHEMA: dict[str, set[str]] = {
 # ``create_all`` dort zwar mit an — abgefragt werden sie aber nur auf der
 # Fixture-DB, ihre Spalten-Luecken in einer Alt-Show-DB sind daher folgenlos.
 _MODELLE = {"patched_fixtures": PatchedFixture, "fixture_groups": FixtureGroup,
-            "quarantined_fixtures": QuarantinedFixture}
+            "quarantined_fixtures": QuarantinedFixture,
+            "vj_clipbank": VjClipBankPlatz}
 
 # Werte fuer alle NOT-NULL-Spalten des Urschemas. Muss handgeschrieben sein: die
 # Zeile entsteht per rohem SQL, BEVOR die Migration laeuft — der ORM-Weg geht

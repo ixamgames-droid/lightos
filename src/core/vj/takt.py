@@ -37,6 +37,40 @@ SPRUNG_BEATS = 0.5
 FREILAUF_BPM = 120.0
 
 
+#: VJ-5: Fang fuer Inhalts-/Clip-Wechsel — Schluessel -> Raster in Beats.
+#: Ohne Liedanalyse gilt das 4/4-Raster: die Eins eines Takts liegt auf
+#: jeder durch 4 teilbaren Beat-Position (der Takt verankert nur ganze
+#: Beats neu, ``Takt._versatz``). NUR ANHAENGEN (Show-Dateien nennen den
+#: Schluessel).
+FANG_RASTER: dict[str, float] = {
+    "aus": 0.0,          # sofort
+    "1/16": 0.25,
+    "beat": 1.0,
+    "takt": 4.0,         # naechste Eins
+    "4takte": 16.0,
+    "phrase": 32.0,      # 8 Takte
+}
+#: Anzeige-Namen zum Fang (Bedienung, Manifest).
+FANG_NAMEN: dict[str, str] = {
+    "aus": "Aus (sofort)", "1/16": "1/16", "beat": "Beat", "takt": "Takt",
+    "4takte": "4 Takte", "phrase": "Phrase (8 Takte)",
+}
+#: Toleranz, ab der eine Position schon AUF dem Fangpunkt liegt.
+FANG_EPS = 1e-6
+
+
+def naechster_fang(beat: float, raster_beats: float) -> float:
+    """Erster Fangpunkt ab ``beat`` (einschliesslich): das kleinste
+    Vielfache von ``raster_beats``, das nicht vor ``beat`` liegt. Raster 0
+    (Fang aus) -> ``beat`` selbst."""
+    r = float(raster_beats or 0.0)
+    b = float(beat)
+    if r <= 0.0:
+        return b
+    n = math.ceil(b / r - FANG_EPS)
+    return n * r
+
+
 def tempo_faktor(wert) -> float:
     """DMX-Wert des Kanals ``vj_tempo`` -> Faktor ¼ … 4 (128 = 1, logarithmisch)."""
     try:
