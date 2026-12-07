@@ -24,6 +24,17 @@ Bildschirm als LED-Matrix.
 dem ersten Anker ist geteilt (der Master), und der Dimmer eines Bereichs
 muss hinter SEINEM Anker liegen — sonst gehoerte er zum vorigen Bereich.
 
+**VJ-5 — Clip-Modi** (``"2x2 Clip"`` usw.): dieselben Kanaele wie der
+VJ-1-Modus, danach ANGEHAENGT je Bereich ``vj_clip`` und ``vj_overlay``
+(Platz der Clip-Bank, 0 = aus). Die VJ-1-Modi bleiben Kanal fuer Kanal
+unveraendert: ein gepatchter Bildschirm haengt an Profil + Modusname, und
+seine Kanalzahl steht im Patch. Wuerde ``"2x2"`` laenger, ragte er auf
+einem anderen Rechner (frische Bibliothek) in das naechste Geraet hinein.
+Die angehaengten Kanaele liegen hinter dem letzten ``color_r``-Anker; die
+Kopf-Karte (FM-17) nimmt sie deshalb nicht auf, und ein Kopf adressiert sie
+ueber die Vorkommens-Zaehlung — Bereich k = ``vj_clip``/``vj_clip#k``,
+genau wie alle anderen Bereichs-Attribute.
+
 Programmer-Schluessel (Vorkommens-Zaehlung, ``channel_occurrence_keys``):
 Bereich k (0-basiert) traegt ``color_r`` bzw. ``color_r#k`` und
 ``intensity#(k+1)`` (``intensity`` ohne Nummer ist der Master).
@@ -46,6 +57,14 @@ RASTER: tuple[tuple[int, int], ...] = (
 BEREICH_ATTRS: tuple[str, ...] = (
     "color_r", "color_g", "color_b", "intensity", "strobe",
     "vj_inhalt", "vj_text", "vj_textart", "vj_tempo")
+
+#: VJ-5: je Bereich angehaengte Kanaele der Clip-Modi (hinter ALLEN
+#: Bereichen, je Bereich in dieser Reihenfolge). NUR ANHAENGEN.
+CLIP_ATTRS: tuple[str, ...] = ("vj_clip", "vj_overlay")
+#: Namenszusatz der Clip-Modi (``"2x2 Clip"``).
+CLIP_ZUSATZ = " Clip"
+#: Hoechster Platz der Clip-Bank (Kanalwert = Platz, 0 = aus).
+BANK_PLAETZE = 255
 
 #: Textplaetze je Bildschirm.
 TEXT_PLAETZE = 16
@@ -73,12 +92,38 @@ RENDER_MAX = (960, 540)
 UNIVERSUM_MIN, UNIVERSUM_MAX = 1, 32
 
 
-def modus_name(zeilen: int, spalten: int) -> str:
-    return f"{int(zeilen)}x{int(spalten)}"
+def modus_name(zeilen: int, spalten: int, clip: bool = False) -> str:
+    return f"{int(zeilen)}x{int(spalten)}" + (CLIP_ZUSATZ if clip else "")
 
 
-def kanalzahl(zeilen: int, spalten: int) -> int:
-    return 1 + int(zeilen) * int(spalten) * len(BEREICH_ATTRS)
+def kanalzahl(zeilen: int, spalten: int, clip: bool = False) -> int:
+    n = int(zeilen) * int(spalten)
+    return 1 + n * len(BEREICH_ATTRS) + (n * len(CLIP_ATTRS) if clip else 0)
+
+
+def modus_aus_name(mode_name, channel_count=None) -> tuple[int, int, bool]:
+    """``"2x3"`` -> (2, 3, False), ``"2x3 Clip"`` -> (2, 3, True).
+    Unbekannt: aus der Kanalzahl (VJ-1- und Clip-Modi), sonst 1x1 ohne Clip."""
+    name = str(mode_name or "").strip().lower()
+    clip = name.endswith(CLIP_ZUSATZ.strip().lower())
+    if clip:
+        name = name[:-len(CLIP_ZUSATZ.strip())].strip()
+    try:
+        z, s = (int(v) for v in name.split("x", 1))
+        if (z, s) in RASTER:
+            return z, s, clip
+    except (TypeError, ValueError):
+        pass
+    if channel_count is not None:
+        try:
+            n = int(channel_count)
+        except (TypeError, ValueError):
+            n = -1
+        for c in (False, True):
+            for z, s in RASTER:
+                if kanalzahl(z, s, c) == n:
+                    return z, s, c
+    return 1, 1, False
 
 
 def ist_bildschirm(fx) -> bool:
@@ -91,8 +136,10 @@ def _stufen(namen, kind: str = "") -> list[dict]:
              "name": n, "kind": kind} for i, n in enumerate(namen)]
 
 
-def kanaele(zeilen: int, spalten: int) -> list[dict]:
-    """Kanalliste eines Modus als Generator-Payload (1-basiert nummeriert)."""
+def kanaele(zeilen: int, spalten: int, clip: bool = False) -> list[dict]:
+    """Kanalliste eines Modus als Generator-Payload (1-basiert nummeriert).
+    ``clip=True``: VJ-5-Modus — die VJ-1-Liste plus je Bereich ``vj_clip``
+    und ``vj_overlay`` am Ende."""
     ch: list[dict] = []
 
     def neu(name, attr, default=0, highlight=255, ranges=None):
@@ -128,16 +175,34 @@ def kanaele(zeilen: int, spalten: int) -> list[dict]:
             {"range_from": 128, "range_to": 128, "name": "Im Takt", "kind": ""},
             {"range_from": 129, "range_to": 255, "name": "Schneller (bis 4×)",
              "kind": ""}])
+    if clip:
+        platz = [{"range_from": 0, "range_to": 0, "name": "Aus", "kind": ""},
+                 {"range_from": 1, "range_to": BANK_PLAETZE,
+                  "name": "Platz 1 … 255 der Clip-Bank", "kind": ""}]
+        for k in range(int(zeilen) * int(spalten)):
+            b = f"B{k + 1}"
+            neu(f"{b} Clip", "vj_clip", 0, 0, list(platz))
+            neu(f"{b} Overlay", "vj_overlay", 0, 0, list(platz))
     return ch
 
 
 def profil_payload() -> dict:
     """Generator-Payload (``fixture_db.create_user_profile``) des Bildschirms."""
+    return _payload(_modi())
+
+
+def _modi() -> list[dict]:
+    """Alle Modi: erst die VJ-1-Modi, dann die Clip-Modi (VJ-5)."""
     modi = []
-    for z, s in RASTER:
-        kan = kanaele(z, s)
-        modi.append({"name": modus_name(z, s), "channel_count": len(kan),
-                     "grid_rows": z, "grid_cols": s, "channels": kan})
+    for clip in (False, True):
+        for z, s in RASTER:
+            kan = kanaele(z, s, clip)
+            modi.append({"name": modus_name(z, s, clip), "channel_count": len(kan),
+                         "grid_rows": z, "grid_cols": s, "channels": kan})
+    return modi
+
+
+def _payload(modi: list[dict]) -> dict:
     return {
         "manufacturer": HERSTELLER,
         "short_mfr": "LIGHTOS",
@@ -148,8 +213,10 @@ def profil_payload() -> dict:
         "power_w": 0,
         "notes": ("Bildschirm/Beamer als VJ-Ausgabe (VJ-1). Kanal 1 Master, "
                   "je Bereich Farbe (Multiplikator), Dimmer, Strobe, Inhalt, "
-                  "Text, Textart, Tempo. Liegt in einem eigenen "
-                  "Bildschirm-Universum, das nie auf ein DMX-Kabel geht."),
+                  "Text, Textart, Tempo; Modi „… Clip“ zusaetzlich je Bereich "
+                  "Clip- und Overlay-Platz der Clip-Bank (VJ-5). Liegt in "
+                  "einem eigenen Bildschirm-Universum, das nie auf ein "
+                  "DMX-Kabel geht."),
         "source": "user",
         "modes": modi,
     }
@@ -174,12 +241,43 @@ def profil_finden(engine=None) -> int | None:
 
 def profil_sicherstellen(engine=None) -> int:
     """Bildschirm-Profil finden oder anlegen; gibt die Profil-ID zurueck.
-    Idempotent: ein vorhandenes Profil wird nicht veraendert."""
+    Idempotent. Einem vorhandenen Profil (angelegt vor VJ-5) werden nur die
+    FEHLENDEN Modi angehaengt — vorhandene Modi, ihre Kanaele und eigene
+    Aenderungen daran bleiben unberuehrt."""
     pid = profil_finden(engine)
-    if pid is not None:
-        return pid
+    if pid is None:
+        from src.core.database import fixture_db as fdb
+        return int(fdb.create_user_profile(profil_payload(), engine=engine))
+    _fehlende_modi_anhaengen(pid, engine)
+    return pid
+
+
+def _fehlende_modi_anhaengen(pid: int, engine=None) -> int:
+    """Modi aus :func:`_modi`, die dem Profil ``pid`` fehlen, anhaengen.
+    Gibt die Zahl der neuen Modi zurueck."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
     from src.core.database import fixture_db as fdb
-    return int(fdb.create_user_profile(profil_payload(), engine=engine))
+    from src.core.database.models import FixtureMode, FixtureProfile
+
+    eng = engine if engine is not None else fdb.engine()
+    with Session(eng) as s:
+        da = set(s.execute(select(FixtureMode.name)
+                           .where(FixtureMode.fixture_id == int(pid))).scalars())
+        fehlen = [m for m in _modi() if m["name"] not in da]
+        if not fehlen:
+            return 0
+        prof = s.get(FixtureProfile, int(pid))
+        if prof is None:
+            return 0
+        fdb._modi_schreiben(s, prof, {"modes": fehlen})
+        s.commit()
+    try:
+        from src.core.app_state import clear_channel_cache
+        clear_channel_cache()
+    except Exception:
+        pass
+    return len(fehlen)
 
 
 # ── Angaben am gepatchten Geraet (PatchedFixture.bildschirm_angaben) ────────
@@ -200,6 +298,10 @@ class BildschirmAngaben:
     #: hoechstens auf diesen Anteil (Prozent, Standard 100). Ein Beamer im
     #: Gesicht des Publikums darf so gedrosselt weiss werden.
     weiss_grenze: int = 100
+    #: VJ-5: Fang fuer Clip-Wechsel (Schluessel aus ``takt.FANG_RASTER``,
+    #: Standard „Takt“ = naechste Eins) und Ueberblendung in Beats (0 = hart).
+    fang: str = "takt"
+    ueberblend_beats: float = 0.0
 
     def normalisiert(self) -> BildschirmAngaben:
         def zahl(v, d, lo, hi):
@@ -222,7 +324,9 @@ class BildschirmAngaben:
             hoehe_m=zahl(self.hoehe_m, 1.125, 0.05, 100.0),
             render_b=rb, render_h=rh, texte=texte,
             schrift=str(self.schrift or "")[:80], textfarbe=farbe,
-            weiss_grenze=int(round(zahl(self.weiss_grenze, 100, 0, 100))))
+            weiss_grenze=int(round(zahl(self.weiss_grenze, 100, 0, 100))),
+            fang=fang_schluessel(self.fang),
+            ueberblend_beats=zahl(self.ueberblend_beats, 0.0, 0.0, 32.0))
 
     def als_json(self) -> str:
         n = self.normalisiert()
@@ -230,8 +334,16 @@ class BildschirmAngaben:
             "version": 1, "monitor": n.monitor, "breite_m": n.breite_m,
             "hoehe_m": n.hoehe_m, "render_b": n.render_b,
             "render_h": n.render_h, "texte": n.texte, "schrift": n.schrift,
-            "textfarbe": n.textfarbe, "weiss_grenze": n.weiss_grenze},
+            "textfarbe": n.textfarbe, "weiss_grenze": n.weiss_grenze,
+            "fang": n.fang, "ueberblend_beats": n.ueberblend_beats},
             ensure_ascii=False, sort_keys=True)
+
+
+def fang_schluessel(wert) -> str:
+    """Gueltiger Fang-Schluessel (``takt.FANG_RASTER``), sonst „takt“."""
+    from .takt import FANG_RASTER
+    s = str(wert or "").strip().lower()
+    return s if s in FANG_RASTER else "takt"
 
 
 def angaben_aus_json(text) -> BildschirmAngaben:
@@ -245,7 +357,8 @@ def angaben_aus_json(text) -> BildschirmAngaben:
         d = {}
     a = BildschirmAngaben()
     for k in ("monitor", "breite_m", "hoehe_m", "render_b", "render_h",
-              "texte", "schrift", "textfarbe", "weiss_grenze"):
+              "texte", "schrift", "textfarbe", "weiss_grenze",
+              "fang", "ueberblend_beats"):
         if k in d:
             setattr(a, k, d[k])
     if not isinstance(a.texte, list):
@@ -334,17 +447,20 @@ def _freie_adresse(fixtures, universum: int, n: int) -> int | None:
 def bildschirm_patchen(state, zeilen: int = 2, spalten: int = 2, *,
                        universum: int | None = None, adresse: int | None = None,
                        label: str = "", angaben: BildschirmAngaben | None = None,
-                       engine=None) -> int:
+                       engine=None, clip: bool = False) -> int:
     """Einen Bildschirm patchen (Profil bei Bedarf anlegen). Gibt die fid
     zurueck. ``ValueError`` mit Begruendung, wenn es nicht geht (Raster
     unbekannt, Universum gemischt/voll, Adresse belegt). Ab 2 Bereichen
-    entsteht die Kopfgruppe (``create_head_matrix_group``)."""
+    entsteht die Kopfgruppe (``create_head_matrix_group``).
+
+    ``clip=True`` (VJ-5, Standard im Bildschirm-Dialog): der Clip-Modus mit
+    den angehaengten Kanaelen ``vj_clip``/``vj_overlay`` je Bereich."""
     from src.core.database.models import PatchedFixture
 
     if (int(zeilen), int(spalten)) not in RASTER:
         raise ValueError(f"Raster {zeilen}x{spalten} gibt es nicht — "
                          "möglich: " + ", ".join(modus_name(*r) for r in RASTER))
-    n = kanalzahl(zeilen, spalten)
+    n = kanalzahl(zeilen, spalten, clip)
     if universum is None:
         universum = universum_vorschlag(state, n)
         if universum is None:
@@ -371,7 +487,7 @@ def bildschirm_patchen(state, zeilen: int = 2, spalten: int = 2, *,
     fid = int(state.next_fid())
     state.add_fixture(PatchedFixture(
         fid=fid, label=(label or f"Bildschirm {fid}").strip(),
-        fixture_profile_id=pid, mode_name=modus_name(zeilen, spalten),
+        fixture_profile_id=pid, mode_name=modus_name(zeilen, spalten, clip),
         universe=u, address=adr, channel_count=n,
         manufacturer_name=HERSTELLER, fixture_name=MODELL, fixture_type=TYP,
         bildschirm_angaben=(angaben or BildschirmAngaben()).als_json()))
@@ -402,7 +518,10 @@ def weiss_attrs(grenze_prozent: float = 100) -> dict[str, int]:
     attrs = {"intensity": int(round(255 * g / 100.0)),
              "color_r": 255, "color_g": 255, "color_b": 255,
              "strobe": 0, "vj_text": 0,
-             "vj_inhalt": dmx_bereich(voll.id)[0] if voll else STUFE}
+             "vj_inhalt": dmx_bereich(voll.id)[0] if voll else STUFE,
+             # VJ-5: kein Clip, sonst laege er ueber dem Weiss. Der Renderer
+             # zeigt Weiss trotzdem sofort (ohne Fang) und behaelt den Clip.
+             "vj_clip": 0, "vj_overlay": 0}
     groesst = max(z * s for z, s in RASTER)
     for k in range(1, groesst + 1):
         attrs[f"intensity#{k}"] = 255

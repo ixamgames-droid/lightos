@@ -25,6 +25,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import bildschirm_profil as BP
+from .takt import FANG_RASTER
 
 
 def attr_layout(address: int, channels) -> tuple[tuple, int, int]:
@@ -96,6 +97,8 @@ class BereichWerte:
     text: int = 0
     textart: int = 0
     tempo: int = 128
+    clip: int = 0          # VJ-5: Platz der Clip-Bank (0 = aus)
+    overlay: int = 0       # VJ-5: Overlay-Platz (0 = aus)
 
 
 def bereiche(werte: dict, anzahl: int) -> list[BereichWerte]:
@@ -109,7 +112,8 @@ def bereiche(werte: dict, anzahl: int) -> list[BereichWerte]:
             master=master, dimmer=s("intensity"), r=s("color_r", 255),
             g=s("color_g", 255), b=s("color_b", 255), strobe=s("strobe"),
             inhalt=s("vj_inhalt"), text=s("vj_text"), textart=s("vj_textart"),
-            tempo=s("vj_tempo", 128)))
+            tempo=s("vj_tempo", 128), clip=s("vj_clip"),
+            overlay=s("vj_overlay")))
     return out
 
 
@@ -128,6 +132,9 @@ class Plan:
     texte: tuple = ()
     schrift: str = ""
     textfarbe: tuple = (255, 255, 255)
+    #: VJ-5: Fang (Beats, 0 = sofort) und Ueberblendung (Beats) der Clips.
+    fang_beats: float = 4.0
+    ueberblend_beats: float = 0.0
 
     @property
     def anzahl(self) -> int:
@@ -135,17 +142,10 @@ class Plan:
 
 
 def raster_aus_modus(mode_name, channel_count=None) -> tuple[int, int]:
-    """``"2x3"`` -> (2, 3). Unbekannt: aus der Kanalzahl, sonst 1x1."""
-    try:
-        z, s = (int(v) for v in str(mode_name or "").lower().split("x", 1))
-        if (z, s) in BP.RASTER:
-            return z, s
-    except (TypeError, ValueError):
-        pass
-    for z, s in BP.RASTER:
-        if channel_count is not None and BP.kanalzahl(z, s) == int(channel_count):
-            return z, s
-    return 1, 1
+    """``"2x3"`` bzw. ``"2x3 Clip"`` -> (2, 3). Unbekannt: aus der
+    Kanalzahl, sonst 1x1."""
+    z, s, _clip = BP.modus_aus_name(mode_name, channel_count)
+    return z, s
 
 
 def _farbe(hexwert: str) -> tuple:
@@ -159,8 +159,8 @@ def plan_fuer(fx, channels=None) -> Plan:
     """Plan eines gepatchten Bildschirms. ``channels`` fehlt -> aus der
     Bibliothek (``get_channels_for_patched``, gecached), leer -> das per Code
     erzeugte Profil des Modus."""
-    zeilen, spalten = raster_aus_modus(getattr(fx, "mode_name", ""),
-                                       getattr(fx, "channel_count", None))
+    zeilen, spalten, clip = BP.modus_aus_name(getattr(fx, "mode_name", ""),
+                                              getattr(fx, "channel_count", None))
     if channels is None:
         try:
             from src.core.app_state import get_channels_for_patched
@@ -169,10 +169,12 @@ def plan_fuer(fx, channels=None) -> Plan:
             channels = []
     if not channels:
         from types import SimpleNamespace
-        channels = [SimpleNamespace(**c) for c in BP.kanaele(zeilen, spalten)]
+        channels = [SimpleNamespace(**c) for c in BP.kanaele(zeilen, spalten, clip)]
     layout, lo, _hi = attr_layout(int(fx.address), channels)
     a = BP.angaben_aus_json(getattr(fx, "bildschirm_angaben", "") or "")
     return Plan(fid=int(fx.fid), universum=int(fx.universe), zeilen=zeilen,
                 spalten=spalten, layout=layout, lo=lo, breite=a.render_b,
                 hoehe=a.render_h, texte=tuple(a.texte), schrift=a.schrift,
-                textfarbe=_farbe(a.textfarbe))
+                textfarbe=_farbe(a.textfarbe),
+                fang_beats=FANG_RASTER.get(a.fang, 4.0),
+                ueberblend_beats=float(a.ueberblend_beats))

@@ -297,6 +297,9 @@ def _check_efx(fd: dict, where: str, caps: Capabilities) -> list[Finding]:
     out: list[Finding] = []
     # Diskriminator: nur motion/speed_hz -> EfxInstance; layers -> LayeredEffect;
     # pattern -> Carousel; nichts davon -> still übersprungen.
+    # VJ-5: der Bildschirm-Clip (``is_vj_clip``) ist ein eigener Untertyp.
+    if fd.get("is_vj_clip"):
+        return out
     has_disc = bool(fd.get("motion")) or ("speed_hz" in fd) \
         or ("layers" in fd) or ("pattern" in fd)
     if not has_disc:

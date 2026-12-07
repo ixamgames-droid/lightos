@@ -59,7 +59,7 @@ CHANNEL_ATTRS = [
     "laser_grating",
     "laser_scan_rate",
     # VJ-1: Bildschirm (fixture_type "screen").
-    "vj_inhalt", "vj_text", "vj_textart", "vj_tempo",
+    "vj_inhalt", "vj_text", "vj_textart", "vj_tempo", "vj_clip", "vj_overlay",
     "reset", "lamp", "raw",
 ]
 

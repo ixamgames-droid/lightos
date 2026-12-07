@@ -58,11 +58,12 @@ def test_programmer_zones_has_five_zones(tmp_path, monkeypatch):
     # M-Map: "Mapping" (Kanal-Mapping) zwischen Weitere und Helper, ebenfalls
     # standardmaessig versteckt (nur bei Pan/Tilt-Geraeten sichtbar).
     # LAS-02: "Laser" zwischen Matrix und Paletten, standardmaessig versteckt
-    # (nur bei Laser-Geraeten sichtbar).
+    # (nur bei Laser-Geraeten sichtbar). VJ-7: "Bildschirm" dahinter, nur bei
+    # Bildschirmen in der Auswahl sichtbar.
     labels = [pv._main_tabs.tabText(i) for i in range(pv._main_tabs.count())]
     assert labels == ["Intensity", "Color", "Position", "Gobo", "Weitere",
                       "Mapping", "Assistent", "EFX", "Matrix", "Laser",
-                      "Paletten"], labels
+                      "Bildschirm", "Paletten"], labels
     # Gobo-, Mapping-, Position-, EFX- und Laser-Tab sind ohne Auswahl
     # ausgeblendet.
     assert pv._main_tabs.isTabVisible(pv._gobo_tab_index) is False
@@ -70,6 +71,8 @@ def test_programmer_zones_has_five_zones(tmp_path, monkeypatch):
     assert pv._main_tabs.isTabVisible(pv._position_tab_index) is False
     assert pv._main_tabs.isTabVisible(pv._efx_tab_index) is False
     assert pv._main_tabs.isTabVisible(pv._laser_tab_index) is False
+    assert pv._main_tabs.isTabVisible(
+        pv._main_tabs.indexOf(pv._bildschirm_page)) is False
     assert pv._tile_preview is not None           # UNTEN
 
     # Tab-Wechsel wirft nicht.

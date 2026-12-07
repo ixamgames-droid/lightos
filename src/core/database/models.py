@@ -373,6 +373,21 @@ class FixtureGroup(Base):
         String(64), default=_neue_gruppen_uid, server_default="", nullable=True)
 
 
+class VjClipBankPlatz(Base):
+    """VJ-5: ein Platz der Clip-Bank der Show (``src/core/vj/clipbank.py``).
+
+    Der Kanal ``vj_clip#k`` eines Bildschirms traegt den Platz (1..255), die
+    Zeile sagt, welcher Clip (Funktions-ID eines ``VjClip``) dort liegt.
+    ``clip_id`` leer = Platz geleert, aber schon einmal vergeben — er wird
+    nie automatisch wiederverwendet (gespeicherte Cues zeigen sonst still auf
+    einen fremden Clip). Kam als ganze Tabelle dazu: ``create_all`` legt sie
+    in einer Alt-DB von selbst an."""
+    __tablename__ = "vj_clipbank"
+
+    platz: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    clip_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+
+
 class QuarantinedFixture(Base):
     """STAB-DEDUP-OPT: Ablage fuer verwaiste Patch-Zeilen — verschoben, NICHT
     geloescht.
@@ -498,6 +513,11 @@ def migrate_show_db(engine) -> None:
                 conn.execute(text(
                     "ALTER TABLE patched_fixtures ADD COLUMN bildschirm_angaben "
                     "TEXT DEFAULT ''"))
+            # VJ-5: Clip-Bank als ganze Tabelle. ``create_all`` legt sie beim
+            # Oeffnen ohnehin an; hier zusaetzlich, damit auch ein Aufrufer,
+            # der NUR migriert (Werkzeuge, Tests), eine vollstaendige DB hat.
+            if pcols:
+                VjClipBankPlatz.__table__.create(conn, checkfirst=True)
     except Exception as e:
         print(f"[models] migrate_show_db error: {e}")
 

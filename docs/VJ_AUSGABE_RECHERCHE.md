@@ -167,6 +167,30 @@ Bereichen Median 11,8 ms (p95 13,8 ms). Gemessen unter Last (Load ~4 auf
 die vier verschiedenen Inhalte (Partikel und Tunnel sind die teuersten) und
 die Einfaerbung je Bereich.
 
+**Abnahme VJ-1h (07.12.2026): echter DMX-Takt mit offenem Bildschirm.**
+Gemessen in der echten App (Hauptfenster, Show `tools/build_vj1_abnahme_show.py`
+mit 2x2-Bildschirm, Xephyr unter X11, gleicher Rechner, Probelauf ohne
+Geraete-Ausgabe): ein Tick-Rueckruf am laufenden 44-Hz-Ausgabe-Thread
+(`OutputManager.add_tick_callback`, derselbe Takt, der rendert und sendet)
+nimmt je Frame die Zeit; je Phase rund 10 s, rund 420 Frames. „Abw.“ =
+Abstand zum Soll von 22,7 ms. Mit Bildschirm: Ausgabefenster 640 x 360 offen,
+Renderer mit 30 fps, Szene bzw. Cue mit Tunnel, Text „Happy Birthday“
+pulsierend, Ringe, Partikel, Verlauf.
+
+| Phase | Frame-Abstand Median ms | p95 ms | max ms | Abw. Median ms | Abw. p99 ms |
+|---|---|---|---|---|---|
+| ohne Bildschirm-Fenster | 22,90 | 23,26 | 26,41 | 0,18 | 0,75 |
+| mit Bildschirm (VJ Mix) | 22,88 | 23,57 | 24,77 | 0,19 | 1,87 |
+| mit Bildschirm (Cues, Tap, BLACKOUT, Weiss) | 22,82 | 23,52 | 24,68 | 0,17 | 1,17 |
+| nach dem Schliessen | 22,87 | 23,44 | 25,76 | 0,15 | 1,02 |
+
+**Bewertung:** kein messbarer Jitter durch den offenen Bildschirm — Median
+gleich, Ausreisser unter 2 ms im p99 und unter 4 ms im Maximum, in allen
+Phasen in derselben Groesse wie ohne Fenster. Nicht gemessen: mit offenem
+3D-Visualizer (in Xephyr gibt es kein WebGL, Software-WebGL stuerzt dort
+ab, s. VIZ-115) und echtes Vollbild auf einem zweiten Monitor (nur mit
+`LIGHTOS_ECHTE_AUSGABE=1` am Geraet).
+
 ### Messwerte
 
 Vergleich je Rechner, alle Werte in ms als Median / p95 (Takt: Median / p99 /

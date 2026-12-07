@@ -638,6 +638,13 @@ def create_function_editor(f) -> QWidget:
     if getattr(f, "is_script", False):
         from src.ui.views.script_editor import ScriptEditor
         return ScriptEditor(f)
+    if getattr(f, "is_vj_clip", False):
+        # VJ-5: Datenmodell steht, der Clip-Editor kommt mit VJ-8.
+        return _placeholder(
+            f"Bildschirm-Clip: {f.name}\n\nEbenen: {len(f.daten.ebenen)}, "
+            f"Länge {f.daten.laenge_beats:g} Beats.\n"
+            "Der Clip-Editor folgt (VJ-8); abgespielt wird der Clip über "
+            "seinen Platz in der Clip-Bank (Kanal „Clip“ des Bildschirms).")
     if getattr(f, "is_layered_effect", False):
         try:
             from src.ui.views.effect_layer_editor import EffectLayerEditor

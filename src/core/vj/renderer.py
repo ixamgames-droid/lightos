@@ -8,7 +8,9 @@ Bildnummer — es gibt keine Warteschlange, die volllaufen kann.
 
 * Die Eingaben (Frame-Bytes, Schwarz, Grand-Master) liefert eine
   ``quelle(plan) -> (frame, schwarz, gm)``; der Thread fasst weder AppState
-  noch Qt an. Der :class:`~.kanaele.Plan` wird im GUI-Thread gebaut.
+  noch Qt an. Der :class:`~.kanaele.Plan` wird im GUI-Thread gebaut. VJ-5:
+  die Clip-Bank kommt als unveraenderlicher ``BankStand`` ueber ``bank()``,
+  „Alles Weiss“ ueber ``weiss(fid)``.
 * **Show-Wechsel** (:meth:`show_wechsel`): neue Generation, sofort ein
   schwarzes Bild, neuer Compositor — kein altes Bild einer fremden fid.
 * **Freeze:** steht der Takt (``takt.modus == "freeze"``), bleibt das letzte
@@ -31,6 +33,8 @@ from .bild import Compositor, TextMasken
 from .kanaele import Plan
 
 FPS = 30.0
+#: VJ-7: so lange (s) nach „⚡ Jetzt“ schalten ankommende Wechsel ohne Fang.
+JETZT_FENSTER = 0.3
 
 
 @dataclass(frozen=True)
@@ -52,10 +56,16 @@ class Renderer:
     def __init__(self, plan: Plan, quelle: Callable, *, takt,
                  text_masken: TextMasken | None = None,
                  uhr: Callable[[], float] | None = None, fps: float = FPS,
-                 generation: int = 0, audio: Callable | None = None):
+                 generation: int = 0, audio: Callable | None = None,
+                 bank: Callable | None = None,
+                 weiss: Callable[[int], bool] | None = None):
         self._plan = plan
         self._quelle = quelle
         self._audio = audio        # -> (spektrum|None, pegel), VJ-1 (Pruefung c)
+        # VJ-5: -> clipbank.BankStand (unveraenderlich, als Ganzes getauscht).
+        self._bank = bank
+        # VJ-5: -> True, solange „Alles Weiss“ diesen Bildschirm haelt.
+        self._weiss = weiss
         self.takt = takt
         self.text_masken = text_masken
         self._uhr = uhr or time.monotonic
@@ -108,6 +118,32 @@ class Renderer:
             self._ablegen(_schwarzbild(self._plan), schwarz=True)
         self.wecken()
 
+    def jetzt(self, dauer: float = JETZT_FENSTER) -> None:
+        """VJ-7 „⚡ Jetzt“: wartende Clip-Wechsel sofort ausfuehren — und
+        alle, die in den naechsten ``dauer`` Sekunden ankommen (der Wert aus
+        dem Programmer erreicht den Renderer erst ueber den Ausgabe-Thread).
+        Aendert nur den Zeitpunkt, nie Werte: Schwarz, Blackout und Master
+        wirken unveraendert."""
+        with self._lock:
+            self._compositor.jetzt_bis = self._uhr() + max(0.0, float(dauer))
+        self.wecken()
+
+    def clip_zustand(self, k: int) -> dict | None:
+        """VJ-7: Clip-Spuren des Bereichs k (Countdown-Ring der Kachel) plus
+        die aktuelle Beat-Position; None, wenn es den Bereich nicht gibt."""
+        with self._lock:
+            comp = self._compositor
+        try:
+            d = dict(comp.clip_zustand(int(k)))
+        except (IndexError, ValueError, TypeError):
+            return None
+        try:
+            d["beat"] = float(self.takt.position())
+        except Exception:
+            d["beat"] = None
+        d["fang_beats"] = float(getattr(comp.plan, "fang_beats", 0.0) or 0.0)
+        return d
+
     def wecken(self) -> None:
         """Sofort ein neues Bild rechnen (z. B. Blackout-Meldung)."""
         self._wecker.set()
@@ -126,6 +162,18 @@ class Renderer:
         with self._lock:
             plan, comp, gen = self._plan, self._compositor, self._generation
         frame, schwarz, gm = self._quelle(plan)
+        weiss = False
+        if self._weiss is not None:
+            try:
+                weiss = bool(self._weiss(plan.fid))
+            except Exception:
+                weiss = False
+        bank = None
+        if self._bank is not None:
+            try:
+                bank = self._bank()
+            except Exception:
+                bank = None
         beat = self.takt.position()
         eingefroren = getattr(self.takt, "modus", "") == "freeze"
         with self._lock:
@@ -143,7 +191,8 @@ class Renderer:
         pixel = comp.bild_aus_frame(frame, beat, zeit=self._uhr(),
                                     bildnummer=self._nummer + 1,
                                     schwarz=bool(schwarz), gm=gm,
-                                    spektrum=spektrum, pegel=pegel)
+                                    spektrum=spektrum, pegel=pegel,
+                                    bank=bank, weiss=weiss)
         with self._lock:
             if gen != self._generation or comp is not self._compositor:
                 return self._bild          # Show-Wechsel waehrend des Rechnens
