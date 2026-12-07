@@ -33,6 +33,8 @@ from .bild import Compositor, TextMasken
 from .kanaele import Plan
 
 FPS = 30.0
+#: VJ-7: so lange (s) nach „⚡ Jetzt“ schalten ankommende Wechsel ohne Fang.
+JETZT_FENSTER = 0.3
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,32 @@ class Renderer:
             self._compositor = Compositor(self._plan, self.text_masken, self.fps)
             self._ablegen(_schwarzbild(self._plan), schwarz=True)
         self.wecken()
+
+    def jetzt(self, dauer: float = JETZT_FENSTER) -> None:
+        """VJ-7 „⚡ Jetzt“: wartende Clip-Wechsel sofort ausfuehren — und
+        alle, die in den naechsten ``dauer`` Sekunden ankommen (der Wert aus
+        dem Programmer erreicht den Renderer erst ueber den Ausgabe-Thread).
+        Aendert nur den Zeitpunkt, nie Werte: Schwarz, Blackout und Master
+        wirken unveraendert."""
+        with self._lock:
+            self._compositor.jetzt_bis = self._uhr() + max(0.0, float(dauer))
+        self.wecken()
+
+    def clip_zustand(self, k: int) -> dict | None:
+        """VJ-7: Clip-Spuren des Bereichs k (Countdown-Ring der Kachel) plus
+        die aktuelle Beat-Position; None, wenn es den Bereich nicht gibt."""
+        with self._lock:
+            comp = self._compositor
+        try:
+            d = dict(comp.clip_zustand(int(k)))
+        except (IndexError, ValueError, TypeError):
+            return None
+        try:
+            d["beat"] = float(self.takt.position())
+        except Exception:
+            d["beat"] = None
+        d["fang_beats"] = float(getattr(comp.plan, "fang_beats", 0.0) or 0.0)
+        return d
 
     def wecken(self) -> None:
         """Sofort ein neues Bild rechnen (z. B. Blackout-Meldung)."""

@@ -3561,6 +3561,15 @@
       "4takte": 16.0,
       "phrase": 32.0
     },
+    "live": {
+      "api": "src.core.vj.live.LiveSteuerung (starten, gate, spalte_starten, jetzt, master_setzen, dimmer_setzen, weiss, stotter, schwarz, look_als_cue, fang_setzen)",
+      "spalten": 6,
+      "zeilen": [
+        "clip",
+        "overlay"
+      ],
+      "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"
+    },
     "kanal_1": "intensity (Master, Default 0)",
     "kanaele_je_bereich": [
       "color_r",

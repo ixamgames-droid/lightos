@@ -183,7 +183,9 @@ class _Spur:
         self.blende_ab: float | None = None
 
     def melden(self, wunsch: int, beat: float, phase: float, tf: float,
-               raster_beats: float) -> None:
+               raster_beats: float, sofort: bool = False) -> None:
+        """``sofort`` (VJ-7, „⚡ Jetzt“): ein vorgemerkter oder neuer Wechsel
+        geschieht in diesem Bild, ohne auf den Fangpunkt zu warten."""
         w = int(wunsch)
         if self.aktiv is None:                 # erstes Bild: sofort, ohne Fang
             self.aktiv = self.ziel = w
@@ -192,7 +194,9 @@ class _Spur:
         if w != self.ziel:
             self.ziel = w
             self.fang_bei = (None if w == self.aktiv
-                             else naechster_fang(beat, raster_beats))
+                             else naechster_fang(beat, 0.0 if sofort else raster_beats))
+        elif sofort and self.fang_bei is not None:
+            self.fang_bei = beat
         if self.fang_bei is not None and beat >= self.fang_bei - FANG_EPS:
             self.alt, self.alt_start = self.aktiv, self.start
             self.aktiv = self.ziel
@@ -274,6 +278,10 @@ class Compositor:
         self._bereiche = [_Bereich() for _ in range(plan.anzahl)]
         self._beat: float | None = None
         self.meldungen: dict[int, str] = {}
+        #: VJ-7 „⚡ Jetzt“: bis zu dieser Zeit (``zeit`` des Bildes) schalten
+        #: Clip-Wechsel ohne Fang. Eine Zuweisung aus dem GUI-Thread
+        #: (``Renderer.jetzt``), der Render-Thread liest nur.
+        self.jetzt_bis = float("-inf")
 
     def passt(self, plan: Plan) -> bool:
         """Kann dieser Compositor ``plan`` uebernehmen (gleiches Raster)?"""
@@ -328,6 +336,7 @@ class Compositor:
         xs = raster_kanten(p.breite, p.spalten)
         ys = raster_kanten(p.hoehe, p.zeilen)
         gm = max(0.0, min(1.0, float(gm)))
+        sofort = float(zeit) <= self.jetzt_bis
         for k, (z, w) in enumerate(zip(self._bereiche, werte)):
             hell = (w.dimmer / 255.0) * (w.master / 255.0) * gm
             self._merken(z, w, dunkel=hell <= 0.0)
@@ -340,8 +349,8 @@ class Compositor:
                         z.cache.umbenennen(art, umzug)
             if not weiss:
                 # Der Fang laeuft auch im Dunkeln weiter (Vorwahl bei Dimmer 0).
-                z.haupt.melden(z.clip, beat, z.phase, tf, p.fang_beats)
-                z.ueber.melden(z.overlay, beat, z.phase, tf, p.fang_beats)
+                z.haupt.melden(z.clip, beat, z.phase, tf, p.fang_beats, sofort)
+                z.ueber.melden(z.overlay, beat, z.phase, tf, p.fang_beats, sofort)
             if schwarz or hell <= 0.0:
                 continue
             if not _strobe.blitz_an(bildnummer, strobe_hz(w.strobe), self.fps):

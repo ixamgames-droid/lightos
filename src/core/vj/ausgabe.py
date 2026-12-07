@@ -214,6 +214,18 @@ class VjAusgabe:
         """Aktueller ``BankStand`` (Render-Thread)."""
         return self._bank
 
+    def jetzt(self, fids=None) -> int:
+        """VJ-7 „⚡ Jetzt“: wartende Clip-Wechsel der Bildschirme ``fids``
+        (None = alle) sofort ausfuehren. Gibt die Zahl der Renderer zurueck.
+        Schreibt weder DMX noch Programmer."""
+        ziel = None if fids is None else {int(f) for f in fids}
+        n = 0
+        for r in self.renderer_liste():
+            if ziel is None or r.plan.fid in ziel:
+                r.jetzt()
+                n += 1
+        return n
+
     def weiss(self, fid: int) -> bool:
         """Steht „Alles Weiss“ fuer diesen Bildschirm? (Render-Thread; die
         Schicht wird im AppState nur als Ganzes ersetzt.)"""

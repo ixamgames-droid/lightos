@@ -643,6 +643,12 @@ class ProgrammerView(QWidget):
         self._main_tabs.addTab(self._laser_page, "Laser")
         self._laser_tab_index = self._main_tabs.indexOf(self._laser_page)
         self._main_tabs.setTabVisible(self._laser_tab_index, False)
+        # VJ-7: Reiter „Bildschirm“ — nur sichtbar, wenn ein Bildschirm in
+        # der Auswahl ist (gesetzt in _rebuild_attr_editor, analog Laser).
+        self._bildschirm_page = self._make_bildschirm_page()
+        self._main_tabs.addTab(self._bildschirm_page, "Bildschirm")
+        self._main_tabs.setTabVisible(
+            self._main_tabs.indexOf(self._bildschirm_page), False)
         self._main_tabs.addTab(self._make_palette_page(), "Paletten")
 
         # ENG-02: aktiven Tab an app_state melden — der Renderer entscheidet damit bei
@@ -865,6 +871,16 @@ class ProgrammerView(QWidget):
         except Exception as e:
             print(f"[programmer_view] laser embed error: {e}")
             return QLabel(f"Laser nicht verfügbar: {e}")
+
+    def _make_bildschirm_page(self) -> QWidget:
+        """VJ-7: Clip-Galerie fuer Bildschirme (folgt der Auswahl)."""
+        try:
+            from src.ui.vj.live_deck import BildschirmReiter
+            self._embedded_bildschirm = BildschirmReiter()
+            return self._embedded_bildschirm
+        except Exception as e:
+            print(f"[programmer_view] bildschirm embed error: {e}")
+            return QLabel(f"Bildschirm nicht verfügbar: {e}")
 
     def _make_palette_page(self) -> QWidget:
         """Paletten-Manager eingebettet (Anwenden wirkt auf die Auswahl, R2)."""
@@ -1870,7 +1886,10 @@ class ProgrammerView(QWidget):
         alle: set[str] = set()       # jedes Attribut der Auswahl
         zaehlt: set[str] = set()     # … ohne das Laser-Eigene der Laser
         hat_laser = False
+        hat_bildschirm = False
         for f in selected:
+            if (getattr(f, "fixture_type", "") or "").strip().lower() == "screen":
+                hat_bildschirm = True
             ist_laser = self._ist_laser(f)
             hat_laser = hat_laser or ist_laser
             for ch in get_channels_for_patched(f):
@@ -1912,6 +1931,8 @@ class ProgrammerView(QWidget):
             # LAS-02: sobald EIN Laser in der Auswahl ist.
             self._laser_page: hat_laser,
         }
+        if getattr(self, "_bildschirm_page", None) is not None:
+            plan[self._bildschirm_page] = hat_bildschirm
         return plan
 
     def _reiter_anwenden(self, plan: dict, laser_zuerst: bool = False):
@@ -1976,7 +1997,8 @@ class ProgrammerView(QWidget):
         tabs = self._attr_group_tabs
         plan = {tabs[k]: k in ("Intensity", "Color", "Weitere") for k in tabs}
         for name, sichtbar in (("_mapping_page", False), ("_efx_page", False),
-                               ("_laser_page", False), ("_rgb_page", True)):
+                               ("_laser_page", False), ("_rgb_page", True),
+                               ("_bildschirm_page", False)):
             seite = getattr(self, name, None)
             if seite is not None:
                 plan[seite] = sichtbar

@@ -2042,6 +2042,13 @@ class MainWindow(QMainWindow):
         tabs.addTab(self._show_manager_view,  "Show Manager")
         self._curve_library_view = CurveLibraryView()
         tabs.addTab(self._curve_library_view, "Kurven")
+        # VJ-7: Live-Raster der Bildschirme („Visual Deck“).
+        try:
+            from src.ui.vj.live_deck import LiveDeckView
+            self._visual_deck_view = LiveDeckView()
+            tabs.addTab(self._visual_deck_view, "Visual Deck")
+        except Exception as e:
+            print(f"[main_window] LiveDeckView init error: {e}")
         return tabs
 
     def _build_section_io(self) -> QWidget:

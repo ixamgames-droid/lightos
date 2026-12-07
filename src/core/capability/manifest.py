@@ -129,6 +129,12 @@ def _bildschirm() -> dict:
                  "modulator_quellen": list(VC.QUELLEN),
                  "max_laenge_beats": VC.MAX_LAENGE_BEATS},
         "fang": {k: v for k, v in FANG_RASTER.items()},
+        # VJ-7: Live-Raster — jeder Klick nur set_programmer_value.
+        "live": {"api": "src.core.vj.live.LiveSteuerung (starten, gate, "
+                        "spalte_starten, jetzt, master_setzen, dimmer_setzen, "
+                        "weiss, stotter, schwarz, look_als_cue, fang_setzen)",
+                 "spalten": 6, "zeilen": ["clip", "overlay"],
+                 "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"},
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],
@@ -273,6 +279,12 @@ def render_markdown(man: dict | None = None) -> str:
                      f"Modulator-Quellen {_md_list(cl.get('modulator_quellen', []))}")
             L.append("- **Fang** (Beats): " + ", ".join(
                 f"`{k}` {v:g}" for k, v in (bs.get("fang") or {}).items()))
+        if bs.get("live"):
+            lv = bs["live"]
+            L.append(f"- **Live-Raster** (VJ-7, {lv.get('ansicht', '')}): "
+                     f"{_md_list(lv.get('zeilen', []))} × {lv.get('spalten')} Looks · "
+                     f"`{lv.get('api', '')}` · jeder Klick nur "
+                     f"`set_programmer_value` (⚡ Jetzt/Schwarz schreiben nichts)")
         L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
             f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
         L.append("")
