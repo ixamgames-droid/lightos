@@ -141,31 +141,33 @@ class _Dwm:
 
 _W11 = ("Windows.UI.Core.CoreWindow", "Microsoft Text Input Application")
 _W10 = ("IPTip_Main_Window", None)
+# UI-133 1b: ohne IFrameworkInputPane - hier geht es um die Fenster-Pruefung.
+_OHNE_RAHMEN = staticmethod(lambda: None).__func__
 
 
 class SichtbarTest(unittest.TestCase):
 
     def test_windows11_verhuellt_heisst_zu(self):
         u = _User32({_W11: 7, _W10: 9}, {7: 1, 9: 0})
-        self.assertFalse(tk._tip_sichtbar(u, _Dwm(verhuellt=1)))
+        self.assertFalse(tk._tip_sichtbar(u, _Dwm(verhuellt=1), _OHNE_RAHMEN))
 
     def test_windows11_offen(self):
         u = _User32({_W11: 7}, {7: 1})
-        self.assertTrue(tk._tip_sichtbar(u, _Dwm(verhuellt=0)))
+        self.assertTrue(tk._tip_sichtbar(u, _Dwm(verhuellt=0), _OHNE_RAHMEN))
 
     def test_windows11_iptip_da_aber_unsichtbar_ist_zu(self):
         """Der Befund: das Fenster des alten Wegs existiert, zeigt aber nichts."""
         u = _User32({_W10: 9}, {9: 0})
-        self.assertFalse(tk._tip_sichtbar(u, _Dwm(verhuellt=0)))
+        self.assertFalse(tk._tip_sichtbar(u, _Dwm(verhuellt=0), _OHNE_RAHMEN))
 
     def test_windows10_sichtbar_und_nicht_deaktiviert(self):
         u = _User32({_W10: 9}, {9: 1})
-        self.assertTrue(tk._tip_sichtbar(u, _Dwm(verhuellt=0)))
+        self.assertTrue(tk._tip_sichtbar(u, _Dwm(verhuellt=0), _OHNE_RAHMEN))
         u.stil[9] = 0x08000000                  # WS_DISABLED: Windows 10 "zu"
-        self.assertFalse(tk._tip_sichtbar(u, _Dwm(verhuellt=0)))
+        self.assertFalse(tk._tip_sichtbar(u, _Dwm(verhuellt=0), _OHNE_RAHMEN))
 
     def test_kein_fenster(self):
-        self.assertFalse(tk._tip_sichtbar(_User32({}, {}), _Dwm(verhuellt=0)))
+        self.assertFalse(tk._tip_sichtbar(_User32({}, {}), _Dwm(verhuellt=0), _OHNE_RAHMEN))
 
 
 class _User32AlterWeg:

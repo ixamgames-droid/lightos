@@ -1244,6 +1244,7 @@ def _nur_mit_attrappen(echt, name: str, ersatz):
 # ein Test sie ohne Attrappen ruft: "nicht sichtbar", "COM gescheitert",
 # "nichts gestartet".
 _TASTATUR_BAUSTEINE = (("_tip_sichtbar", False), ("_tip_umschalten", False),
+                       ("_tip_rahmen_sichtbar", None),
                        ("_tabtip_alter_weg", "nichts"))
 
 

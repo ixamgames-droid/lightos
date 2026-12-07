@@ -53,6 +53,7 @@ class BausteineNurMitAttrappenTest(unittest.TestCase):
     gemerkt. Fehlt der Riegel, endet jeder Test hier VOR dem Aufruf."""
 
     BAUSTEINE = (("_tip_sichtbar", False), ("_tip_umschalten", False),
+                 ("_tip_rahmen_sichtbar", None),
                  ("_tabtip_alter_weg", "nichts"))
 
     def _verriegelt(self, name):
@@ -73,6 +74,8 @@ class BausteineNurMitAttrappenTest(unittest.TestCase):
     def test_ein_teil_der_attrappen_reicht_nicht(self):
         """Nur EIN Systemzugriff ersetzt - der andere ginge an das echte System."""
         for name, ersatz in self.BAUSTEINE:
+            if name == "_tip_rahmen_sichtbar":
+                continue                # nur EIN Systemzugriff (ole32): kein "Teil"
             with self.subTest(funktion=name):
                 fn = self._verriegelt(name)
                 vorher = len(conftest.SYSTEM_TASTATUR_AUFRUFE)
@@ -87,7 +90,7 @@ class BausteineNurMitAttrappenTest(unittest.TestCase):
                 return 0
 
         vorher = len(conftest.SYSTEM_TASTATUR_AUFRUFE)
-        self.assertFalse(fn(_KeinFenster(), object()))
+        self.assertFalse(fn(_KeinFenster(), object(), lambda: None))
         self.assertEqual([], conftest.SYSTEM_TASTATUR_AUFRUFE[vorher:])
 
 

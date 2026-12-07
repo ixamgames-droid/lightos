@@ -109,6 +109,50 @@ class ZiffernblockSchliesstTastaturTest(unittest.TestCase):
         self.um.assert_not_called()
 
 
+class RahmenVorrangTest(unittest.TestCase):
+    """Probe 07.12.: unter Windows 11 (deutsch) zeigte kein Fenster die offene
+    Tastatur - nur ``IFrameworkInputPane::Location``. Die geht vor."""
+
+    def test_rahmen_offen_schlaegt_fenster(self):
+        u = mock.Mock()
+        self.assertTrue(tk._tip_sichtbar(user32=u, dwmapi=mock.Mock(), rahmen=lambda: True))
+        u.FindWindowW.assert_not_called()
+
+    def test_rahmen_zu_schlaegt_fenster(self):
+        u = mock.Mock()
+        self.assertFalse(tk._tip_sichtbar(user32=u, dwmapi=mock.Mock(), rahmen=lambda: False))
+        u.FindWindowW.assert_not_called()
+
+    def test_ohne_rahmen_die_fenster(self):
+        u = mock.Mock()
+        u.FindWindowW.return_value = 0
+        self.assertFalse(tk._tip_sichtbar(user32=u, dwmapi=mock.Mock(), rahmen=lambda: None))
+        self.assertTrue(u.FindWindowW.called)
+
+    def test_rahmen_fehler_faellt_auf_fenster(self):
+        def kaputt():
+            raise OSError("kein COM")
+        u = mock.Mock()
+        u.FindWindowW.return_value = 0
+        self.assertFalse(tk._tip_sichtbar(user32=u, dwmapi=mock.Mock(), rahmen=kaputt))
+        self.assertTrue(u.FindWindowW.called)
+
+    def test_rahmen_ohne_schnittstelle_none(self):
+        ole = mock.Mock()
+        ole.CLSIDFromString.return_value = 1         # Fehler
+        self.assertIsNone(tk._tip_rahmen_sichtbar(ole32=ole))
+        ole.CoCreateInstance.assert_not_called()
+
+    def test_rahmen_ohne_dienst_none(self):
+        ole = mock.Mock()
+        ole.CLSIDFromString.return_value = 0
+        ole.IIDFromString.return_value = 0
+        ole.CoInitializeEx.return_value = 0
+        ole.CoCreateInstance.return_value = 0x80040154   # REGDB_E_CLASSNOTREG
+        self.assertIsNone(tk._tip_rahmen_sichtbar(ole32=ole))
+        ole.CoUninitialize.assert_called_once()
+
+
 class NichtWindowsTest(unittest.TestCase):
     def test_linux_ruft_kein_windows(self):
         f = _Fenster()

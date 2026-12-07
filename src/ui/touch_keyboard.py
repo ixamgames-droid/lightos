@@ -94,13 +94,71 @@ _VTBL_TOGGLE = 3                    # ITipInvocation::Toggle(HWND)
 _NACHFASSEN_MS = 600                # nach dem Start von TabTip.exe
 
 
-def _tip_sichtbar(user32=None, dwmapi=None) -> bool:
+_CLSID_FRAMEWORKINPUTPANE = "{D5120AA3-46BA-44C5-822D-CA8092C1FC72}"
+_IID_IFRAMEWORKINPUTPANE = "{5752238B-24F0-495A-82F1-2FD593056796}"
+_VTBL_LOCATION = 6                  # IUnknown(3) + Advise, AdviseWithHWND, Unadvise
+
+
+def _tip_rahmen_sichtbar(ole32=None) -> bool | None:
+    """UI-133 (1b): ``IFrameworkInputPane::Location`` - wo liegt die Tastatur?
+
+    Nicht leeres Rechteck = offen, leeres = zu, None = Schnittstelle fehlt.
+    Unter Windows 11 (deutsch, Probe 07.12.) aendert sich beim Oeffnen KEIN
+    Fenster: der Titel heisst lokalisiert „Windows-Eingabeerfahrung“, bleibt
+    verhuellt, auch IPTip_Main_Window bleibt unsichtbar - nur das hier stimmt."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16),
+                    ("Data3", ctypes.c_uint16), ("Data4", ctypes.c_ubyte * 8)]
+
+    ole32 = ole32 or ctypes.windll.ole32
+    clsid, iid = _GUID(), _GUID()
+    if (ole32.CLSIDFromString(_CLSID_FRAMEWORKINPUTPANE, ctypes.byref(clsid)) != 0
+            or ole32.IIDFromString(_IID_IFRAMEWORKINPUTPANE, ctypes.byref(iid)) != 0):
+        return None
+    init = ole32.CoInitializeEx(None, 0x2)
+    try:
+        zeiger = ctypes.c_void_p()
+        if (ole32.CoCreateInstance(ctypes.byref(clsid), None, _CLSCTX_INPROC_UND_LOCAL,
+                                   ctypes.byref(iid), ctypes.byref(zeiger)) != 0
+                or not zeiger.value):
+            return None
+        vtbl = ctypes.cast(zeiger, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        lage = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p,
+                                  ctypes.POINTER(wintypes.RECT))(vtbl[_VTBL_LOCATION])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[_VTBL_RELEASE])
+        r = wintypes.RECT()
+        try:
+            if lage(zeiger, ctypes.byref(r)) != 0:
+                return None
+        finally:
+            release(zeiger)
+        return r.right > r.left and r.bottom > r.top
+    finally:
+        if init in (0, 1):
+            ole32.CoUninitialize()
+
+
+def _tip_sichtbar(user32=None, dwmapi=None, rahmen=None) -> bool:
     """Ist die Touch-Tastatur schon zu sehen?
 
-    Windows 11: das Fenster „Microsoft Text Input Application“ von
-    TextInputHost ist da und nicht verhuellt (DWM ``cloaked``). Windows 10:
-    ``IPTip_Main_Window`` ist sichtbar und nicht deaktiviert."""
+    Zuerst ``IFrameworkInputPane`` (``_tip_rahmen_sichtbar``, UI-133 1b).
+    Fehlt die Schnittstelle: Windows 11 - das Fenster „Microsoft Text Input
+    Application“ von TextInputHost ist da und nicht verhuellt (DWM
+    ``cloaked``); Windows 10 - ``IPTip_Main_Window`` sichtbar, nicht deaktiviert.
+    ``rahmen``: Vorgabe nur ohne Attrappen (Tests geben ``user32`` mit)."""
     import ctypes
+    if rahmen is None and user32 is None and dwmapi is None:
+        rahmen = _tip_rahmen_sichtbar
+    if rahmen is not None:
+        try:
+            antwort = rahmen()
+        except Exception:
+            antwort = None
+        if antwort is not None:
+            return bool(antwort)
     user32 = user32 or ctypes.windll.user32
     hwnd = user32.FindWindowW("Windows.UI.Core.CoreWindow",
                               "Microsoft Text Input Application")
