@@ -34,6 +34,7 @@ from .clip import ClipDaten, MISCHMODI
 
 #: Parameter, die ein Modulator ausser den Block-Parametern treffen kann.
 #: ``deckkraft`` gehoert zur Ebene, ``helligkeit`` (0..1) zum Block.
+#: VJ-8: ``tempo`` ist ein gewoehnlicher Block-Parameter (Beat-Faktor).
 EBENEN_PARAMETER = ("deckkraft", "helligkeit")
 
 
@@ -163,7 +164,14 @@ def clip_bild(clip: ClipDaten, b: int, h: int, laufzeit_beats: float, *,
         if deck <= 0.0:
             continue
         erz = cache.holen((*schluessel, ebene.id, block.id), iid)
-        ktx = inhalte.Kontext(beat=im_block, zeit=zeit, saat=saat + ebene.id * 7919,
+        # VJ-8: ``tempo`` (Block-Parameter, Standard 1) streckt die Beat-Zeit
+        # des Erzeugers — 2 = doppelt so schnell. Ohne den Schluessel (alle
+        # Clips vor VJ-8) bleibt das Bild bitgleich.
+        tempo = param.get("tempo")
+        beat_e = im_block
+        if isinstance(tempo, (int, float)) and not isinstance(tempo, bool):
+            beat_e = im_block * max(0.0, min(16.0, float(tempo)))
+        ktx = inhalte.Kontext(beat=beat_e, zeit=zeit, saat=saat + ebene.id * 7919,
                               spektrum=spektrum, pegel=float(pegel or 0.0),
                               parameter=param)
         farben = _farben(param)
