@@ -121,6 +121,54 @@ class RemixTest(unittest.TestCase):
         self.assertTrue(a.rueckgaengig())
         self.assertEqual(a.daten.ebenen[0].bloecke[0].param["tempo"], 3.0)
 
+    def test_remix_zurueck_veraltet_nach_undo_des_remix(self):
+        """Pruefung VJ-8: holt ↶ den Remix selbst zurueck, darf „Remix
+        zurueck“ spaetere Aenderungen nicht mehr verwerfen; ↷ holt es."""
+        a = self._arbeit()
+        vorher = a.daten.als_dict()
+        a.remix(4)
+        self.assertTrue(a.rueckgaengig())               # Remix weg
+        self.assertFalse(a.kann_remix_zurueck())
+        self.assertTrue(a.wiederholen())                # Remix wieder da
+        self.assertTrue(a.kann_remix_zurueck())
+        self.assertTrue(a.remix_zurueck())
+        self.assertEqual(a.daten.als_dict(), vorher)
+        # Remix, ↶, danach eine eigene Aenderung: nichts mehr zurueckzuholen.
+        a.remix(5)
+        a.rueckgaengig()
+        a.wert_setzen(0, "deckkraft", 0.4)
+        self.assertFalse(a.kann_remix_zurueck())
+        self.assertFalse(a.remix_zurueck())
+        self.assertAlmostEqual(a.daten.ebenen[0].deckkraft, 0.4)
+
+    def test_helligkeit_feld_wirkt_im_bild(self):
+        """Pruefung VJ-8: das Feld „Helligkeit“ (Inspektor, Makro) wurde vom
+        Renderer nie gelesen — das Bild blieb gleich hell."""
+        from src.core.vj import ebenen
+        a = Arbeitskopie(einfacher_clip("tunnel"), "T")
+        voll = float(ebenen.clip_bild(a.daten, 48, 27, 0.5,
+                                      cache=ebenen.ErzeugerCache()).mean())
+        a.wert_setzen(0, "helligkeit", 0.2)
+        dunkel = float(ebenen.clip_bild(a.daten, 48, 27, 0.5,
+                                        cache=ebenen.ErzeugerCache()).mean())
+        self.assertLess(dunkel, voll * 0.3)
+
+    def test_grundwert_wirkt_auch_mit_beat(self):
+        """Pruefung VJ-8: nach „+ Beat“ (Tiefe 1) muss das Zahlenfeld den
+        Wert noch aendern — der Modulator faehrt bis zum Grundwert."""
+        from src.core.vj import ebenen
+        a = Arbeitskopie(einfacher_clip("tunnel"), "T")
+        a.beat_setzen(0, "helligkeit", "sinus", 1.0, 1.0)
+
+        def mittel():
+            return sum(float(ebenen.clip_bild(a.daten, 48, 27, b / 4,
+                                              cache=ebenen.ErzeugerCache()).mean())
+                       for b in range(8))
+        hell = mittel()
+        a.wert_setzen(0, "helligkeit", 0.2)
+        self.assertLess(mittel(), hell * 0.5)
+        self.assertAlmostEqual(V.beat_lesen(a.daten.ebenen[0], "helligkeit").bis, 0.2)
+
     def test_farbe_aendert_nie_helligkeit(self):
         a = self._arbeit()
         hell = [V.wert_lesen(e, "helligkeit") for e in a.daten.ebenen]
@@ -302,6 +350,17 @@ class EditorTest(_Basis):
             v.vorschau_rechnen(1.0)
         setz.assert_not_called()
 
+    def test_meine_andere_namen_ueberschreiben_sich_nie(self):
+        """Pruefung VJ-8: „Größe“ und „Gr_e“ landeten in derselben Datei."""
+        o = self._ordner.name
+        for name, erz in (("Größe", "ringe"), ("Gr_e", "tunnel"), ("Gr_e", "verlauf"),
+                          ("Ölwelle", "tunnel"), ("lwelle", "ringe")):
+            V.meine_speichern(name, einfacher_clip(erz), ordner=o)
+        meine = {v.name: v for v in V.meine(o)}
+        self.assertEqual(sorted(meine), sorted(["Größe", "Gr_e", "Ölwelle", "lwelle"]))
+        self.assertEqual(meine["Gr_e"].daten.ebenen[0].bloecke[0].erzeuger, "verlauf")
+        self.assertEqual(meine["Größe"].daten.ebenen[0].bloecke[0].erzeuger, "ringe")
+
     def test_meine_vorlage_in_zweiter_show(self):
         from src.core.show.show_file import reset_show
         a = Arbeitskopie.aus_vorlage(V.eingebaut("sterne_verlauf"))
@@ -390,6 +449,21 @@ class EditorTest(_Basis):
         self.assertEqual(ed.arbeit.clip_id, cid)
         self.assertEqual(ed.stapel.currentIndex(), 1)
         self.assertFalse(ed.arbeit.dirty)
+
+    def test_langdruck_auf_kachel_startet_weiter(self):
+        """Pruefung VJ-8: am Finger oeffnet langes Druecken auf einer
+        Clip-Kachel kein Menue (Halte-Taste) — der Clip startet wie bisher."""
+        from src.ui import ziehen_scrollen as zs
+        from src.ui.vj.live_deck import LiveDeckView
+        BP.bildschirm_patchen(self.state, 1, 1, engine=self.eng, clip=True)
+        a = Arbeitskopie(einfacher_clip("ringe"), "Ringe")
+        _cid, platz = a.speichern(self.state)
+        live = LiveDeckView(self.state)
+        self.addCleanup(live.deleteLater)
+        live.neu_aufbauen()
+        k = next(x for x in live._kacheln if x.kachel and x.kachel.platz == platz)
+        self.assertNotEqual(k.kachel.trigger, "gate")
+        self.assertFalse(zs.lang_druck_menue_moeglich(k))
 
     def test_stapeln_aus_galerie(self):
         v = self._ansicht()

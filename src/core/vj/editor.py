@@ -40,6 +40,10 @@ class Arbeitskopie:
         self._undo: list = []
         self._redo: list = []
         self._remix_vorher: tuple | None = None
+        #: Undo-Eintrag des letzten Remix: holt ``↶`` genau ihn zurueck, ist
+        #: „Remix zurueck“ veraltet (ruht, bis ``↷`` den Remix wiederholt).
+        self._remix_eintrag: tuple | None = None
+        self._remix_ruhend: tuple | None = None     # (vorher, redo-Eintrag)
 
     # ── Erzeugen ────────────────────────────────────────────────────────────
     @classmethod
@@ -68,6 +72,7 @@ class Arbeitskopie:
         self._undo.append((self.daten.kopie(), self.name))
         del self._undo[:-UNDO_MAX]
         self._redo.clear()
+        self._remix_ruhend = None
 
     def kann_rueckgaengig(self) -> bool:
         return bool(self._undo)
@@ -78,15 +83,27 @@ class Arbeitskopie:
     def rueckgaengig(self) -> bool:
         if not self._undo:
             return False
-        self._redo.append((self.daten.kopie(), self.name))
-        self.daten, self.name = self._undo.pop()
+        redo = (self.daten.kopie(), self.name)
+        self._redo.append(redo)
+        eintrag = self._undo.pop()
+        self.daten, self.name = eintrag
+        if self._remix_vorher is not None and eintrag is self._remix_eintrag:
+            # ↶ hat den Remix selbst zurueckgenommen: „Remix zurueck“ wuerde
+            # sonst spaetere Aenderungen verwerfen. ↷ holt es wieder.
+            self._remix_ruhend = (self._remix_vorher, redo)
+            self._remix_vorher = self._remix_eintrag = None
         return True
 
     def wiederholen(self) -> bool:
         if not self._redo:
             return False
-        self._undo.append((self.daten.kopie(), self.name))
-        self.daten, self.name = self._redo.pop()
+        undo = (self.daten.kopie(), self.name)
+        self._undo.append(undo)
+        eintrag = self._redo.pop()
+        self.daten, self.name = eintrag[0].kopie(), eintrag[1]
+        if self._remix_ruhend is not None and eintrag is self._remix_ruhend[1]:
+            self._remix_vorher, self._remix_eintrag = self._remix_ruhend[0], undo
+            self._remix_ruhend = None
         return True
 
     # ── Aendern ─────────────────────────────────────────────────────────────
@@ -227,6 +244,7 @@ class Arbeitskopie:
             self._undo.pop()
             return 0
         self._remix_vorher = vorher
+        self._remix_eintrag = self._undo[-1]
         return n
 
     def kann_remix_zurueck(self) -> bool:

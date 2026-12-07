@@ -149,7 +149,12 @@ def clip_bild(clip: ClipDaten, b: int, h: int, laufzeit_beats: float, *,
         im_block = pos - block.start_beat
         param = dict(block.param)
         deck = float(ebene.deckkraft)
-        hell = 1.0
+        # VJ-8 Pruefung: der Grundwert „Helligkeit“ (Block-Parameter, Inspektor
+        # und Makro) wirkt. Clips vor VJ-8 haben den Schluessel nie: 1.0, bitgleich.
+        hell = param.get("helligkeit", 1.0)
+        if not isinstance(hell, (int, float)) or isinstance(hell, bool):
+            hell = 1.0
+        hell = float(hell)
         for m in block.modulatoren:
             if m.param == "deckkraft":
                 deck = m.anwenden(deck, im_block, saat=saat, spektrum=spektrum)

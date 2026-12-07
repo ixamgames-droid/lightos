@@ -160,6 +160,13 @@ def wert_setzen(ebene: Ebene, name: str, wert: float) -> None:
         return
     for b in ebene.bloecke:
         b.param[name] = int(round(w)) if name == "matrix_spalten" else w
+        # „+ Beat“ faehrt zwischen Feld-Minimum und GRUNDWERT (``bis``, siehe
+        # :func:`beat_setzen`). Den Grundwert spaeter aendern muss den
+        # Modulator mitnehmen — sonst wirkt das Feld bei Tiefe 1 gar nicht.
+        if name != "tempo":
+            for m in b.modulatoren:
+                if m.param == name:
+                    m.bis = b.param[name]
 
 
 def beat_lesen(ebene: Ebene, name: str) -> Modulator | None:
@@ -348,8 +355,28 @@ def meine_ordner() -> str:
 
 
 def _dateiname(name: str) -> str:
-    s = re.sub(r"[^A-Za-z0-9_-]+", "_", name.strip())[:40].strip("_") or "vorlage"
+    # Umlaute bleiben (``\w`` ist Unicode): „Größe“ und „Gr_e“ sind zwei Dateien.
+    s = re.sub(r"[^\w-]+", "_", name.strip())[:40].strip("_") or "vorlage"
     return s
+
+
+def _freier_pfad(o: str, sch: str, name: str) -> tuple[str, str]:
+    """Datei fuer ``name``: dieselbe, wenn sie schon diesen Namen traegt
+    (gleicher Name ueberschreibt), sonst ``sch``, ``sch_2`` … — ein ANDERER
+    Name, der auf denselben Dateinamen faellt, ueberschreibt nie still."""
+    for n in range(1, 1000):
+        kand = sch if n == 1 else f"{sch}_{n}"
+        pfad = os.path.join(o, kand + ".json")
+        if not os.path.exists(pfad):
+            return kand, pfad
+        try:
+            with open(pfad, encoding="utf-8") as fh:
+                roh = json.load(fh)
+            if isinstance(roh, dict) and roh.get("name") == name:
+                return kand, pfad
+        except (OSError, ValueError):
+            continue
+    raise OSError(f"Kein freier Dateiname fuer „{name}“.")
 
 
 def meine(ordner: str | None = None) -> list[Vorlage]:
@@ -382,8 +409,7 @@ def meine_speichern(name: str, daten: ClipDaten, beschreibung: str = "",
     """Als eigene Vorlage ablegen (gleicher Name ueberschreibt)."""
     o = ordner or meine_ordner()
     os.makedirs(o, exist_ok=True)
-    sch = _dateiname(name)
-    pfad = os.path.join(o, sch + ".json")
+    sch, pfad = _freier_pfad(o, _dateiname(name), name)
     d = daten.kopie()
     d.rest.pop("vorlage_herkunft", None)
     tmp = pfad + ".tmp"

@@ -84,9 +84,11 @@ class KachelKnopf(QAbstractButton):
     """Eine Kachel des Rasters (selbst gezeichnet). ``gedrueckt``/
     ``losgelassen`` fuer Gate-Kacheln, ``clicked`` fuer den Tipp.
 
-    VJ-8: Rechtsklick bzw. langes Druecken (Touch, UI-114) -> Menue
-    „Bearbeiten“ (Signal ``bearbeiten`` mit dem Platz). Gate-Kacheln
-    bekommen kein Lang-Druck-Menue — dort ist Halten das Spielen."""
+    VJ-8: Rechtsklick -> Menue „Bearbeiten“ (Signal ``bearbeiten`` mit dem
+    Platz). Am Finger oeffnet langes Druecken KEIN Menue: die Kachel
+    reagiert auf ``pressed`` (Gate) und gilt fuer ``ziehen_scrollen`` als
+    Halte-Taste — ein lang gehaltener Clip startet also wie bisher
+    (Live-Sicherheit). Am Finger fuehrt „✎ Editor“ in den Editor."""
 
     bearbeiten = Signal(int)
 
