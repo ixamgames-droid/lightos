@@ -48,7 +48,7 @@ fehlt zunaechst hier und macht das Gate rot (Schutz gegen Doku-Drift).
 
 Spalten: **headless** = ohne Argumente offscreen baubar · **Tooltip/Label** = mind. ein beschrifteter Text/Tooltip · **Aktion/Signal** = Button/`QAction`/Klassen-`Signal` vorhanden · **Regressionstest** = abdeckende Testdatei · **Doc** = Komponentenseite · **Verifikationspfad** = ausfuehrbarer `pytest`-Testname ODER `manuell`.
 
-**Stand:** 25 no-arg Views (25 headless baubar), 21 VC-Widgets (21 headless baubar).
+**Stand:** 25 no-arg Views (25 headless baubar), 22 VC-Widgets (22 headless baubar).
 
 ### Views (`src/ui/views/*.py`, no-arg `*View`)
 
@@ -87,6 +87,7 @@ Spalten: **headless** = ohne Argumente offscreen baubar · **Tooltip/Label** = m
 | `VCBpmDisplay` | `vc_bpm_display.py` | ja | nein | ja | `tests/test_ui_smoke_enumerated.py` | `docs/components/vc/vc_bpm_display.md` | `test_every_virtual_console_widget_roundtrips` |
 | `VCBusSelector` | `vc_bus_selector.py` | ja | nein | ja | `tests/test_ui_smoke_enumerated.py` | `docs/components/vc/vc_bus_selector.md` | `test_every_virtual_console_widget_roundtrips` |
 | `VCButton` | `vc_button.py` | ja | nein | ja | `tests/test_ui_smoke_enumerated.py` | `docs/components/vc/vc_button.md` | `test_every_virtual_console_widget_roundtrips` |
+| `VCClipLauncher` | `vc_clip_launcher.py` | ja | ja | ja | `tests/test_ui_smoke_enumerated.py` | — | `test_every_virtual_console_widget_roundtrips` |
 | `VCColor` | `vc_color.py` | ja | nein | ja | `tests/test_ui_smoke_enumerated.py` | `docs/components/vc/vc_color.md` | `test_every_virtual_console_widget_roundtrips` |
 | `VCColorList` | `vc_color_list.py` | ja | nein | ja | `tests/test_vc_color_list.py` | `docs/components/vc/vc_color_list.md` | `test_every_virtual_console_widget_roundtrips` |
 | `VCCueList` | `vc_cuelist.py` | ja | ja | ja | `tests/test_ui_smoke_enumerated.py` | `docs/components/vc/vc_cuelist.md` | `test_every_virtual_console_widget_roundtrips` |
