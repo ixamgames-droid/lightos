@@ -1,6 +1,6 @@
 """VJ-5: Clip-Modell, Clip-Bank und Fang im Bildschirm-Renderer.
 
-Geprueft (Erledigt-Kriterium aus ``backlog.d/VJ-5.md``):
+Geprueft (Erledigt-Kriterium des Backlog-Punkts VJ-5):
 
 * **Show-Rundreise** — ``VjClip`` (EFX-Tag + ``is_vj_clip``) mit Ebenen,
   Bloecken und Modulatoren und die Clip-Bank (Tabelle ``vj_clipbank``)
