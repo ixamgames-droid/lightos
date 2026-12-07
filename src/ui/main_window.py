@@ -2049,7 +2049,24 @@ class MainWindow(QMainWindow):
             tabs.addTab(self._visual_deck_view, "Visual Deck")
         except Exception as e:
             print(f"[main_window] LiveDeckView init error: {e}")
+        # VJ-8: VJ-Editor (Vorlagen-Galerie + Clip-Editor). Live-Raster und
+        # Programmer-Reiter „Bildschirm“ fuehren ueber editor_view.oeffnen hin.
+        try:
+            from src.ui.vj import editor_view
+            self._vj_editor_view = editor_view.VjEditorView()
+            tabs.addTab(self._vj_editor_view, "VJ-Editor")
+            editor_view.registrieren(self._vj_editor_view,
+                                     weak_slot(self._vj_editor_zeigen, tabs))
+        except Exception as e:
+            print(f"[main_window] VjEditorView init error: {e}")
         return tabs
+
+    def _vj_editor_zeigen(self, tabs) -> None:
+        """VJ-8: Sektion Playback, Reiter VJ-Editor nach vorn."""
+        idx = self._stack.indexOf(tabs)
+        if idx >= 0:
+            self._switch_section(idx)
+        tabs.setCurrentWidget(self._vj_editor_view)
 
     def _build_section_io(self) -> QWidget:
         """Sektion 5: Output-Monitor + DMX-Monitor + MIDI + Musik.

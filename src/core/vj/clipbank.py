@@ -133,7 +133,12 @@ def _umzug_vergessen(state, platz: int | None = None) -> None:
 
 
 def melden(state) -> None:
-    """Neuen Bank-Stand an die Bildschirm-Ausgabe geben (falls es eine gibt)."""
+    """Neuen Bank-Stand an die Bildschirm-Ausgabe geben (falls es eine gibt).
+
+    VJ-8: zaehlt ausserdem ``state._vj_bank_zaehler`` hoch — die Live-Ansicht
+    ohne Bildschirm-Ausgabe baut ihren gemerkten Stand daran neu (der Editor
+    speichert Clips, ohne dass die Show wechselt)."""
+    state._vj_bank_zaehler = int(getattr(state, "_vj_bank_zaehler", 0) or 0) + 1
     ausgabe = getattr(state, "vj_ausgabe", None)
     if ausgabe is not None:
         ausgabe.bank_setzen(stand_bauen(state))

@@ -133,6 +133,7 @@ class LiveSteuerung:
         # name -> {(fid, schluessel): alter Wert | None}
         self._gehalten: dict[str, dict] = {}
         self._bank_ohne_ausgabe = None
+        self._bank_zaehler = None
 
     # ── Bildschirme und Bereiche ────────────────────────────────────────────
     def bildschirme(self) -> list:
@@ -171,9 +172,13 @@ class LiveSteuerung:
         if ausgabe is not None:
             self._bank_ohne_ausgabe = None
             return ausgabe.bank()
-        if self._bank_ohne_ausgabe is None:
+        zaehler = getattr(self.state, "_vj_bank_zaehler", 0)
+        if self._bank_ohne_ausgabe is None or zaehler != self._bank_zaehler:
+            # VJ-8: der Editor meldet gespeicherte Clips ueber
+            # ``clipbank.melden`` -> Zaehler; nur dann neu bauen.
             from .clipbank import stand_bauen
             self._bank_ohne_ausgabe = stand_bauen(self.state)
+            self._bank_zaehler = zaehler
         return self._bank_ohne_ausgabe
 
     # ── Programmer ─────────────────────────────────────────────────────────

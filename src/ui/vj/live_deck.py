@@ -27,7 +27,7 @@ from __future__ import annotations
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractButton, QComboBox, QGridLayout, QHBoxLayout, QLabel, QPushButton,
+    QAbstractButton, QComboBox, QGridLayout, QHBoxLayout, QLabel, QMenu, QPushButton,
     QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget,
 )
 
@@ -82,7 +82,15 @@ def vorschau_bild(clip, beat: float = 2.0) -> QImage | None:
 
 class KachelKnopf(QAbstractButton):
     """Eine Kachel des Rasters (selbst gezeichnet). ``gedrueckt``/
-    ``losgelassen`` fuer Gate-Kacheln, ``clicked`` fuer den Tipp."""
+    ``losgelassen`` fuer Gate-Kacheln, ``clicked`` fuer den Tipp.
+
+    VJ-8: Rechtsklick -> Menue „Bearbeiten“ (Signal ``bearbeiten`` mit dem
+    Platz). Am Finger oeffnet langes Druecken KEIN Menue: die Kachel
+    reagiert auf ``pressed`` (Gate) und gilt fuer ``ziehen_scrollen`` als
+    Halte-Taste — ein lang gehaltener Clip startet also wie bisher
+    (Live-Sicherheit). Am Finger fuehrt „✎ Editor“ in den Editor."""
+
+    bearbeiten = Signal(int)
 
     def __init__(self, spur: str, spalte: int, parent=None):
         super().__init__(parent)
@@ -108,7 +116,7 @@ class KachelKnopf(QAbstractButton):
         self.setEnabled(kachel is not None)
         if kachel is None:
             self.setToolTip("Leerer Platz — Clips kommen aus der Clip-Bank "
-                            "(Editor folgt mit VJ-8).")
+                            "(✎ Editor: Vorlage öffnen und speichern).")
             self.setAccessibleName(f"{self.spur} {self.spalte + 1}: leer")
         else:
             tipp = {"gate": "Halten: läuft sofort, solange gedrückt.",
@@ -132,6 +140,30 @@ class KachelKnopf(QAbstractButton):
 
     def sizeHint(self):  # noqa: N802
         return self.minimumSize()
+
+    def lang_druck_menue_erlaubt(self) -> bool:
+        k = self.kachel
+        return k is not None and k.trigger != "gate"
+
+    def menue_aktionen(self, menue: QMenu) -> None:
+        k = self.kachel
+        if k is None:
+            return
+        a = menue.addAction(f"✎ Bearbeiten (Platz {k.platz})")
+        a.setToolTip("Clip im VJ-Editor öffnen.")
+        a.triggered.connect(weak_slot(self._bearbeiten_melden, k.platz))
+
+    def _bearbeiten_melden(self, platz: int) -> None:
+        self.bearbeiten.emit(int(platz))
+
+    @abbau_still
+    def contextMenuEvent(self, ev):  # noqa: N802
+        if self.kachel is None:
+            return
+        menue = QMenu(self)
+        self.menue_aktionen(menue)
+        menue.exec(ev.globalPos())
+        menue.deleteLater()
 
     def paintEvent(self, _ev):  # noqa: N802
         p = QPainter(self)
@@ -357,6 +389,20 @@ class _Basis(QWidget):
                 laeuft = False
         knopf.anzeige(laeuft, anteil, rest)
 
+    def clip_bearbeiten(self, platz: int | None = None) -> None:
+        """VJ-8: den Clip auf ``platz`` (ohne: leeren Editor) im VJ-Editor
+        oeffnen."""
+        from src.ui.vj import editor_view
+        cid = None
+        if platz is not None:
+            try:
+                from src.core.vj.clipbank import plaetze
+                cid = plaetze(self._state).get(int(platz))
+            except Exception as e:
+                from src.core.diagnose_log import melde_still
+                melde_still("vj.live.bearbeiten", e)
+        editor_view.oeffnen(cid, self._state)
+
     def _kachel_druck(self, knopf: KachelKnopf) -> None:
         k = knopf.kachel
         if k is not None and k.trigger == "gate":
@@ -384,6 +430,7 @@ class _Basis(QWidget):
         self.anzeige_auffrischen()
 
     def _kachel_verbinden(self, knopf: KachelKnopf) -> None:
+        knopf.bearbeiten.connect(weak_slot_fwd(self.clip_bearbeiten))
         knopf.pressed.connect(weak_slot(self._kachel_druck, knopf))
         knopf.released.connect(weak_slot(self._kachel_los, knopf))
         knopf.clicked.connect(weak_slot(self._kachel_tipp, knopf))
@@ -432,10 +479,14 @@ class LiveDeckView(_Basis):
         self._party_knopf = _knopf("Party-Modus", "Große Kacheln, nur Clips und "
                                    "Spaltenstart — für die Feier.", checkbar=True)
         self._party_knopf.toggled.connect(weak_slot_fwd(self.party_setzen))
+        self._editor_knopf = _knopf("✎ Editor", "VJ-Editor öffnen: Vorlagen, "
+                                    "Clips bauen und kombinieren.")
+        self._editor_knopf.clicked.connect(weak_slot(self.clip_bearbeiten))
         for w in (QLabel("Deck"), self._deck_wahl, self._zurueck, self._seite_lbl,
                   self._vor, QLabel("Fang"), self._fang, self._jetzt):
             leiste.addWidget(w)
         leiste.addStretch(1)
+        leiste.addWidget(self._editor_knopf)
         leiste.addWidget(self._party_knopf)
         touch_ziel(self._deck_wahl, self._fang)
         aussen.addLayout(leiste)
@@ -739,6 +790,10 @@ class BildschirmReiter(_Basis):
         kopf.addWidget(self._info)
         kopf.addWidget(self._karte)
         kopf.addStretch(1)
+        self._editor_knopf = _knopf("✎ Editor", "VJ-Editor öffnen: Vorlagen, "
+                                    "Clips bauen und kombinieren.")
+        self._editor_knopf.clicked.connect(weak_slot(self.clip_bearbeiten))
+        kopf.addWidget(self._editor_knopf)
         kopf.addWidget(self._jetzt)
         lay.addLayout(kopf)
         w = QWidget()

@@ -701,6 +701,44 @@ Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overl
 **Programmer** erscheint bei gewähltem Bildschirm der Reiter **Bildschirm** mit
 derselben Clip-Galerie.
 
+### Effekte bauen: VJ-Editor
+
+**Playback → VJ-Editor** (oder **✎ Editor** im Visual Deck und im
+Programmer-Reiter **Bildschirm**; eine Kachel im Visual Deck rechts klicken
+→ **Bearbeiten**) baut die Clips, die das Visual Deck spielt. Am Finger startet
+langes Drücken auf eine Kachel weiterhin den Clip – dort führt **✎ Editor** hin.
+
+1. **Vorlagen:** Filter (Tunnel, Ringe, Partikel, Verlauf, Spektrum, Text,
+   Video/Bild, Matrix, Meine) und Kacheln mit kleiner Live-Vorschau im Beat.
+   Vorlage antippen, rechts erscheint die große Vorschau mit der geschätzten
+   Renderzeit. **Öffnen & anpassen** öffnet eine Kopie im Editor – die Vorlage
+   selbst bleibt unverändert.
+2. **Editor – Ebenen:** bis zu drei Ebenen übereinander. Je Ebene Inhalt,
+   **Mischmodus** (Normal, Addieren, Multiplizieren, Aufhellen), **an**,
+   **🔒** (Remix lässt sie in Ruhe) und **✕**. **+ Ebene** oder **Stapeln mit
+   …** legt eine weitere Vorlage als Ebene darüber.
+3. **Inspektor** (rechts): nur die Felder, die der Inhalt nutzt – z. B.
+   Deckkraft, Helligkeit, Tempo, bei Matrix-Effekten Schritte je Beat, bei
+   Video das Medium. **+ Beat** an einem Feld bewegt es im Takt: Form (Puls,
+   Sinus, Dreieck, Säge, Zufall, Bass), Rate in Beats und Tiefe. Die
+   **Palette** ändert nur den Farbton – die Helligkeit bleibt bei Dimmer und
+   Master.
+4. **Makros** unter der Vorschau: **Energie** (Tempo aller Ebenen),
+   **Beat-Tiefe** (alle „+ Beat“), **Deckkraft oben** und **Helligkeit** –
+   ein Regler fährt mehrere Werte zugleich.
+5. **🎲 Remix** würfelt alle nicht gesperrten Ebenen neu; **Remix zurück**
+   holt den Stand davor genau zurück. **↶/↷** gehen Schritt für Schritt.
+6. **Speichern** legt den Clip in die Clip-Bank der Show (Platz wählen oder
+   „frei“ = nächster neuer Platz). Danach steht er im Visual Deck und lässt
+   sich starten. Solange etwas nicht gespeichert ist, steht oben
+   **● ungespeichert**.
+7. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
+   auf diesem Rechner. Jede Show bekommt beim Speichern eine eigene Kopie und
+   bleibt so auch ohne die Vorlage vollständig.
+
+Die Vorschau im Editor schreibt keine DMX-Werte und rechnet nur, solange der
+Editor zu sehen ist.
+
 ## Netzwerk-Falle bei Art-Net und sACN
 
 Der Rechner muss **im selben Netz** wie der Node liegen. Hat der Node `192.0.2.50`,
