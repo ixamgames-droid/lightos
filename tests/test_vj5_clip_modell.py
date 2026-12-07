@@ -618,6 +618,78 @@ class BankTest(_ShowBasis):
         self.assertIsNot(stand.clip(1), clip.daten)
 
 
+class NachbesserungTest(_ShowBasis):
+    """Nachbesserung nach Pruefung: Verschieben zieht auch den LAUFENDEN Stand
+    (Cueliste, Renderer) sowie Snaps und Paletten mit; ein geloeschter Clip
+    verschwindet aus dem Bank-Stand."""
+
+    def test_verschieben_waehrend_die_cue_steht_bleibt_sichtbar(self):
+        from src.core.engine.cue import Cue
+        from src.core.engine.cue_stack import CueStack
+        fid = self._patchen()
+        self._clip(_farbclip(ROT), "Rot", platz=7)
+        stack = CueStack("VJ-5")
+        stack.cues.append(Cue(number=1.0, fade_in=0.0, values={fid: {
+            "intensity": 255, "intensity#1": 255, "vj_clip": 7}}))
+        alt = list(self.state.cue_stacks)
+        self.state.cue_stacks.append(stack)
+        self.addCleanup(lambda: self.state.cue_stacks.__setitem__(slice(None), alt))
+        ex = self.state.playback_engine.get_executor(1)
+        self.addCleanup(ex.reset)
+        ex.stack = stack
+        r = self.state.vj_ausgabe.renderer(fid)
+        r.takt = SimpleNamespace(position=lambda: 1.0, modus="bus")   # weit vor der Eins
+        from src.core.engine.show_zeit import manuelle_uhr
+        uhr = self.enterContext(manuelle_uhr(50.0))
+        stack.go()
+        uhr.vorruecken(0.5)                       # Cue-Fade (0 s) sicher fertig
+        self._frame()
+        self.assertEqual(self._mitte(r.bild_rechnen()), (255, 0, 0), "Vorbedingung")
+        clipbank.verschieben(self.state, 7, 9)
+        frame = self._frame()
+        self.assertEqual(frame[self._adr("vj_clip") - 1], 9, "laufende Cue zeigt den neuen Platz")
+        self.assertEqual(self._mitte(r.bild_rechnen()), (255, 0, 0),
+                         "kein Fang, kein Schwarz: Verschieben ist nur Umbenennen")
+        z = r._compositor.clip_zustand(0)
+        self.assertEqual((z["clip"], z["clip_wartet"]), (9, None))
+
+    def test_verschieben_zieht_snaps_und_paletten_mit(self):
+        from src.core.engine.palette import Palette, PaletteType, get_palette_manager
+        from src.core.engine.snap_library import get_snap_library
+        fid = self._patchen()
+        self._clip(_farbclip(ROT), "Rot", platz=7)
+        lib = get_snap_library()
+        snap = lib.add_snap("Clip", "", {fid: {"vj_clip": 7, "intensity": 7}})
+        self.addCleanup(lib.remove_snap, snap.id)
+        pm = get_palette_manager()
+        pal = Palette("Clip", PaletteType.ALL, values={"vj_overlay": 7},
+                      fixture_values={fid: {"vj_clip": 7}})
+        pm.add(pal)
+        self.addCleanup(pm.remove, pal)
+        self.assertEqual(clipbank.verwendungen(self.state, 7), 3)
+        self.assertEqual(clipbank.verschieben(self.state, 7, 9), 3)
+        self.assertEqual(lib.get(snap.id).values[fid], {"vj_clip": 9, "intensity": 7})
+        self.assertEqual(pal.fixture_values[fid], {"vj_clip": 9})
+        self.assertEqual(pal.values, {"vj_overlay": 9})
+
+    def test_geloeschter_clip_faellt_aus_dem_bank_stand(self):
+        self._patchen()
+        c, _p = self._clip(_farbclip(ROT), "Rot", platz=7)
+        self.assertIsNotNone(self.state.vj_ausgabe.bank().clip(7))
+        self.state.function_manager.remove(c.id)
+        self.assertIsNone(self.state.vj_ausgabe.bank().clip(7), "nicht weiterspielen")
+        self.state.function_manager.add(c)                  # Rueckgaengig
+        self.assertIsNotNone(self.state.vj_ausgabe.bank().clip(7))
+
+    def test_umzug_vergisst_neu_belegten_platz(self):
+        self._patchen()
+        self._clip(_farbclip(ROT), "Rot", platz=7)
+        clipbank.verschieben(self.state, 7, 9)
+        self.assertEqual(dict(self.state.vj_ausgabe.bank().umzug), {7: 9})
+        self._clip(_farbclip(GRUEN), "Gruen", platz=7)
+        self.assertEqual(dict(self.state.vj_ausgabe.bank().umzug), {})
+
+
 class PersistenzTest(_ShowBasis):
 
     def _speichern(self, name="vj5.lshow"):

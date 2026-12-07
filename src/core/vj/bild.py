@@ -212,6 +212,22 @@ class _Spur:
             return None
         return max(0.0, t)
 
+    def umziehen(self, umzug) -> bool:
+        """Nachbesserung VJ-5: Platz verschoben (``clipbank.verschieben``) —
+        gezeigte, vorgemerkte und auslaufende Nummer uebernehmen die neue
+        Nummer sofort, ohne Fang und ohne Neustart. Gibt True zurueck, wenn
+        sich etwas aenderte."""
+        geaendert = False
+        for name in ("aktiv", "ziel", "alt"):
+            v = getattr(self, name)
+            neu = umzug.get(v) if v else None
+            if neu is not None and neu != v:
+                setattr(self, name, int(neu))
+                geaendert = True
+        if self.fang_bei is not None and self.ziel == self.aktiv:
+            self.fang_bei = None
+        return geaendert
+
     def wartet(self, beat: float) -> tuple[int, float] | None:
         """``(Platz, Beats bis zum Wechsel)`` eines vorgemerkten Wechsels
         (Countdown-Ring der Kachel, VJ-7) oder None."""
@@ -317,6 +333,11 @@ class Compositor:
             self._merken(z, w, dunkel=hell <= 0.0)
             tf = tempo_faktor(z.tempo)
             z.phase = beat if z.phase is None else z.phase + d_beat * tf
+            umzug = getattr(bank, "umzug", None)
+            if umzug:
+                for spur, art in ((z.haupt, "c"), (z.ueber, "o")):
+                    if spur.umziehen(umzug):
+                        z.cache.umbenennen(art, umzug)
             if not weiss:
                 # Der Fang laeuft auch im Dunkeln weiter (Vorwahl bei Dimmer 0).
                 z.haupt.melden(z.clip, beat, z.phase, tf, p.fang_beats)

@@ -89,6 +89,19 @@ class ErzeugerCache:
         self._benutzt.add(key)
         return erz
 
+    def umbenennen(self, spur: str, umzug) -> None:
+        """Nachbesserung VJ-5: Schluessel ``(spur, alt, …)`` auf den neuen
+        Platz umhaengen — ein verschobener Clip rechnet ohne Neustart weiter."""
+        neu = {}
+        for key, erz in self._erzeuger.items():
+            sch, iid = key
+            if (isinstance(sch, tuple) and len(sch) >= 2 and sch[0] == spur
+                    and sch[1] in umzug):
+                key = ((sch[0], int(umzug[sch[1]]), *sch[2:]), iid)
+            neu[key] = erz
+        self._erzeuger = neu
+        self._benutzt = set()
+
     def aufraeumen(self) -> None:
         """Erzeuger verwerfen, die seit dem letzten Aufraeumen ungenutzt sind."""
         for k in [k for k in self._erzeuger if k not in self._benutzt]:

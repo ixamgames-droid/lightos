@@ -62,12 +62,33 @@ class FunctionManager:
         # (Abschnitt 1). from_dict() umgeht add() bewusst (Bulk-Load → SHOW_LOADED),
         # daher kein Event-Spam beim Show-Laden.
         self._notify_functions_changed({"id": f.id})
+        if getattr(f, "is_vj_clip", False):
+            self._vj_bank_melden()
         return f
 
     def remove(self, fid: int):
         self.stop(fid)
-        self._functions.pop(fid, None)
+        f = self._functions.pop(fid, None)
         self._notify_functions_changed({"id": fid, "removed": True})
+        if getattr(f, "is_vj_clip", False):
+            self._vj_bank_melden()
+
+    def _vj_bank_melden(self) -> None:
+        """VJ-5 Nachbesserung: ein Bildschirm-Clip kam dazu oder fiel weg —
+        der Renderer bekommt einen neuen Bank-Stand. Sonst spielte ein
+        geloeschter Clip auf seinem Platz weiter (der Stand haelt Kopien).
+        Nur fuer den FunctionManager des schon gebauten AppState; legt nie
+        einen an."""
+        try:
+            from src.core import app_state as _as
+            st = getattr(_as, "_state", None)
+            if st is None or getattr(st, "function_manager", None) is not self:
+                return
+            from src.core.vj import clipbank
+            clipbank.melden(st)
+        except Exception as e:
+            from src.core.diagnose_log import melde_still
+            melde_still("vj.clipbank", e)
 
     @staticmethod
     def _notify_functions_changed(data=None):

@@ -44,6 +44,10 @@ class BankStand:
     clips: Mapping = field(default_factory=lambda: MappingProxyType({}))
     namen: Mapping = field(default_factory=lambda: MappingProxyType({}))
     version: int = 0
+    #: Nachbesserung VJ-5: verschobene Plaetze ``{alt: neu}``. Ein Bereich,
+    #: der gerade ``alt`` zeigt, nimmt die neue Nummer OHNE Fang an — ein
+    #: Verschieben benennt nur um, es ist kein Inhaltswechsel.
+    umzug: Mapping = field(default_factory=lambda: MappingProxyType({}))
 
     def clip(self, platz: int) -> ClipDaten | None:
         try:
@@ -101,7 +105,31 @@ def stand_bauen(state) -> BankStand:
             continue
         clips[p] = f.daten.kopie()
         namen[p] = str(f.name)
-    return BankStand(MappingProxyType(clips), MappingProxyType(namen), next(_versionen))
+    umzug = dict(getattr(state, "_vj_bank_umzug", None) or {})
+    return BankStand(MappingProxyType(clips), MappingProxyType(namen),
+                     next(_versionen), MappingProxyType(umzug))
+
+
+def _umzug_merken(state, von: int, nach: int) -> None:
+    """``von -> nach`` merken; Ketten (a->von) zeigen danach direkt auf ``nach``."""
+    alt = dict(getattr(state, "_vj_bank_umzug", None) or {})
+    for k, v in list(alt.items()):
+        if v == von:
+            alt[k] = nach
+    alt[von] = nach
+    alt.pop(nach, None)
+    state._vj_bank_umzug = alt
+
+
+def _umzug_vergessen(state, platz: int | None = None) -> None:
+    """Platz neu belegt (``platz``) bzw. ganze Bank neu (``None``)."""
+    alt = getattr(state, "_vj_bank_umzug", None)
+    if not alt:
+        return
+    if platz is None:
+        state._vj_bank_umzug = {}
+    else:
+        state._vj_bank_umzug = {k: v for k, v in alt.items() if k != platz}
 
 
 def melden(state) -> None:
@@ -141,6 +169,7 @@ def belegen(state, clip_id: int, platz: int | None = None) -> int:
         else:
             z.clip_id = clip_id
         s.commit()
+    _umzug_vergessen(state, p)
     melden(state)
     return p
 
@@ -203,17 +232,61 @@ def verwendungen(state, platz: int) -> int:
     return _umschreiben(state, _platz(platz), None)
 
 
+def _cuelisten(state) -> list:
+    """Alle Cuelisten: die der Show und die an Executoren haengenden (jede
+    einmal)."""
+    out, gesehen = [], set()
+    pe = getattr(state, "playback_engine", None)
+    ex_stacks = [getattr(ex, "stack", None)
+                 for page in (getattr(pe, "pages", None) or []) for ex in page]
+    for stack in list(getattr(state, "cue_stacks", []) or []) + ex_stacks:
+        if stack is not None and id(stack) not in gesehen:
+            gesehen.add(id(stack))
+            out.append(stack)
+    return out
+
+
+def _live_umschreiben(stack, von: int, nach: int, fids: set[int]) -> None:
+    """Nachbesserung VJ-5: den LAUFENDEN Stand einer Cueliste mitziehen —
+    gehaltene Ausgabe und laufender Fade. Sonst zeigte die gerade stehende
+    Cue nach dem Verschieben bis zum naechsten GO auf den alten, jetzt
+    leeren Platz (Bereich schwarz mitten in der Show)."""
+    lock = getattr(stack, "_lock", None)
+
+    def ziehen():
+        for name in ("_own_output", "_output"):
+            d = getattr(stack, name, None)
+            if isinstance(d, dict):
+                _attr_dict_umschreiben(d, von, nach, fids)
+        fade = getattr(stack, "_fade", None)
+        if fade is not None:
+            for name in ("from_vals", "to_vals"):
+                d = getattr(fade, name, None)
+                if isinstance(d, dict):
+                    _attr_dict_umschreiben(d, von, nach, fids)
+    if lock is not None:
+        with lock:
+            ziehen()
+    else:
+        ziehen()
+
+
 def _umschreiben(state, von: int, nach: int | None) -> int:
-    """Zaehlen (``nach=None``) oder umschreiben. Programmer zaehlt nicht mit
-    (kein gespeicherter Wert), wird beim Umschreiben aber mitgezogen."""
+    """Zaehlen (``nach=None``) oder umschreiben. Programmer und der laufende
+    Stand der Cuelisten zaehlen nicht mit (kein gespeicherter Wert), werden
+    beim Umschreiben aber mitgezogen. Gespeichert zaehlen: Cues, Szenen,
+    Sequenz-Schritte, Snaps und Paletten."""
     fids = _bildschirm_fids(state)
     if not fids:
         return 0
     ziel = von if nach is None else nach
     n = 0
-    for stack in getattr(state, "cue_stacks", []) or []:
+    for stack in _cuelisten(state):
         for cue in getattr(stack, "cues", []) or []:
             n += _attr_dict_umschreiben(cue.values, von, ziel, fids)
+        if nach is not None:
+            _live_umschreiben(stack, von, nach, fids)
+    n += _bibliothek_umschreiben(von, ziel, fids)
     kanaele = _szenen_kanaele(state, fids)
     fm = getattr(state, "function_manager", None)
     for f in (fm.all() if fm is not None else []):
@@ -236,6 +309,36 @@ def _umschreiben(state, von: int, nach: int | None) -> int:
                 _attr_dict_umschreiben(prog, von, nach, fids)
         else:
             _attr_dict_umschreiben(prog, von, nach, fids)
+        emit = getattr(state, "_emit", None)
+        if callable(emit):
+            emit("programmer_changed", None)       # Programmer-Ansicht nachziehen
+    return n
+
+
+def _bibliothek_umschreiben(von: int, ziel: int, fids: set[int]) -> int:
+    """Nachbesserung VJ-5: Snaps (``{fid: {attr: wert}}``) und Paletten
+    (``fixture_values`` je Geraet, ``values`` geraeteunabhaengig — ein
+    Platz-Schluessel trifft dort ohnehin nur Bildschirme)."""
+    n = 0
+    try:
+        from src.core.engine.snap_library import get_snap_library
+        for snap in get_snap_library().snaps():
+            n += _attr_dict_umschreiben(snap.values, von, ziel, fids)
+    except Exception as e:
+        from src.core.diagnose_log import melde_still
+        melde_still("vj.clipbank.snaps", e)
+    try:
+        from src.core.engine.palette import get_palette_manager
+        for pal in get_palette_manager().get_all():
+            n += _attr_dict_umschreiben(pal.fixture_values, von, ziel, fids)
+            werte = pal.values if isinstance(pal.values, dict) else {}
+            for a, w in list(werte.items()):
+                if _ist_platz_schluessel(a) and w == von:
+                    werte[a] = ziel
+                    n += 1
+    except Exception as e:
+        from src.core.diagnose_log import melde_still
+        melde_still("vj.clipbank.paletten", e)
     return n
 
 
@@ -263,6 +366,7 @@ def verschieben(state, von: int, nach: int) -> int:
             z.clip_id = cid
         quelle.clip_id = None
         s.commit()
+    _umzug_merken(state, von, nach)
     n = _umschreiben(state, von, nach)
     melden(state)
     return n
@@ -300,6 +404,7 @@ def aus_liste(state, liste, melde=None) -> int:
         for p, cid in sorted(zeilen.items()):
             s.add(VjClipBankPlatz(platz=p, clip_id=cid))
         s.commit()
+    _umzug_vergessen(state)
     return len(zeilen)
 
 
@@ -310,3 +415,4 @@ def leeren_alle(state) -> None:
     with state._session() as s:
         s.execute(delete(VjClipBankPlatz))
         s.commit()
+    _umzug_vergessen(state)
