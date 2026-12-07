@@ -254,6 +254,17 @@
       "wy": 724,
       "ww": 260,
       "wh": 170
+    },
+    "VCClipLauncher": {
+      "title": "Clip-Launcher (VCClipLauncher)",
+      "x": 598,
+      "y": 700,
+      "w": 420,
+      "h": 194,
+      "wx": 598,
+      "wy": 724,
+      "ww": 420,
+      "wh": 170
     }
   }
 }

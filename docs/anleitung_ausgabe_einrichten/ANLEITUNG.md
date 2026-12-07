@@ -701,6 +701,12 @@ Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overl
 **Programmer** erscheint bei gewähltem Bildschirm der Reiter **Bildschirm** mit
 derselben Clip-Galerie.
 
+**In der Virtuellen Konsole:** das Element **Clip-Launcher** (Raster Bereiche ×
+Plätze mit Countdown-Ring, Toggle/Gate, Seiten, ⚡ Jetzt) und die Tasten-Aktionen
+*Clip starten*, *Look starten*, *⚡ Jetzt*, *Bildschirm weiß* und *Stotter* legen
+dieselbe Bedienung auf eigene Pads, MIDI und Tastenkürzel – siehe
+[Clip-Launcher](../anleitung_vc_widgets/26_clip_launcher.md).
+
 ### Effekte bauen: VJ-Editor
 
 **Playback → VJ-Editor** (oder **✎ Editor** im Visual Deck und im

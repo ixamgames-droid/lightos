@@ -152,6 +152,9 @@ class HandySeiteTest(unittest.TestCase):
             ("Blackout", ""): "Blackout",
             ("AllWhite", ""): "Alles Weiß",
             ("LibrarySnap", "flash"): "Bibliothek-Snap im Flash-Modus",
+            ("VjClip", ""): "Clip starten",           # VJ-11 (Gate-Clips)
+            ("VjWeiss", ""): "Bildschirm weiß",
+            ("VjStotter", ""): "Stotter",
         }
 
         class _W:

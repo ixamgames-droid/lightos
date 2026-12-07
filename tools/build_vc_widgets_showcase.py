@@ -57,6 +57,7 @@ from src.ui.virtualconsole.vc_tempo_bus_controller import VCTempoBusController
 from src.ui.virtualconsole.vc_multi_live_editor import VCMultiLiveEditor
 from src.ui.virtualconsole.vc_raumpad import VCRaumPad
 from src.ui.virtualconsole.vc_pixelraster import VCPixelraster
+from src.ui.virtualconsole.vc_clip_launcher import VCClipLauncher
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # DOC-14: LIGHTOS_GEN_OUT / LIGHTOS_GEN_GEO lenken Show und Geometrie um — so
@@ -288,6 +289,10 @@ place(rp, "VCRaumPad", "Raum-Pad (VCRaumPad)", _START_X, 700, 260, 170)
 # gesetzt. Ohne zugeordnete Gruppe zeigt es seinen Leerhinweis.
 pr = VCPixelraster("Pixelraster")
 place(pr, "VCPixelraster", "Pixelraster (VCPixelraster)", _START_X + 284, 700, 260, 170)
+# VJ-11: Clip-Launcher rechts daneben (ebenfalls fest gesetzt). Ohne
+# Bildschirm im Clip-Modus zeigt er seinen Leerhinweis.
+cl = VCClipLauncher("Clip-Launcher")
+place(cl, "VCClipLauncher", "Clip-Launcher (VCClipLauncher)", _START_X + 568, 700, 420, 170)
 
 # ── Speichern ────────────────────────────────────────────────────────────────
 state._vc_layout = {"widgets": widgets}

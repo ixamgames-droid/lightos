@@ -9,6 +9,7 @@
     "VCBpmDisplay",
     "VCBusSelector",
     "VCButton",
+    "VCClipLauncher",
     "VCColor",
     "VCColorList",
     "VCCueList",
@@ -59,7 +60,12 @@
     "SyncBus",
     "Tap",
     "TapBus",
-    "Toggle"
+    "Toggle",
+    "VjClip",
+    "VjJetzt",
+    "VjLook",
+    "VjStotter",
+    "VjWeiss"
   ],
   "slider_modes": [
     "BPM",
@@ -3569,6 +3575,18 @@
         "overlay"
       ],
       "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"
+    },
+    "vc": {
+      "api": "src.core.vj.vc_anbindung (clip_taste, look_taste, jetzt_taste, weiss_taste, stotter_taste, loslassen)",
+      "widget": "VCClipLauncher (Bereiche × Plaetze, Countdown-Ring, Toggle/Gate, Seiten)",
+      "tasten": [
+        "VjClip",
+        "VjLook",
+        "VjJetzt",
+        "VjWeiss",
+        "VjStotter"
+      ],
+      "fader": "VCSlider Programmer + Gruppe: intensity (Master), intensity#k (Bereichs-Dimmer)"
     },
     "editor": {
       "api": "src.core.vj.editor.Arbeitskopie (stapeln, beat_setzen, remix, remix_zurueck, makro_setzen, speichern, als_vorlage)",

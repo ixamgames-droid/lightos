@@ -195,6 +195,10 @@ def _halteart(widget) -> str:
     if (a == A.BILDSCHIRM_SCHWARZ
             and getattr(widget, "bildschirm_modus", "") == "flash"):
         return "halten"
+    # VJ-11: Weiss/Stotter wirken nur gehalten; „Clip starten“ ist bei einem
+    # Gate-Clip ein Halten — fuer normale Clips schadet das Loslassen nicht.
+    if a in (A.VJ_CLIP, A.VJ_WEISS, A.VJ_STOTTER):
+        return "halten"
     return "tippen"
 
 
@@ -218,7 +222,10 @@ def _harmlose_tastenaktionen():
             A.BPM_NUDGE_DOWN, A.BPM_MODE_TOGGLE, A.SELECT_GROUP, A.MEDIA_PLAY_PAUSE,
             A.MEDIA_NEXT, A.MEDIA_PREV, A.TAP_BUS, A.SYNC_BUS, A.ARM_BUS, A.FREEZE,
             A.STOP_EFFECTS, A.AUTO_SYNC, A.LASER_ESTOP, A.LASER_ARM,
-            A.BILDSCHIRM_SCHWARZ}
+            A.BILDSCHIRM_SCHWARZ,
+            # VJ-11: schreiben nur Bildschirm-Werte (Clip-Platz, Weiss,
+            # Strobe) bzw. den Zeitpunkt — kein Laser.
+            A.VJ_CLIP, A.VJ_LOOK, A.VJ_JETZT, A.VJ_WEISS, A.VJ_STOTTER}
 
 
 _snapshot_cache: tuple = (None, None, {})   # (Pfad, mtime, {index: fids})
