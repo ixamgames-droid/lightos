@@ -20,6 +20,15 @@ Titel: Live-Raster (Visual Deck) und Programmer-Reiter
 - Bilder (offscreen gerendert, mit echtem Renderer und manueller Uhr): `berichte/vj7_2026_12_07/` (lokal, nicht im Repo).
 - Tests `tests/test_vj7_live_raster.py` (19): Klick-Waechter (Universum nur aus Programmer-Flush/Render-Takt, ⚡ Jetzt/Schwarz ohne Werte), Bereichs-Dimmer zieht den Master nicht, Weiss/Stotter halten und zurueck, Countdown/Fang mit manueller Uhr (Ring 0,75 bei Beat 1, Wechsel auf Beat 4), ⚡ Jetzt sofort + Gegenprobe ohne, Blackout bleibt schwarz, Spaltenstart mit Dauer/Gate, Toggle/Gate, mehrere Bildschirme, Look → Cue abspielbar (GO setzt die Kanaele), Fang einstellen, 44 px, Party, Kachel-Vorschau/Ring, Programmer-Reiter, Show-Wechsel verwirft gehaltene Vorwerte, `@abbau_still`, Abbau ohne Warnungen.
 
+**Nachbesserung nach Pruefung (2026-12-07):**
+- Ueberlappend gehaltene Tasten klemmten: Stotter halten, Weiss dazu, Stotter zuerst los -> nach Weiss-Loslassen blieb der Stotter-Strobe stehen (gleich bei Gate unter Weiss, und bei `alles_loslassen`). `_zurueck` reicht den Vorwert jetzt an die spaeter gedrueckte Taste weiter statt zu schreiben; `alles_loslassen` rueckwaerts.
+- Gate klemmte, wenn die Kachel waehrend des Haltens neu gebaut wurde (Programmer-Reiter loescht die Knoepfe bei Bank-/Auswahl-Aenderung, kein `released` mehr) oder eine andere Kachel zeigte: die Ansicht merkt sich die gedrueckte Kachel je Knopf, laesst sie beim Neubau los.
+- `Compositor.clip_zustand` las `fang_bei` zweimal ohne Sperre — der Render-Thread konnte dazwischen auf None stellen, dann `float(None)` im Anzeige-Takt. Jetzt einmal gelesen, `zustand` prueft zusaetzlich.
+- Ohne Bildschirm-Ausgabe baute die Ansicht in JEDEM Takt neu (jeder `stand_bauen` traegt eine neue Version -> Vorschaubilder 12,5x/s im GUI-Thread). Bank wird ohne Ausgabe bis zum Show-Wechsel gemerkt.
+- Look → Cue mit Rueckgaengig (Cue weg, eine dafuer neu angelegte leere Liste „Visual Deck“ auch).
+- Tests `NachbesserungTest` (8, ohne Fix rot).
+- Waechter `test_backlog_fragment_zugriff` war rot: die Docstrings von `test_vj5_clip_modell`/`test_vj7_live_raster` nannten den Fragment-Pfad — umformuliert.
+
 **Offen:**
 - Vorschau-Bus 320×180 mit „GO auf Fang“, Autopilot 16 Schritte, Legato, Reaktivitaet, Look → Palette (PaletteType VJ), Programmbild in der Ansicht.
 - Decks als eigene Objekte speichern (Spaltennamen, Zellen frei belegen) — mit dem Editor VJ-8.

@@ -262,6 +262,10 @@ class _Basis(QWidget):
         self._bilder: dict[int, QImage | None] = {}
         self._patch_stand = None
         self._kacheln: list[KachelKnopf] = []
+        # Gedrueckte Gate-Kacheln: id(knopf) -> (Kachel, Spur) beim Druecken.
+        # Loslassen nimmt GENAU diese zurueck, auch wenn der Knopf inzwischen
+        # eine andere Kachel zeigt oder neu gebaut wird (sonst klemmt Gate).
+        self._gates: dict[int, tuple] = {}
         self._takt = QTimer(self)
         self._takt.setInterval(TAKT_MS)
         self._takt.timeout.connect(weak_slot(self._ticken))
@@ -308,6 +312,7 @@ class _Basis(QWidget):
     def hideEvent(self, ev):  # noqa: N802
         super().hideEvent(ev)
         self._takt.stop()
+        self._gates.clear()
         self.steuerung.alles_loslassen()
 
     def _ticken(self) -> None:
@@ -355,12 +360,21 @@ class _Basis(QWidget):
     def _kachel_druck(self, knopf: KachelKnopf) -> None:
         k = knopf.kachel
         if k is not None and k.trigger == "gate":
+            self._gates[id(knopf)] = (k, knopf.spur)
             self.steuerung.gate(k, self.ziele(), True, knopf.spur)
 
     def _kachel_los(self, knopf: KachelKnopf) -> None:
-        k = knopf.kachel
-        if k is not None and k.trigger == "gate":
-            self.steuerung.gate(k, self.ziele(), False, knopf.spur)
+        gehalten = self._gates.pop(id(knopf), None)
+        if gehalten is not None:
+            k, spur = gehalten
+            self.steuerung.gate(k, self.ziele(), False, spur)
+
+    def _gates_loslassen(self) -> None:
+        """Alle gedrueckten Gate-Kacheln zuruecknehmen (Knoepfe werden neu
+        gebaut — ein geloeschter Knopf meldet kein ``released`` mehr)."""
+        for k, spur in list(self._gates.values()):
+            self.steuerung.gate(k, self.ziele(), False, spur)
+        self._gates.clear()
 
     def _kachel_tipp(self, knopf: KachelKnopf) -> None:
         k = knopf.kachel
@@ -765,6 +779,7 @@ class BildschirmReiter(_Basis):
                 if zz * ss > z * s:
                     z, s = zz, ss
         self._karte.raster_setzen(z, s)
+        self._gates_loslassen()
         self._info.setText(f"{len(fids)} Bildschirm(e)" if fids else
                            "Kein Bildschirm im Clip-Modus gewählt.")
         for k in self._kacheln:

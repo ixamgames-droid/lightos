@@ -297,11 +297,14 @@ class Compositor:
         """VJ-5: Clip-Spuren des Bereichs k — aktiver Platz, vorgemerkter
         Wechsel (Platz, Fangpunkt in Beats), Clip-Start (Phase)."""
         z = self._bereiche[k]
+        # VJ-7: aus dem GUI-Thread ohne Sperre gelesen — jedes Feld GENAU
+        # einmal lesen; ein zweites Lesen von ``fang_bei`` kann schon None
+        # sein (Render-Thread hat gewechselt) -> (Platz, None) im Ring.
+        h_fang, h_ziel = z.haupt.fang_bei, z.haupt.ziel
+        u_fang, u_ziel = z.ueber.fang_bei, z.ueber.ziel
         return {"clip": z.haupt.aktiv or 0, "overlay": z.ueber.aktiv or 0,
-                "clip_wartet": (z.haupt.ziel, z.haupt.fang_bei)
-                if z.haupt.fang_bei is not None else None,
-                "overlay_wartet": (z.ueber.ziel, z.ueber.fang_bei)
-                if z.ueber.fang_bei is not None else None,
+                "clip_wartet": (h_ziel, h_fang) if h_fang is not None else None,
+                "overlay_wartet": (u_ziel, u_fang) if u_fang is not None else None,
                 "clip_start": z.haupt.start}
 
     def _merken(self, z: _Bereich, w: BereichWerte, dunkel: bool) -> None:

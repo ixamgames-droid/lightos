@@ -132,6 +132,7 @@ class LiveSteuerung:
         self.state = state
         # name -> {(fid, schluessel): alter Wert | None}
         self._gehalten: dict[str, dict] = {}
+        self._bank_ohne_ausgabe = None
 
     # ── Bildschirme und Bereiche ────────────────────────────────────────────
     def bildschirme(self) -> list:
@@ -162,11 +163,18 @@ class LiveSteuerung:
         return aus
 
     def bank(self):
+        """Clip-Bank der Ausgabe. Ohne Ausgabe (noch nie ein Bildschirm
+        gepatcht) einmal gebaut und gemerkt bis zum Show-Wechsel — jeder
+        ``stand_bauen`` traegt eine neue Version, die Ansicht baute sonst in
+        jedem Anzeige-Takt neu (Vorschaubilder im GUI-Thread)."""
         ausgabe = getattr(self.state, "vj_ausgabe", None)
         if ausgabe is not None:
+            self._bank_ohne_ausgabe = None
             return ausgabe.bank()
-        from .clipbank import stand_bauen
-        return stand_bauen(self.state)
+        if self._bank_ohne_ausgabe is None:
+            from .clipbank import stand_bauen
+            self._bank_ohne_ausgabe = stand_bauen(self.state)
+        return self._bank_ohne_ausgabe
 
     # ── Programmer ─────────────────────────────────────────────────────────
     def _schluessel(self, fid: int, attr: str, k: int | None) -> str | None:
@@ -187,10 +195,22 @@ class LiveSteuerung:
             speicher[(fid, schl)] = self.state.programmer.get(int(fid), {}).get(schl)
 
     def _zurueck(self, name: str) -> bool:
+        """Gehaltene Taste ``name`` loslassen. Haelt eine SPAETER gedrueckte
+        Taste denselben Schluessel noch (Stotter halten, dann Weiss halten,
+        Stotter zuerst los), wird nichts geschrieben: deren gemerkter Wert
+        (= der Wert DIESER Taste) wird durch den echten Vorwert ersetzt — sonst
+        schriebe ihr Loslassen spaeter den Stotter-Strobe zurueck (klemmt)."""
+        namen = list(self._gehalten)
         speicher = self._gehalten.pop(name, None)
         if not speicher:
             return False
+        spaeter = [self._gehalten[n] for n in namen[namen.index(name) + 1:]
+                   if n in self._gehalten]
         for (fid, schl), alt in speicher.items():
+            erbe = next((s for s in spaeter if (fid, schl) in s), None)
+            if erbe is not None:
+                erbe[(fid, schl)] = alt
+                continue
             if alt is None:
                 self.state.clear_programmer_value(int(fid), schl)
             else:
@@ -290,7 +310,8 @@ class LiveSteuerung:
             return None, None
         if stack is None:
             stack = self.state.aufnahme_cueliste()
-        if stack is None:
+        neu_liste = stack is None
+        if neu_liste:
             stack = self.state.new_cue_stack("Visual Deck")
         nummer = float(int(max((c.number for c in stack.cues), default=0.0)) + 1)
         cue = Cue(number=nummer, label=label or f"Look {spalte + 1}",
@@ -298,7 +319,32 @@ class LiveSteuerung:
         stack.add_cue(cue)
         self.state._emit("cue_recorded", (stack, cue))
         self.state._emit("cue_stack_changed", None)
+        self._cue_undo(stack, cue, neu_liste)
         return stack, cue
+
+    def _cue_undo(self, stack, cue, neu_liste: bool) -> None:
+        """Rueckgaengig fuer Look → Cue: die Cue wieder weg — und die dafuer
+        angelegte Liste „Visual Deck“, wenn sie danach leer ist."""
+        st = self.state
+
+        def _weg():
+            if cue in stack.cues:
+                stack.remove_cue(cue.number)
+            if neu_liste and not stack.cues and stack in st.cue_stacks:
+                st.remove_cue_stack(stack)
+            st._emit("stacks_changed", None)
+            st._emit("cue_stack_changed", None)
+
+        def _wieder():
+            if neu_liste and stack not in st.cue_stacks:
+                st.cue_stacks.append(stack)
+            if stack in st.cue_stacks and cue not in stack.cues:
+                stack.add_cue(cue)
+            st._emit("stacks_changed", None)
+            st._emit("cue_stack_changed", None)
+
+        st._push_undo(label=f"Look → Cue {cue.number:g}", do=lambda: None,
+                      undo=_weg, redo=_wieder)
 
     # ── Zeitpunkt ──────────────────────────────────────────────────────────
     def jetzt(self, fids=None) -> int:
@@ -392,10 +438,11 @@ class LiveSteuerung:
     def vergessen(self) -> None:
         """Gehaltene Tasten verwerfen, OHNE zurueckzuschreiben (Show-Wechsel)."""
         self._gehalten.clear()
+        self._bank_ohne_ausgabe = None
 
     def alles_loslassen(self) -> None:
         """Alle gehaltenen Tasten zuruecknehmen (Ansicht schliesst, Show-Wechsel)."""
-        for name in list(self._gehalten):
+        for name in reversed(list(self._gehalten)):
             self._zurueck(name)
 
     # ── Fang und Zustand ────────────────────────────────────────────────────
@@ -434,7 +481,7 @@ class LiveSteuerung:
         aus["aktiv"] = int(z.get(spur) or 0)
         w = z.get(f"{spur}_wartet")
         raster = z.get("fang_beats") or 0.0
-        if w is not None and z.get("beat") is not None:
+        if w is not None and w[1] is not None and z.get("beat") is not None:
             rest = max(0.0, float(w[1]) - float(z["beat"]))
             aus.update(wartet=int(w[0]), rest=rest,
                        anteil=min(1.0, rest / raster) if raster > 0 else 0.0)

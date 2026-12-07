@@ -1,6 +1,6 @@
 """VJ-7: Live-Raster („Visual Deck“) und Programmer-Reiter „Bildschirm“.
 
-Geprueft (Erledigt-Kriterium aus ``backlog.d/VJ-7.md``):
+Geprueft (Erledigt-Kriterium aus Backlog VJ-7):
 
 * **Jeder Klick erzeugt nur Programmer-Werte** — Kachel, Spaltenstart,
   Master, Bereichs-Dimmer, Weiss/Stotter (halten), Gate: kein Universum wird
@@ -481,6 +481,144 @@ class OberflaecheTest(_Basis):
         self.assertGreaterEqual(abbau.uebergangen, vor)
         self.assertIsNone(self.st.wert(self.fid, "vj_clip", 0),
                           "Verstecken laesst gehaltenes Weiss los")
+
+
+class NachbesserungTest(_Basis):
+    """Nachbesserung nach Pruefung: klemmende Tasten, Thread-Lesen,
+    Dauer-Neubau ohne Ausgabe, Rueckgaengig fuer Look → Cue."""
+
+    def _app(self):
+        from PySide6.QtWidgets import QApplication
+        return QApplication.instance() or QApplication([])
+
+    def _strobe(self):
+        return self.state.get_programmer_value(self.fid, "strobe", head=0)
+
+    def test_stotter_unter_weiss_klemmt_nicht(self):
+        self._bank_fuellen()
+        z = [(self.fid, 0)]
+        vor = self._strobe()
+        self.st.stotter(z, True, 120)
+        self.st.weiss(z, True)
+        self.st.stotter(z, False)          # zuerst los: Weiss haelt noch
+        self.assertEqual(self._strobe(), 0, "Weiss bleibt waehrenddessen ruhig")
+        self.st.weiss(z, False)
+        self.assertEqual(self._strobe(), vor, "Stotter-Strobe klemmt nicht")
+
+    def test_gate_unter_weiss_klemmt_nicht(self):
+        deck = self._bank_fuellen()
+        z = [(self.fid, 0)]
+        gate = deck.kacheln[11]
+        self.st.gate(gate, z, True)
+        self.st.weiss(z, True)
+        self.st.gate(gate, z, False)
+        self.st.weiss(z, False)
+        self.assertIsNone(self.st.wert(self.fid, "vj_overlay", 0))
+
+    def test_alles_loslassen_bei_ueberlappung(self):
+        self._bank_fuellen()
+        z = [(self.fid, 0)]
+        vor = self._strobe()
+        self.st.stotter(z, True, 120)
+        self.st.weiss(z, True)
+        self.st.alles_loslassen()
+        self.assertEqual(self._strobe(), vor)
+        self.assertFalse(self.st._gehalten)
+
+    def test_zustand_zerrissenes_lesen_wirft_nicht(self):
+        """Der Render-Thread setzt ``fang_bei`` zwischen zwei Lesungen auf
+        None — die Anzeige darf veraltet sein, aber nie werfen."""
+        self._bank_fuellen()
+        comp = self.state.vj_ausgabe.renderer(self.fid)._compositor
+        alt = comp._bereiche[0]
+
+        class Spur:
+            aktiv, ziel, start = 1, 2, 0.0
+            n = 0
+
+            @property
+            def fang_bei(self):
+                Spur.n += 1
+                return 4.0 if Spur.n % 2 == 1 else None
+
+        class Bereich:
+            haupt = Spur()
+            ueber = alt.ueber
+
+        comp._bereiche[0] = Bereich()
+        try:
+            z = self.st.zustand(self.fid, 0, "clip")
+        finally:
+            comp._bereiche[0] = alt
+        self.assertEqual(z["wartet"], 2)
+
+    def test_reiter_neubau_beim_gate_halten_klemmt_nicht(self):
+        from src.ui.vj.live_deck import BildschirmReiter
+        app = self._app()
+        self._bank_fuellen()
+        self.state.set_selected_fids([self.fid])
+        v = BildschirmReiter(self.state)
+        self.addCleanup(v.deleteLater)
+        v.show()
+        app.processEvents()
+        knopf = next(k for k in v._kacheln if k.kachel and k.kachel.trigger == "gate")
+        knopf.pressed.emit()
+        self.assertEqual(self.st.wert(self.fid, "vj_overlay", 0), 11)
+        self._clip(_farbclip([1, 2, 3], spur="overlay"), "Neu", 13)
+        v._ticken()                       # Bank neu -> Knoepfe neu gebaut
+        app.processEvents()
+        self.assertIsNone(self.st.wert(self.fid, "vj_overlay", 0))
+        v.hide()
+
+    def test_gate_loslassen_nimmt_gedrueckte_kachel(self):
+        from src.ui.vj.live_deck import LiveDeckView
+        app = self._app()
+        self._bank_fuellen()
+        v = LiveDeckView(self.state)
+        self.addCleanup(v.deleteLater)
+        v.show()
+        app.processEvents()
+        knopf = next(k for k in v._kacheln if k.kachel and k.kachel.trigger == "gate")
+        knopf.pressed.emit()
+        knopf.setzen(L.Kachel(platz=99, name="anders", spur="overlay"), None)
+        knopf.released.emit()
+        self.assertIsNone(self.st.wert(self.fid, "vj_overlay", 0))
+        v.hide()
+
+    def test_ohne_ausgabe_kein_neubau_je_takt(self):
+        from src.ui.vj.live_deck import LiveDeckView
+        app = self._app()
+        self._bank_fuellen()
+        aus = self.state.vj_ausgabe
+        self.state.vj_ausgabe = None
+        self.addCleanup(setattr, self.state, "vj_ausgabe", aus)
+        v = LiveDeckView(self.state)
+        self.addCleanup(v.deleteLater)
+        v.show()
+        app.processEvents()
+        n = []
+        with mock.patch.object(v, "neu_aufbauen", side_effect=lambda: n.append(1)):
+            for _ in range(5):
+                v._ticken()
+        self.assertEqual(n, [], "Vorschaubilder nicht in jedem Takt neu")
+        v.hide()
+
+    def test_look_cue_rueckgaengig(self):
+        from src.core.undo import get_undo_stack
+        deck = self._bank_fuellen()
+        self.state.cue_stacks[:] = []
+        stack, cue = self.st.look_als_cue(deck, 0, self._alle())
+        self.assertIn(stack, self.state.cue_stacks)
+        stack2, cue2 = self.st.look_als_cue(deck, 0, self._alle())
+        self.assertIs(stack2, stack, "keine zweite Liste")
+        self.assertEqual([c.number for c in stack.cues], [1.0, 2.0])
+        get_undo_stack().undo()
+        self.assertEqual([c.number for c in stack.cues], [1.0])
+        get_undo_stack().undo()
+        self.assertNotIn(stack, self.state.cue_stacks, "leere neue Liste weg")
+        get_undo_stack().redo()
+        self.assertIn(stack, self.state.cue_stacks)
+        self.assertEqual([c.number for c in stack.cues], [1.0])
 
 
 if __name__ == "__main__":
