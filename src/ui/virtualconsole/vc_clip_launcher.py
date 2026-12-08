@@ -14,6 +14,13 @@ Bedienung wie im Visual Deck (VJ-7), Logik ausschliesslich ueber
 * Toggle-Clip: nochmal druecken stoppt;
 * Gate-Clip: laeuft sofort und nur, solange gedrueckt.
 
+VJ-18-Folgearbeit (VJ-19): Normal-/Toggle-Kacheln starten mit dem Tipp
+(``clicked``, beim Loslassen) wie im Visual Deck; langes Druecken mit dem
+Finger oeffnet im Spielbetrieb das Menue „Bearbeiten“ (VJ-Editor fuer den
+Clip) und startet nichts. Gate-Kacheln bleiben Halte-Tasten (kein Menue).
+Bei Touch-Sperre kein Menue (Finger und Rechtsklick), im Bearbeiten-Modus
+unveraendert: das Widget wird gezogen.
+
 **Nur Programmer-Werte** (``vj_clip#k``/``vj_overlay#k``) — Blackout, Grand-
 Master und Bildschirm-Schwarz gewinnen immer. Die Kacheln sind die
 ``KachelKnopf`` des Visual Deck (gleiche Zeichnung, Ring, Tooltips); im
@@ -31,7 +38,7 @@ from PySide6.QtWidgets import (
 from src.core.vj import vc_anbindung as VA
 from src.ui.abbau import abbau_still
 from src.ui.vj.live_deck import KachelKnopf, touch_ziel, vorschau_bild
-from src.ui.weak_slots import weak_slot
+from src.ui.weak_slots import weak_slot, weak_slot_fwd
 
 from .vc_widget import VCWidget
 
@@ -215,8 +222,15 @@ class VCClipLauncher(VCWidget):
                         self._bilder[k.platz] = vorschau_bild(bank.clip(k.platz))
                     bild = self._bilder[k.platz]
                 knopf.setzen(k, bild)
+                # VJ-18-Folgearbeit (VJ-19): Gate haengt an pressed/released,
+                # Tipp-Kacheln starten erst mit ``clicked`` — langes Druecken
+                # am Finger oeffnet dort das Menue „Bearbeiten“ ohne Start.
                 knopf.pressed.connect(weak_slot(self._druck, knopf, z, True))
                 knopf.released.connect(weak_slot(self._druck, knopf, z, False))
+                knopf.clicked.connect(weak_slot(self._tipp, knopf, z))
+                knopf.bearbeiten.connect(weak_slot_fwd(self.clip_bearbeiten))
+                knopf.menue_gesperrt = self._menue_gesperrt
+                knopf.menue_vor_eltern = True
                 knopf.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                                    bool(self._edit_mode))
                 self._raster.addWidget(knopf, z, sp + 1)
@@ -247,6 +261,8 @@ class VCClipLauncher(VCWidget):
             return
         if k is None or zeile >= len(self._zeilen):
             return
+        if an and k.trigger != "gate":
+            return              # Tipp-Kachel: Start erst mit clicked (_tipp)
         state = self._state()
         if an:
             self._halter.add(halter)
@@ -254,6 +270,40 @@ class VCClipLauncher(VCWidget):
         if not an:
             self._halter.discard(halter)
         self.anzeige_auffrischen()
+
+    def _tipp(self, knopf: KachelKnopf, zeile: int) -> None:
+        """Tipp auf eine Normal-/Toggle-Kachel: Start auf dem Fangpunkt (bzw.
+        Toggle-Stopp). Gate-Kacheln laufen ueber :meth:`_druck`."""
+        if self._edit_mode or self._run_input_blocked():
+            return
+        k = knopf.kachel
+        if k is None or k.trigger == "gate" or zeile >= len(self._zeilen):
+            return
+        VA.clip_taste(self._state(), k.platz, True, self._halter_name(zeile, knopf.spalte),
+                      self.vj_fids, self._zeilen[zeile])
+        self.anzeige_auffrischen()
+
+    def _menue_gesperrt(self) -> bool:
+        """Kein Kachel-Menue im Bearbeiten-Modus (dort zieht man das Widget),
+        bei Touch-Sperre (Display-only) und im Kiosk (UI-96: kein Weg in
+        Eigenschaften/Editor)."""
+        return (bool(self._edit_mode) or bool(VCWidget.input_locked)
+                or self._kiosk_active())
+
+    def clip_bearbeiten(self, platz: int | None = None) -> None:
+        """Menue „Bearbeiten“: den Clip des Platzes im VJ-Editor oeffnen."""
+        if self._menue_gesperrt():
+            return
+        from src.ui.vj import editor_view
+        cid = None
+        if platz is not None:
+            try:
+                from src.core.vj.clipbank import plaetze
+                cid = plaetze(self._state()).get(int(platz))
+            except Exception as e:
+                from src.core.diagnose_log import melde_still
+                melde_still("vc.clip_launcher.bearbeiten", e)
+        editor_view.oeffnen(cid, self._state())
 
     def blaettern(self, schritt: int) -> None:
         if self._run_input_blocked():       # Display-only: nichts bedienen

@@ -191,3 +191,16 @@ def show_wechsel(state) -> None:
     st = getattr(state, "_vj_vc_steuerung", None)
     if st is not None:
         st.vergessen()
+
+
+def paletten_taste(state, name: str, fids=(), bereiche=(), sofort: bool = False):
+    """VJ-19: Taste „Bildschirm-Palette“ — die Bildschirm-Palette ``name`` auf
+    die gewaehlten Bildschirme/Bereiche (leer = alle, jeder Modus). Clip/
+    Overlay wechseln auf dem Fangpunkt (``sofort`` = ⚡ Jetzt), fehlende
+    Kanaele werden ausgelassen. Nur Programmer-Werte, nie der Master.
+    Gibt den ``paletten.Bericht`` zurueck (``None`` = Palette fehlt)."""
+    from . import paletten as P
+    p = P.finden(name)
+    if p is None:
+        return None
+    return P.anwenden(state, p, P.ziele(state, fids, bereiche), sofort=sofort)
