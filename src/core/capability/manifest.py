@@ -166,7 +166,6 @@ def _bildschirm() -> dict:
                        "uebergaenge": list(VC.UEBERGANG_ARTEN),
                        "lied_raster": "BpmTimeline (beats_ms, downbeats_ms, "
                                       "sections); ohne Analyse 4/4"}},
-                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
         # VJ-17: Web-Bildschirm — Browser-Geraet zeigt das Renderer-Bild.
         "web": {"ausgaben": [BP.AUSGABE_MONITOR, BP.AUSGABE_WEB],
                 "angaben": "bildschirm_angaben.ausgabe/web_fps/web_qualitaet/"
