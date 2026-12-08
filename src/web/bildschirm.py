@@ -143,7 +143,11 @@ class WebSender:
         with self._bed:
             while not self._stop.is_set():
                 b = self._bild
-                if b is not None and b.nummer > int(nach):
+                # Nummer des Browsers groesser als alles, was dieser Sender
+                # je vergeben hat: der Sender ist neu (Show-Wechsel, Aus/Ein,
+                # Ausgabeart umgestellt) und zaehlt wieder ab 1 — dann gilt
+                # sofort das neueste Bild statt minutenlang Schwarz.
+                if b is not None and (b.nummer > int(nach) or int(nach) > self._nummer):
                     return b
                 rest = ende - self._uhr()
                 if rest <= 0:

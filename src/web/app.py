@@ -1,5 +1,6 @@
 """LightOS Web Interface — Flask + SocketIO remote control."""
 from __future__ import annotations
+import re
 import threading
 import os
 from typing import Any
@@ -280,6 +281,12 @@ def create_app(port: int = 5000) -> tuple:
     return _flask_app, _socketio
 
 
+#: VJ-17: erfolgreiche Bild-Abfrage eines Web-Bildschirms in der Werkzeug-
+#: Zeile (``"GET /bildschirm/1/bild?nach=3&c=x HTTP/1.1" 200 -``). Nur der
+#: Status nach der Anfragezeile zaehlt — nicht etwa die Uhrzeit „20:15“.
+_BILD_ABFRAGE_OK = re.compile(r'/bildschirm/\d+/bild\?nach=[^ "]* HTTP/[0-9.]+" 20\d\b')
+
+
 class _SchluesselFilter:
     """WEB-12 (QA96-03): schwaerzt ``?k=…`` in den Zeilen, die Werkzeug je
     Anfrage protokolliert (``"GET /konsole?k=… HTTP/1.1" 200``). Sonst stand
@@ -289,7 +296,7 @@ class _SchluesselFilter:
         try:
             from src.core.diagnose_log import schluessel_schwaerzen
             text = record.getMessage()
-            if "/bild?nach=" in text and " 20" in text:
+            if _BILD_ABFRAGE_OK.search(text):
                 # VJ-17: die Bild-Abfragen der Web-Bildschirme (bis 30/s je
                 # Browser) nicht protokollieren — Fehler bleiben sichtbar.
                 return False

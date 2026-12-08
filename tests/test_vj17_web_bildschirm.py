@@ -634,3 +634,38 @@ class EchterServerTest(_AusgabeBasis):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ── Nachbesserung nach Pruefung ─────────────────────────────────────────────
+
+class NachbesserungTest(_AusgabeBasis):
+
+    def test_neuer_sender_liefert_sofort_trotz_alter_nummer(self):
+        # Browser kennt Nummer 500 vom alten Sender; der neue Sender (Show-
+        # Wechsel, Aus/Ein) zaehlt ab 1. Ohne Fix: 204 bis Nummer 501 —
+        # bei Standbild minutenlang Schwarz.
+        self.r.bild_rechnen()
+        b = self.s.takt()
+        self.assertEqual(b.nummer, 1)
+        t0 = time.monotonic()
+        n = self.s.naechstes(500, "alt", warten=0.5)
+        self.assertIsNotNone(n, "neuer Sender: sofort das neueste Bild")
+        self.assertIs(n, b)
+        self.assertLess(time.monotonic() - t0, 0.3)
+        # Normalfall unveraendert: nichts Neueres -> nach Wartezeit None.
+        self.assertIsNone(self.s.naechstes(b.nummer, "alt", warten=0.2))
+
+    def test_log_filter_schluckt_nur_erfolgreiche_bild_abfragen(self):
+        import logging
+        def zeile(status, zeit="20:15:01"):
+            return logging.LogRecord(
+                "werkzeug", logging.INFO, __file__, 1,
+                f"192.0.2.7 - - [08/Dec/2026 {zeit}] "
+                f"\"GET /bildschirm/1/bild?nach=3&c=ab HTTP/1.1\" {status} -", (), None)
+        f = webapp._SchluesselFilter()
+        self.assertFalse(f.filter(zeile(200)))
+        self.assertFalse(f.filter(zeile(204, "09:00:00")))
+        for status in (403, 404, 500):
+            with self.subTest(status=status):
+                self.assertTrue(f.filter(zeile(status)),
+                                "Fehler bleiben sichtbar, auch um 20 Uhr")
