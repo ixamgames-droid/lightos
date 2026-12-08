@@ -26,6 +26,7 @@ GUI-Thread gebaut (:func:`stand_bauen`) und als Ganzes ausgetauscht
 from __future__ import annotations
 
 import itertools
+import re
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Mapping
@@ -196,7 +197,8 @@ def _bildschirm_fids(state) -> set[int]:
 
 
 def _ist_platz_schluessel(attr) -> bool:
-    return str(attr).split("#", 1)[0] in BP.CLIP_ATTRS
+    # VJ-19: Bildschirm-Paletten tragen je Bereich ``vj_clip@i``.
+    return re.split(r"[#@]", str(attr), maxsplit=1)[0] in BP.CLIP_ATTRS
 
 
 def _attr_dict_umschreiben(werte: dict, von: int, nach: int, fids: set[int]) -> int:

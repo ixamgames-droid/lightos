@@ -58,7 +58,10 @@ Regeln (``ziel_bereich``):
   die VJ-Kachel nur als Gate, VJ-18), am Regler, in Eingabefeldern, waehrend eines Zugs und
   solange ein Aufklappmenue offen ist. Die Maus bleibt unveraendert
   (Rechtsklick). Abschalten je Widget: Qt-Eigenschaft
-  ``lang_druck_menue = False``.
+  ``lang_druck_menue = False``. Ein Widget mit
+  ``lang_druck_menue_vor_eltern() == True`` entscheidet selbst (VJ-19: Kachel
+  des VC-Clip-Launchers im Spielbetrieb) — Sperren der Vorfahren gelten dann
+  nicht, seine eigene ``lang_druck_menue_erlaubt()`` schon.
 * **Langes Druecken = Erklaerung** (UI-123, Touch-Audit C-15/A-15): haengt
   an der Druckstelle KEIN Menue, zeigt langes Druecken (``LANG_MENUE_S``
   still) die Erklaerung, die die Maus beim Verweilen saehe (Tooltip; Qt
@@ -408,6 +411,16 @@ def lang_druck_menue_moeglich(w: QWidget | None) -> bool:
             try:
                 if not erlaubt():
                     return False
+            except Exception:
+                return False
+        # VJ-19: ein Widget, das selbst ueber sein Menue entscheidet (Kachel
+        # des VC-Clip-Launchers im Spielbetrieb), beendet die Kette hier —
+        # die Sperre der VC-Flaeche gilt dann nicht fuer seine Kinder.
+        vorrang = getattr(x, "lang_druck_menue_vor_eltern", None)
+        if callable(vorrang):
+            try:
+                if vorrang():
+                    break
             except Exception:
                 return False
         if x.isWindow():
