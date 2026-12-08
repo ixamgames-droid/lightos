@@ -1917,11 +1917,19 @@ class StageCanvas(QWidget):
         return best_fid
 
     def _select_in_rect(self, rect: QRectF | None, additive: bool) -> None:
-        """Waehlt alle Fixtures innerhalb von rect aus (canvas-Koordinaten)."""
-        inside = [
+        """Waehlt alle Fixtures innerhalb von rect aus (canvas-Koordinaten).
+
+        FM-86: das Gummiband hat keine Klick-Reihenfolge — die Treffer kommen
+        deshalb nach Geraetenummer, nicht in der Reihenfolge von
+        ``_positions``. Die setzt sich beim Laden aus gespeicherten
+        2D-Positionen, aus dem 3D-Visualizer uebernommenen und dem Auto-Layout
+        zusammen (z. B. 2, 4, 3, 1) und landete sonst als „Auswahlreihenfolge"
+        in Layer +, EFX, Faecher und Matrix. Einzeln angetippte Geraete
+        (Strg-Klick, Halten + Antippen) behalten ihre Reihenfolge."""
+        inside = sorted(
             fid for fid, (x, y) in self._positions.items()
             if rect is not None and rect.contains(QPointF(x, y))
-        ]
+        )
         if additive:
             for fid in inside:
                 if fid not in self._selected_fids:
