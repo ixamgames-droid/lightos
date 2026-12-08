@@ -773,6 +773,32 @@ führt **✎ Editor** hin bzw. erst den Party-Modus ausschalten.
 7. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
    auf diesem Rechner. Jede Show bekommt beim Speichern eine eigene Kopie und
    bleibt so auch ohne die Vorlage vollständig.
+8. **Zeitleiste** (unter der Vorschau): je Ebene eine Spur mit ihren
+   Blöcken, oben das Lineal in Takten, ein roter **Abspielkopf** läuft mit der
+   Vorschau. Block **antippen** – der Inspektor bearbeitet genau diesen Block
+   (bei nur einem Block wie bisher die ganze Ebene). Block **ziehen**
+   verschiebt ihn, am **rechten Rand** ziehen ändert die Länge; beides rastet
+   auf das **Raster** ein (1/16, 1/8, 1/4 = 1 Beat, 1/2 Takt, 1 Takt). Am
+   Finger ist der Längengriff 44 px breit, die Zeitleiste scrollt beim Wischen
+   nicht. Ein Zug ist ein Rückgängig-Schritt. **✂ Teilen** teilt den
+   gewählten Block am Abspielkopf (auf das Raster gerundet; der hintere Teil
+   läuft ohne Sprung weiter), **⧉ Duplizieren** legt eine Kopie dahinter,
+   **🗑 Block** löscht. Rechtsklick bzw. langes Drücken auf einen Block bietet
+   dasselbe.
+9. **Übergänge:** Art (**Weiß-Blitz**, **Blende**, **Wischen ←/→**) und
+   Länge wählen, dann **+ Übergang** – er liegt mittig auf dem Anfang des
+   gewählten Blocks (zwischen ihm und dem Block davor) und erscheint als
+   Zeichen in der Zeile „Überg.“. Antippen wählt ihn, **✕ Übergang**
+   entfernt ihn. Der Weiß-Blitz gehört zum Bild: Master, Dimmer und
+   **Bildschirm schwarz** halten ihn wie jedes andere Bild dunkel.
+10. **Lied-Raster:** in der Lied-Auswahl ein im BPM-Generator analysiertes
+   Lied der Playlist wählen – der Clip ist dann **liedgebunden** (♪ auf der
+   Kachel im Visual Deck und in der Galerie). Taktmarken und Abschnitte
+   kommen aus der Analyse, „1 Takt“ rastet auf die Takte des Lieds ein, und
+   **✂ Auf Abschnitte** teilt alle Blöcke an den Abschnittsgrenzen (ein
+   Rückgängig-Schritt). Ohne Lied gilt das 4/4-Raster.
+11. **⤢** blendet Ebenen-Stapel und Makros aus und gibt Vorschau und
+   Zeitleiste mehr Platz.
 
 Die Vorschau im Editor schreibt keine DMX-Werte und rechnet nur, solange der
 Editor zu sehen ist.

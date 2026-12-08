@@ -140,8 +140,10 @@ class KachelKnopf(QAbstractButton):
                               "nochmal tippen stoppt."}.get(
                 kachel.trigger, "Tippen: startet auf dem nächsten Fangpunkt "
                                 "(Countdown-Ring).")
+            lied = (f"\n♪ Liedgebunden: „{kachel.lied}“ (Raster aus der Lied-Analyse)."
+                    if kachel.lied else "")
             self.setToolTip(f"Platz {kachel.platz}: {kachel.name} — "
-                            f"{kachel.art}, {kachel.laenge_beats:g} Beats.\n{tipp}")
+                            f"{kachel.art}, {kachel.laenge_beats:g} Beats.{lied}\n{tipp}")
             self.setAccessibleName(f"{self.spur} {self.spalte + 1}: {kachel.name}")
         self.update()
 
@@ -250,6 +252,12 @@ class KachelKnopf(QAbstractButton):
                        QColor(0, 0, 0, 150))
             p.drawText(bild_r.adjusted(3, 0, 0, 0), Qt.AlignmentFlag.AlignTop
                        | Qt.AlignmentFlag.AlignLeft, k.art)
+            if k.lied:
+                # VJ-9: liedgebundener Clip — Kennzeichen oben rechts.
+                p.fillRect(QRectF(bild_r.right() - 18, bild_r.top(), 18, 16),
+                           QColor(0, 0, 0, 150))
+                p.drawText(bild_r.adjusted(0, 0, -3, 0), Qt.AlignmentFlag.AlignTop
+                           | Qt.AlignmentFlag.AlignRight, "♪")
             if self.anteil is not None:
                 self._ring(p, bild_r)
         finally:

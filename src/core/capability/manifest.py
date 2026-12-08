@@ -111,6 +111,7 @@ def _bildschirm() -> dict:
         from src.core.vj import clip as VC
         from src.core.vj import vorlagen as VV
         from src.core.vj import paletten as _VJP
+        from src.core.vj import zeitleiste as _ZL
         from src.core.vj.katalog import INHALTE, dmx_bereich
         from src.core.vj.takt import FANG_RASTER
     except Exception:
@@ -153,7 +154,18 @@ def _bildschirm() -> dict:
                    "arten": [a for a, _n in VV.ARTEN],
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,
                    "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
-                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎",
+                   # VJ-9: Beat-Zeitleiste mit Uebergaengen und Lied-Raster.
+                   "zeitleiste": {
+                       "api": "src.core.vj.editor.Arbeitskopie (block_verschieben, "
+                              "block_laenge, block_teilen, block_loeschen, "
+                              "block_duplizieren, uebergang_setzen, lied_setzen, "
+                              "auf_abschnitte_schneiden); src.core.vj.zeitleiste "
+                              "(einrasten, lied_raster)",
+                       "raster": [k for k, _n, _b in _ZL.RASTER],
+                       "uebergaenge": list(VC.UEBERGANG_ARTEN),
+                       "lied_raster": "BpmTimeline (beats_ms, downbeats_ms, "
+                                      "sections); ohne Analyse 4/4"}},
         # VJ-19: Bildschirm-Paletten = PaletteType.SCREEN im PaletteManager.
         "paletten": {"api": "src.core.vj.paletten (aus_programmer, anwenden, "
                             "look_als_palette, speichern, ziele)",
@@ -324,6 +336,12 @@ def render_markdown(man: dict | None = None) -> str:
                      f"{ed.get('vorlagen_eingebaut')} eingebaute Vorlagen, Filter "
                      f"{_md_list(ed.get('arten', []))} · „Meine“ in "
                      f"`{ed.get('meine', '')}` · `{ed.get('api', '')}`")
+            zl = ed.get("zeitleiste") or {}
+            if zl:
+                L.append(f"- **VJ-Zeitleiste** (VJ-9): Raster "
+                         f"{_md_list(zl.get('raster', []))}, Übergänge "
+                         f"{_md_list(zl.get('uebergaenge', []))}, Lied-Raster "
+                         f"{zl.get('lied_raster', '')} · `{zl.get('api', '')}`")
         if bs.get("paletten"):
             pa = bs["paletten"]
             L.append(f"- **Bildschirm-Paletten** (VJ-19, {pa.get('ansicht', '')}): "

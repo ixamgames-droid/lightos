@@ -1,7 +1,7 @@
 ID: VJ-8
 Prioritaet: P1
 Status: teils
-Status-Notiz: Vorlagen-Galerie (16 eingebaut, Filter, Live-Vorschau), Clip-Editor mit Ebenen-Stapel, Inspektor (used_fields) mit „+ Beat“, Stapeln, Remix mit Sperre/zurueck, Speichern in die Clip-Bank, „Meine“ benutzerweit, Kostenanzeige, 4 Makros im Editor geliefert; offen: Makros in der Galerie, Beat-Zeitleiste/Bloecke, Auto-Schnitt, Effekte/Keyframes, Text-Ebene, Undo der Show fuer Clip-Aenderungen
+Status-Notiz: Vorlagen-Galerie (16 eingebaut, Filter, Live-Vorschau), Clip-Editor mit Ebenen-Stapel, Inspektor (used_fields) mit „+ Beat“, Stapeln, Remix mit Sperre/zurueck, Speichern in die Clip-Bank, „Meine“ benutzerweit, Kostenanzeige, 4 Makros im Editor geliefert; offen: Makros in der Galerie, Auto-Schnitt, Effekte/Keyframes, Text-Ebene, Undo der Show fuer Clip-Aenderungen
 Nach: VJ-7
 Titel: Editor: Vorlagen-Galerie, Stapel, „+ Beat“, Remix
 
@@ -23,9 +23,9 @@ Titel: Editor: Vorlagen-Galerie, Stapel, „+ Beat“, Remix
 
 **Offen:**
 - Makros in der Galerie (bisher nur im Editor), Makro-Ziele frei waehlen (bisher vier feste Makros), Makros live per DMX/VC fahren.
-- Beat-Zeitleiste mit ziehbaren Bloecken, Lied-Raster, Auto-Schnitt, Uebergaenge, Effekte (Kaleido/Glitch …) und Keyframes je Block (Modell kennt Bloecke, der Editor bearbeitet nur den ersten Block je Ebene).
+- ~~Beat-Zeitleiste mit ziehbaren Bloecken, Lied-Raster, Uebergaenge (der Editor bearbeitete nur den ersten Block je Ebene)~~ — geliefert mit VJ-9 (08.12.2026): Zeitleiste je Ebene, Inspektor bearbeitet den gewaehlten Block. Weiter offen: Auto-Schnitt (VJ-10), Effekte (Kaleido/Glitch …) und Keyframes je Block.
 - Text-Ebene/Text-Vorlagen (Filter „Text“ zeigt bis dahin einen Hinweis), Medium-Auswahl aus dem Medien-Ordner (bisher Name eintippen), Quelle `build_up`.
-- Speichern in die Show ist nicht Teil des App-Undo (nur das Editor-Undo); „Auf Clip-Platz legen“ direkt aus der Galerie, „→ Vorschau-Bus“, ⤢ grosses Fenster.
+- Speichern in die Show ist nicht Teil des App-Undo (nur das Editor-Undo); „Auf Clip-Platz legen“ direkt aus der Galerie, „→ Vorschau-Bus“, ⤢ grosses Fenster (VJ-9: Grossansicht im selben Fenster, eigenes Fenster offen).
 - Kostenanzeige ist eine Tabellen-Schaetzung, keine Messung auf dem Zielrechner.
 - Xephyr-Klicktest der echten App mit dem Editor.
 - ~~Am Finger kein Lang-Druck-Menue „Bearbeiten“ auf Kacheln~~ — abgeloest durch VJ-18 (07.12.2026): langes Druecken auf eine Tipp-Kachel oeffnet jetzt das Menue „Bearbeiten“ ohne Start; Gate-Kacheln und Party-Modus ohne Menue.

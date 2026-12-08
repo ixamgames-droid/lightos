@@ -199,7 +199,7 @@ def _band(spektrum, i: int) -> float:
 # ── Block ──────────────────────────────────────────────────────────────────
 
 _BLOCK_SCHLUESSEL = ("id", "start_beat", "laenge_beats", "erzeuger", "param",
-                     "modulatoren")
+                     "modulatoren", "versatz_beats")
 
 
 @dataclass
@@ -211,6 +211,10 @@ class Block:
     param: dict = field(default_factory=dict)
     modulatoren: list = field(default_factory=list)
     rest: dict = field(default_factory=dict)
+    #: VJ-9: Beats, um die der Inhalt beim Blockbeginn schon „weiter“ ist —
+    #: der hintere Teil eines geteilten Blocks laeuft ohne Sprung weiter.
+    #: 0 (Standard, alle Clips vor VJ-9) steht nicht in der Datei.
+    versatz: float = 0.0
 
     @classmethod
     def aus_dict(cls, d) -> Block:
@@ -226,7 +230,8 @@ class Block:
                    param=_param(d.get("param")),
                    modulatoren=[Modulator.aus_dict(m) for m in mods]
                    if isinstance(mods, list) else [],
-                   rest=_rest(d, _BLOCK_SCHLUESSEL))
+                   rest=_rest(d, _BLOCK_SCHLUESSEL),
+                   versatz=_zahl(d.get("versatz_beats"), 0.0, 0.0, MAX_LAENGE_BEATS * 64))
 
     def als_dict(self) -> dict:
         d = copy.deepcopy(self.rest)
@@ -234,7 +239,13 @@ class Block:
                   "laenge_beats": self.laenge_beats, "erzeuger": self.erzeuger,
                   "param": copy.deepcopy(self.param),
                   "modulatoren": [m.als_dict() for m in self.modulatoren]})
+        if self.versatz:
+            d["versatz_beats"] = self.versatz
         return d
+
+    @property
+    def ende_beat(self) -> float:
+        return self.start_beat + self.laenge_beats
 
     def enthaelt(self, beat: float) -> bool:
         return self.start_beat <= beat < self.start_beat + self.laenge_beats
@@ -245,10 +256,54 @@ class Block:
         return e.id if e is not None else katalog.SCHWARZ
 
 
+# ── Uebergang (VJ-9) ───────────────────────────────────────────────────────
+
+#: Uebergangs-Arten zwischen zwei Bloecken einer Ebene. NUR ANHAENGEN.
+UEBERGANG_ARTEN: tuple[str, ...] = ("weiss_blitz", "blende", "wischen_links",
+                                    "wischen_rechts")
+#: Kuerzester/laengster Uebergang (Beats).
+UEBERGANG_MIN, UEBERGANG_MAX = 0.25, 16.0
+_UEB_SCHLUESSEL = ("an_beat", "art", "dauer_beats")
+
+
+@dataclass
+class Uebergang:
+    """Ein Uebergang an der Grenze ``an_beat`` (Clip-Position) einer Ebene,
+    mittig darauf: er wirkt von ``an_beat − dauer/2`` bis ``an_beat + dauer/2``
+    (Endkonzept: ``uebergaenge[]: {an_beat, art, dauer_beats}``)."""
+    an_beat: float = 0.0
+    art: str = "blende"
+    dauer_beats: float = 1.0
+    rest: dict = field(default_factory=dict)
+
+    @classmethod
+    def aus_dict(cls, d) -> Uebergang:
+        if not isinstance(d, dict):
+            return cls()
+        return cls(an_beat=_raster(_zahl(d.get("an_beat"), 0.0, 0.0, MAX_LAENGE_BEATS)),
+                   art=_wahl(d.get("art"), UEBERGANG_ARTEN, "blende"),
+                   dauer_beats=max(UEBERGANG_MIN, _raster(_zahl(
+                       d.get("dauer_beats"), 1.0, UEBERGANG_MIN, UEBERGANG_MAX))),
+                   rest=_rest(d, _UEB_SCHLUESSEL))
+
+    def als_dict(self) -> dict:
+        d = copy.deepcopy(self.rest)
+        d.update({"an_beat": self.an_beat, "art": self.art,
+                  "dauer_beats": self.dauer_beats})
+        return d
+
+    def anteil(self, beat: float) -> float | None:
+        """Fortschritt 0..1 im Fenster des Uebergangs, sonst None."""
+        a = self.an_beat - self.dauer_beats / 2.0
+        if not (a <= beat < a + self.dauer_beats):
+            return None
+        return (beat - a) / self.dauer_beats
+
+
 # ── Ebene ──────────────────────────────────────────────────────────────────
 
 _EBENE_SCHLUESSEL = ("id", "name", "mischmodus", "deckkraft", "aus", "solo",
-                     "gesperrt_remix", "bloecke")
+                     "gesperrt_remix", "bloecke", "uebergaenge")
 
 
 @dataclass
@@ -262,12 +317,15 @@ class Ebene:
     gesperrt_remix: bool = False
     bloecke: list = field(default_factory=list)
     rest: dict = field(default_factory=dict)
+    #: VJ-9: Uebergaenge zwischen Bloecken (leer = Datei wie vor VJ-9).
+    uebergaenge: list = field(default_factory=list)
 
     @classmethod
     def aus_dict(cls, d) -> Ebene:
         if not isinstance(d, dict):
             return cls()
         bl = d.get("bloecke")
+        ue = d.get("uebergaenge")
         return cls(id=_ganz(d.get("id"), 1, 0, 2**31 - 1),
                    name=str(d.get("name") or "Ebene")[:80],
                    mischmodus=_wahl(d.get("mischmodus"), MISCHMODI, "normal"),
@@ -275,7 +333,9 @@ class Ebene:
                    aus=bool(d.get("aus", False)), solo=bool(d.get("solo", False)),
                    gesperrt_remix=bool(d.get("gesperrt_remix", False)),
                    bloecke=[Block.aus_dict(b) for b in bl] if isinstance(bl, list) else [],
-                   rest=_rest(d, _EBENE_SCHLUESSEL))
+                   rest=_rest(d, _EBENE_SCHLUESSEL),
+                   uebergaenge=[Uebergang.aus_dict(u) for u in ue]
+                   if isinstance(ue, list) else [])
 
     def als_dict(self) -> dict:
         d = copy.deepcopy(self.rest)
@@ -283,6 +343,8 @@ class Ebene:
                   "deckkraft": self.deckkraft, "aus": self.aus, "solo": self.solo,
                   "gesperrt_remix": self.gesperrt_remix,
                   "bloecke": [b.als_dict() for b in self.bloecke]})
+        if self.uebergaenge:
+            d["uebergaenge"] = [u.als_dict() for u in self.uebergaenge]
         return d
 
     def block_bei(self, beat: float) -> Block | None:
@@ -294,11 +356,18 @@ class Ebene:
                 treffer = b
         return treffer
 
+    def uebergang_bei(self, beat: float) -> Uebergang | None:
+        """VJ-9: der Uebergang, in dessen Fenster ``beat`` liegt."""
+        for u in self.uebergaenge:
+            if u.anteil(beat) is not None:
+                return u
+        return None
+
 
 # ── Clip ───────────────────────────────────────────────────────────────────
 
 _CLIP_SCHLUESSEL = ("version", "laenge_beats", "schleife", "takt_art", "trigger",
-                    "spur", "gesperrt", "ebenen")
+                    "spur", "gesperrt", "ebenen", "lied")
 #: Format-Version der Clip-Beschreibung (``vj_clip.version``).
 VERSION = 1
 
@@ -313,6 +382,14 @@ class ClipDaten:
     gesperrt: bool = False       # Dauerebene (bleibt bei Look-Wechsel)
     ebenen: list = field(default_factory=list)
     rest: dict = field(default_factory=dict)
+    #: VJ-9: liedgebunden — ``{"titel", "bpm_timeline"}`` (Lied-Analyse des
+    #: BPM-Generators, ``BpmTimeline.to_dict()``). Leer = nicht liedgebunden
+    #: (steht dann nicht in der Datei).
+    lied: dict = field(default_factory=dict)
+
+    @property
+    def liedgebunden(self) -> bool:
+        return bool(self.lied)
 
     @classmethod
     def aus_dict(cls, d) -> ClipDaten:
@@ -333,7 +410,8 @@ class ClipDaten:
                    trigger=_wahl(d.get("trigger"), TRIGGER, "normal"),
                    spur=_wahl(d.get("spur"), SPUREN, "clip"),
                    gesperrt=bool(d.get("gesperrt", False)),
-                   ebenen=ebenen, rest=rest)
+                   ebenen=ebenen, rest=rest,
+                   lied=_lied(d.get("lied")))
 
     def als_dict(self) -> dict:
         d = copy.deepcopy(self.rest)
@@ -342,6 +420,8 @@ class ClipDaten:
                   "trigger": self.trigger, "spur": self.spur,
                   "gesperrt": self.gesperrt,
                   "ebenen": [e.als_dict() for e in self.ebenen[:MAX_EBENEN]]})
+        if self.lied:
+            d["lied"] = copy.deepcopy(self.lied)
         return d
 
     def kopie(self) -> ClipDaten:
@@ -363,6 +443,15 @@ class ClipDaten:
         ebenen = [e for e in self.ebenen[:MAX_EBENEN] if not e.aus]
         solo = [e for e in ebenen if e.solo]
         return solo or ebenen
+
+
+def _lied(d) -> dict:
+    """Lied-Bezug robust: nur ein dict mit Titel und Analyse (dict) zaehlt."""
+    if not isinstance(d, dict) or not isinstance(d.get("bpm_timeline"), dict):
+        return {}
+    out = copy.deepcopy(d)
+    out["titel"] = str(d.get("titel") or "Lied")[:120]
+    return out
 
 
 def einfacher_clip(*erzeuger: str, laenge_beats: float = 16.0,

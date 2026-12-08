@@ -127,6 +127,105 @@ def _farben(param: dict):
     return tuple(out) or None
 
 
+def _block_bild(ebene, block, pos: float, b: int, h: int, *, cache, schluessel,
+                zeit, saat, spektrum, pegel):
+    """Bild und Deckkraft EINES Blocks an der Clip-Position ``pos`` (darf fuer
+    Uebergaenge hinter seinem Ende liegen). None = traegt nichts bei."""
+    iid = block.inhalt_id()
+    if iid == katalog.SCHWARZ and ebene.mischmodus in ("addieren", "bildschirm"):
+        return None                  # Schwarz addiert/hellt nichts auf
+    im_block = pos - block.start_beat
+    if block.versatz:
+        # VJ-9: hinterer Teil eines geteilten Blocks laeuft ohne Sprung weiter.
+        im_block += block.versatz
+    im_block = max(0.0, im_block)
+    param = dict(block.param)
+    deck = float(ebene.deckkraft)
+    # VJ-8 Pruefung: der Grundwert „Helligkeit“ (Block-Parameter, Inspektor
+    # und Makro) wirkt. Clips vor VJ-8 haben den Schluessel nie: 1.0, bitgleich.
+    hell = param.get("helligkeit", 1.0)
+    if not isinstance(hell, (int, float)) or isinstance(hell, bool):
+        hell = 1.0
+    hell = float(hell)
+    for m in block.modulatoren:
+        if m.param == "deckkraft":
+            deck = m.anwenden(deck, im_block, saat=saat, spektrum=spektrum)
+        elif m.param == "helligkeit":
+            hell = m.anwenden(hell, im_block, saat=saat, spektrum=spektrum)
+        else:
+            grund = param.get(m.param, 0.0)
+            if isinstance(grund, (int, float)) and not isinstance(grund, bool):
+                param[m.param] = m.anwenden(float(grund), im_block, saat=saat,
+                                            spektrum=spektrum)
+    deck = max(0.0, min(1.0, deck))
+    if deck <= 0.0:
+        return None
+    erz = cache.holen((*schluessel, ebene.id, block.id), iid)
+    # VJ-8: ``tempo`` (Block-Parameter, Standard 1) streckt die Beat-Zeit
+    # des Erzeugers — 2 = doppelt so schnell. Ohne den Schluessel (alle
+    # Clips vor VJ-8) bleibt das Bild bitgleich.
+    tempo = param.get("tempo")
+    beat_e = im_block
+    if isinstance(tempo, (int, float)) and not isinstance(tempo, bool):
+        beat_e = im_block * max(0.0, min(16.0, float(tempo)))
+    ktx = inhalte.Kontext(beat=beat_e, zeit=zeit, saat=saat + ebene.id * 7919,
+                          spektrum=spektrum, pegel=float(pegel or 0.0),
+                          parameter=param)
+    farben = _farben(param)
+    if farben:
+        ktx.farben = farben
+    bild = erz.bild(b, h, ktx)
+    hell = max(0.0, min(1.0, hell))
+    if hell < 1.0:
+        bild = ((bild.astype(np.uint16) * int(round(hell * 256))) >> 8).astype(np.uint8)
+    return bild, deck
+
+
+def weiss_blitz_staerke(anteil: float) -> float:
+    """VJ-9: Weiss-Blitz 0..1 im Fenster — Spitze (1) genau auf der Grenze."""
+    return max(0.0, 1.0 - abs(2.0 * float(anteil) - 1.0))
+
+
+def _aufhellen(bild: np.ndarray, k: float) -> np.ndarray:
+    """``bild`` um ``k`` (0..1) Richtung Weiss ziehen (neues Bild)."""
+    a = int(round(max(0.0, min(1.0, k)) * 256))
+    if a <= 0:
+        return bild
+    u = bild.astype(np.uint16)
+    return ((u * (256 - a) + 255 * a) >> 8).astype(np.uint8)
+
+
+def _uebergang(out, ebene, u, pos, b, h, kw):
+    """VJ-9: Ebene mit Uebergang ``u`` auf ``out`` mischen."""
+    t = u.anteil(pos) or 0.0
+    if u.art == "weiss_blitz":
+        blk = ebene.block_bei(pos)
+        r = _block_bild(ebene, blk, pos, b, h, **kw) if blk is not None else None
+        bild, deck = r if r is not None else (np.zeros((h, b, 3), np.uint8),
+                                              max(0.0, min(1.0, float(ebene.deckkraft))))
+        if deck <= 0.0:
+            return out
+        return mischen(out, _aufhellen(bild, weiss_blitz_staerke(t)),
+                       ebene.mischmodus, deck)
+    alt = ebene.block_bei(u.an_beat - 1e-6)
+    neu = ebene.block_bei(u.an_beat)
+    teile = []
+    for blk in (alt, neu):
+        r = _block_bild(ebene, blk, pos, b, h, **kw) if blk is not None else None
+        teile.append(out if r is None else mischen(out, r[0], ebene.mischmodus, r[1]))
+    a_bild, n_bild = teile
+    if u.art == "blende":
+        return ueberblenden(a_bild, n_bild, t)
+    g = int(round(t * b))
+    res = np.array(a_bild, copy=True)
+    if g > 0:
+        if u.art == "wischen_rechts":       # Grenze wandert nach rechts
+            res[:, :g] = n_bild[:, :g]
+        else:                               # wischen_links: nach links
+            res[:, b - g:] = n_bild[:, b - g:]
+    return res
+
+
 def clip_bild(clip: ClipDaten, b: int, h: int, laufzeit_beats: float, *,
               cache: ErzeugerCache, schluessel=(), zeit: float = 0.0,
               saat: int = 0, spektrum=None, pegel: float = 0.0,
@@ -136,55 +235,25 @@ def clip_bild(clip: ClipDaten, b: int, h: int, laufzeit_beats: float, *,
     ``schluessel`` macht die Erzeuger im ``cache`` eindeutig (Spur, Platz) —
     derselbe Clip auf Clip- und Overlay-Spur rechnet getrennt. ``basis``:
     die Ebenen mischen sich auf dieses Bild statt auf Schwarz (Overlay-Spur
-    ueber dem Hauptclip); es wird nicht veraendert."""
+    ueber dem Hauptclip); es wird nicht veraendert.
+
+    VJ-9: liegt die Position im Fenster eines Uebergangs der Ebene
+    (Weiss-Blitz, Blende, Wischen), rechnet :func:`_uebergang`. Ebenen ohne
+    Uebergaenge (alle Clips vor VJ-9) laufen unveraendert, bitgleich."""
     out = np.zeros((h, b, 3), np.uint8) if basis is None else basis
     pos = clip.lokal(laufzeit_beats)
+    kw = dict(cache=cache, schluessel=schluessel, zeit=zeit, saat=saat,
+              spektrum=spektrum, pegel=pegel)
     for ebene in clip.sichtbare_ebenen():
+        u = ebene.uebergang_bei(pos) if ebene.uebergaenge else None
+        if u is not None:
+            out = _uebergang(out, ebene, u, pos, b, h, kw)
+            continue
         block = ebene.block_bei(pos)
         if block is None:
             continue
-        iid = block.inhalt_id()
-        if iid == katalog.SCHWARZ and ebene.mischmodus in ("addieren", "bildschirm"):
-            continue                 # Schwarz addiert/hellt nichts auf
-        im_block = pos - block.start_beat
-        param = dict(block.param)
-        deck = float(ebene.deckkraft)
-        # VJ-8 Pruefung: der Grundwert „Helligkeit“ (Block-Parameter, Inspektor
-        # und Makro) wirkt. Clips vor VJ-8 haben den Schluessel nie: 1.0, bitgleich.
-        hell = param.get("helligkeit", 1.0)
-        if not isinstance(hell, (int, float)) or isinstance(hell, bool):
-            hell = 1.0
-        hell = float(hell)
-        for m in block.modulatoren:
-            if m.param == "deckkraft":
-                deck = m.anwenden(deck, im_block, saat=saat, spektrum=spektrum)
-            elif m.param == "helligkeit":
-                hell = m.anwenden(hell, im_block, saat=saat, spektrum=spektrum)
-            else:
-                basis = param.get(m.param, 0.0)
-                if isinstance(basis, (int, float)) and not isinstance(basis, bool):
-                    param[m.param] = m.anwenden(float(basis), im_block, saat=saat,
-                                                spektrum=spektrum)
-        deck = max(0.0, min(1.0, deck))
-        if deck <= 0.0:
+        r = _block_bild(ebene, block, pos, b, h, **kw)
+        if r is None:
             continue
-        erz = cache.holen((*schluessel, ebene.id, block.id), iid)
-        # VJ-8: ``tempo`` (Block-Parameter, Standard 1) streckt die Beat-Zeit
-        # des Erzeugers — 2 = doppelt so schnell. Ohne den Schluessel (alle
-        # Clips vor VJ-8) bleibt das Bild bitgleich.
-        tempo = param.get("tempo")
-        beat_e = im_block
-        if isinstance(tempo, (int, float)) and not isinstance(tempo, bool):
-            beat_e = im_block * max(0.0, min(16.0, float(tempo)))
-        ktx = inhalte.Kontext(beat=beat_e, zeit=zeit, saat=saat + ebene.id * 7919,
-                              spektrum=spektrum, pegel=float(pegel or 0.0),
-                              parameter=param)
-        farben = _farben(param)
-        if farben:
-            ktx.farben = farben
-        bild = erz.bild(b, h, ktx)
-        hell = max(0.0, min(1.0, hell))
-        if hell < 1.0:
-            bild = ((bild.astype(np.uint16) * int(round(hell * 256))) >> 8).astype(np.uint8)
-        out = mischen(out, bild, ebene.mischmodus, deck)
+        out = mischen(out, r[0], ebene.mischmodus, r[1])
     return out

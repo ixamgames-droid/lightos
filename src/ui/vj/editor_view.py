@@ -39,11 +39,13 @@ from PySide6.QtWidgets import (
 
 from src.core.vj import katalog
 from src.core.vj import vorlagen as V
+from src.core.vj import zeitleiste as Z
 from src.core.vj.clip import MAX_EBENEN, MISCHMODI
 from src.core.vj.editor import Arbeitskopie
 from src.ui.abbau import abbau_still
 from src.ui.layout_leeren import layout_leeren
 from src.ui.vj.live_deck import TOUCH_PX, touch_ziel
+from src.ui.vj.zeitleiste_view import UEB_NAMEN, ZeitleisteFlaeche
 from src.ui.weak_slots import weak_slot, weak_slot_fwd
 
 #: Galerie-Kachel und ihr Vorschaubild.
@@ -218,6 +220,10 @@ class VorlagenKachel(QAbstractButton):
             if not self.vorlage.eingebaut:
                 p.drawText(br.adjusted(3, 2, -3, 0), Qt.AlignmentFlag.AlignTop
                            | Qt.AlignmentFlag.AlignRight, "★")
+            if self.vorlage.daten.liedgebunden:
+                # VJ-9: liedgebundene Vorlage/Clip — Kennzeichen oben links.
+                p.drawText(br.adjusted(3, 2, -3, 0), Qt.AlignmentFlag.AlignTop
+                           | Qt.AlignmentFlag.AlignLeft, "♪ Lied")
         finally:
             p.end()
 
@@ -468,7 +474,7 @@ class FeldZeile(QWidget):
         self.wert.setRange(f.von, f.bis)
         self.wert.setSingleStep(f.schritt)
         self.wert.setDecimals(0 if f.schritt >= 1 else 2)
-        self.wert.setValue(V.wert_lesen(e, f.name))
+        self.wert.setValue(V.wert_lesen(e, f.name, ansicht.block_k))
         self.wert.setToolTip(f.tipp)
         self.wert.setMinimumHeight(30)
         touch_ziel(self.wert)
@@ -479,7 +485,7 @@ class FeldZeile(QWidget):
         self.form = self.rate = self.tiefe = None
         if not f.beat:
             return
-        mod = V.beat_lesen(e, f.name)
+        mod = V.beat_lesen(e, f.name, ansicht.block_k)
         self.chip = _knopf("+ Beat", f"„{f.titel}“ im Beat bewegen (Modulator): "
                            "Form, Rate in Beats, Tiefe.", checkbar=True)
         self.chip.setChecked(mod is not None)
@@ -529,6 +535,11 @@ class VjEditorView(QWidget):
         self.arbeit = Arbeitskopie(V.EINGEBAUT[0].kopie(), V.EINGEBAUT[0].name)
         self.arbeit._gespeichert = ""
         self.ebene_i = 0
+        #: VJ-9: gewaehlter Block (Index in der Ebene ``ebene_i``) und
+        #: gewaehlter Uebergang ``(ebene, an_beat)``.
+        self.block_k = 0
+        self.uebergang_wahl: tuple | None = None
+        self._lied_liste: list = []
         self._vorschau_cache = None
         self._zeilen: list[EbenenZeile] = []
         self.feld_zeilen: list[FeldZeile] = []
@@ -675,8 +686,64 @@ class VjEditorView(QWidget):
         rw.setLayout(rechts)
         rw.setMinimumWidth(300)
         mitte.addWidget(rw, 2)
+        self._links, self._rechts = lw, rw
         lay.addLayout(mitte, 1)
+        lay.addLayout(self._zeitleiste_leiste())
+        self.zeitleiste = ZeitleisteFlaeche(self)
+        lay.addWidget(self.zeitleiste)
         return w
+
+    def _zeitleiste_leiste(self) -> QGridLayout:
+        """VJ-9: Werkzeuge der Zeitleiste (zwei Zeilen)."""
+        g = QGridLayout()
+        self.raster_wahl = _combo("Raster: Blöcke rasten beim Ziehen hier ein "
+                                  "(„1 Takt“ folgt mit Lied den Taktmarken des Lieds).")
+        for k, name, _b in Z.RASTER:
+            self.raster_wahl.addItem(f"Raster {name}", k)
+        self.raster_wahl.setCurrentIndex(self.raster_wahl.findData(Z.RASTER_STANDARD))
+        self.raster_wahl.activated.connect(weak_slot(self._raster_gewaehlt))
+        self.teilen_knopf = _knopf("✂ Teilen", "Gewählten Block am Abspielkopf teilen "
+                                   "(auf das Raster gerundet).")
+        self.dupl_knopf = _knopf("⧉ Duplizieren", "Kopie direkt hinter den Block.")
+        self.block_weg_knopf = _knopf("🗑 Block", "Gewählten Block löschen "
+                                      "(Rückgängig mit ↶).")
+        self.ueb_art = _combo("Art des Übergangs am Anfang des gewählten Blocks.")
+        for k, name in UEB_NAMEN.items():
+            self.ueb_art.addItem(name, k)
+        self.ueb_dauer = _combo("Länge des Übergangs (mittig auf der Blockgrenze).")
+        for d in (0.5, 1.0, 2.0, 4.0):
+            self.ueb_dauer.addItem(f"{d:g} Beat" + ("s" if d > 1 else ""), d)
+        self.ueb_dauer.setCurrentIndex(1)
+        self.ueb_knopf = _knopf("+ Übergang", "Übergang an den Anfang des gewählten "
+                                "Blocks legen (zwischen ihm und dem Block davor).")
+        self.ueb_weg_knopf = _knopf("✕ Übergang", "Gewählten Übergang entfernen.")
+        self.lied_wahl = _combo("Lied-Raster: Takt- und Abschnittsmarken aus der "
+                                "Lied-Analyse (BPM-Generator). Ohne Lied: 4/4.")
+        self.lied_wahl.activated.connect(weak_slot(self._lied_gewaehlt))
+        self.abschnitte_knopf = _knopf("✂ Auf Abschnitte", "Alle Blöcke an den "
+                                       "Abschnittsgrenzen des Lieds teilen "
+                                       "(ein Rückgängig-Schritt).")
+        self.gross_knopf = _knopf("⤢", "Großansicht: Ebenen-Stapel und Makros "
+                                  "ausblenden, Vorschau und Zeitleiste groß.",
+                                  checkbar=True)
+        self.teilen_knopf.clicked.connect(weak_slot(self.block_teilen))
+        self.dupl_knopf.clicked.connect(weak_slot(self.block_duplizieren))
+        self.block_weg_knopf.clicked.connect(weak_slot(self.block_loeschen))
+        self.ueb_knopf.clicked.connect(weak_slot(self.uebergang_setzen))
+        self.ueb_weg_knopf.clicked.connect(weak_slot(self.uebergang_entfernen))
+        self.abschnitte_knopf.clicked.connect(weak_slot(self.auf_abschnitte))
+        self.gross_knopf.toggled.connect(weak_slot_fwd(self.gross))
+        self.zeitleiste_info = QLabel("")
+        for spalte, x in enumerate((self.raster_wahl, self.teilen_knopf, self.dupl_knopf,
+                                    self.block_weg_knopf, self.lied_wahl,
+                                    self.abschnitte_knopf)):
+            g.addWidget(x, 0, spalte)
+        for spalte, x in enumerate((self.ueb_art, self.ueb_dauer, self.ueb_knopf,
+                                    self.ueb_weg_knopf)):
+            g.addWidget(x, 1, spalte)
+        g.addWidget(self.zeitleiste_info, 1, 4)
+        g.addWidget(self.gross_knopf, 1, 5)
+        return g
 
     # ── Uhr / Takt ──────────────────────────────────────────────────────────
     def beat(self) -> float:
@@ -718,6 +785,7 @@ class VjEditorView(QWidget):
             from src.core.vj import ebenen
             self._vorschau_cache = ebenen.ErzeugerCache()
         lokal = self.arbeit.daten.lokal(b)
+        self.zeitleiste.kopf_setzen(lokal)
         self.vorschau.setzen(_rechnen(self.arbeit.daten, GROSS, b, self._vorschau_cache),
                              f"Takt {int(lokal // 4) + 1} · Beat {lokal % 4 + 1:3.1f}")
 
@@ -752,7 +820,8 @@ class VjEditorView(QWidget):
         if not self._darf_verwerfen():
             return
         self.arbeit = Arbeitskopie.aus_vorlage(vorlage)
-        self.ebene_i = 0
+        self.ebene_i = self.block_k = 0
+        self.uebergang_wahl = None
         self._vorschau_cache = None
         self.meldung.setText(f"Kopie von „{vorlage.name}“ — Speichern legt sie "
                              "in die Clip-Bank der Show.")
@@ -770,7 +839,8 @@ class VjEditorView(QWidget):
             self.meldung.setText(f"Clip {clip_id} gibt es in dieser Show nicht.")
             return False
         self.arbeit = a
-        self.ebene_i = 0
+        self.ebene_i = self.block_k = 0
+        self.uebergang_wahl = None
         self._vorschau_cache = None
         self.meldung.setText("")
         self.auffrischen()
@@ -815,6 +885,7 @@ class VjEditorView(QWidget):
             r.blockSignals(True)
             r.setValue(int(round(m.wert * 100)))
             r.blockSignals(False)
+        self._zeitleiste_auffrischen()
         layout_leeren(self.ebenen_box)
         self._zeilen = [EbenenZeile(self, i) for i in reversed(range(len(a.daten.ebenen)))]
         for z in self._zeilen:
@@ -826,11 +897,14 @@ class VjEditorView(QWidget):
         e = self.arbeit.ebene(self.ebene_i)
         if e is None:
             return
-        blk = e.bloecke[0] if e.bloecke else None
+        blk = e.bloecke[self.block_k] if 0 <= self.block_k < len(e.bloecke) else None
         erz = blk.erzeuger if blk else "schwarz"
         k = katalog.nach_schluessel(erz)
+        wo = (f" · Block {self.block_k + 1}/{len(e.bloecke)} "
+              f"(Beat {blk.start_beat:g}–{blk.ende_beat:g})"
+              if blk is not None and len(e.bloecke) > 1 else "")
         self.inspektor_titel.setText(f"<b>Inspektor</b> — Ebene {self.ebene_i + 1}: "
-                                     f"{k.name if k else erz}")
+                                     f"{k.name if k else erz}{wo}")
         self.feld_zeilen: list[FeldZeile] = []
         for f in V.felder(erz):
             z = FeldZeile(self, f)
@@ -860,6 +934,8 @@ class VjEditorView(QWidget):
         self.vorschau_rechnen()
 
     def ebene_waehlen(self, i: int) -> None:
+        if i != self.ebene_i:
+            self.block_k = 0
         self.ebene_i = i
         self.auffrischen()
 
@@ -902,7 +978,8 @@ class VjEditorView(QWidget):
             self._geaendert()
 
     def _wert_gesetzt(self, zeile: FeldZeile) -> None:
-        self.arbeit.wert_setzen(self.ebene_i, zeile.feld.name, zeile.wert.value())
+        self.arbeit.wert_setzen(self.ebene_i, zeile.feld.name, zeile.wert.value(),
+                                self._block_arg())
         self.dirty_lbl.setVisible(self.arbeit.dirty)
         self.undo_knopf.setEnabled(self.arbeit.kann_rueckgaengig())
         self.kosten_lbl.setText("Kosten: " + self.arbeit.kosten().text)
@@ -911,13 +988,15 @@ class VjEditorView(QWidget):
         if zeile.chip is None:
             return
         if not zeile.chip.isChecked():
-            self.arbeit.beat_setzen(self.ebene_i, zeile.feld.name, None)
+            self.arbeit.beat_setzen(self.ebene_i, zeile.feld.name, None,
+                                    block=self._block_arg())
         elif zeile.form is None:
-            self.arbeit.beat_setzen(self.ebene_i, zeile.feld.name, "puls", 1.0, 1.0)
+            self.arbeit.beat_setzen(self.ebene_i, zeile.feld.name, "puls", 1.0, 1.0,
+                                    block=self._block_arg())
         else:
             self.arbeit.beat_setzen(self.ebene_i, zeile.feld.name,
                                     zeile.form.currentData(), zeile.rate.currentData(),
-                                    zeile.tiefe.value() / 100.0)
+                                    zeile.tiefe.value() / 100.0, block=self._block_arg())
         # Neu bauen erst nach dem Signal (die Zeile loest es gerade aus).
         QTimer.singleShot(0, weak_slot(self._geaendert))
 
@@ -931,11 +1010,12 @@ class VjEditorView(QWidget):
     def _palette_gewaehlt(self) -> None:
         name = self.palette_wahl.currentData()
         if name:
-            self.arbeit.farben_setzen(self.ebene_i, V._pal(name))
+            self.arbeit.farben_setzen(self.ebene_i, V._pal(name), self._block_arg())
             self._geaendert()
 
     def _medium_gesetzt(self) -> None:
-        self.arbeit.medium_setzen(self.ebene_i, self.medium_feld.text().strip())
+        self.arbeit.medium_setzen(self.ebene_i, self.medium_feld.text().strip(),
+                                  self._block_arg())
         self._vorschau_cache = None
         self._geaendert()
 
@@ -986,3 +1066,175 @@ class VjEditorView(QWidget):
         self.meldung.setText(f"„{v.name}“ unter „Meine“ abgelegt (für alle Shows).")
         if self.galerie.filter == "meine":
             self.galerie.neu_laden()
+
+    # ── Zeitleiste (VJ-9) ───────────────────────────────────────────────────
+    def _block_arg(self) -> int | None:
+        """Block fuer den Inspektor: mit nur einem Block alle (wie VJ-8),
+        sonst genau der gewaehlte."""
+        e = self.arbeit.ebene(self.ebene_i)
+        if e is None or len(e.bloecke) <= 1:
+            return None
+        return self.block_k
+
+    def block_wahl(self) -> tuple | None:
+        e = self.arbeit.ebene(self.ebene_i)
+        if e is None or not 0 <= self.block_k < len(e.bloecke):
+            return None
+        return (self.ebene_i, self.block_k)
+
+    def block_waehlen(self, i: int, k: int) -> None:
+        """Block fuer den Inspektor waehlen (Tipp in der Zeitleiste)."""
+        self.ebene_i, self.block_k = int(i), int(k)
+        self.uebergang_wahl = None
+        self.auffrischen()
+
+    def uebergang_waehlen(self, i: int, an_beat: float) -> None:
+        self.uebergang_wahl = (int(i), float(an_beat))
+        self.ebene_i = int(i)
+        e = self.arbeit.ebene(i)
+        u = next((x for x in (e.uebergaenge if e else []) if x.an_beat == an_beat), None)
+        if u is not None:
+            self.ueb_art.setCurrentIndex(max(0, self.ueb_art.findData(u.art)))
+            di = self.ueb_dauer.findData(u.dauer_beats)
+            if di >= 0:
+                self.ueb_dauer.setCurrentIndex(di)
+        self.auffrischen()
+
+    def _bpm(self) -> float:
+        try:
+            from src.core.engine.tempo_bus import get_tempo_bus_manager
+            bus = get_tempo_bus_manager().get("default")
+            return float(getattr(bus, "bpm", 0.0) or 0.0)
+        except Exception:
+            return 0.0
+
+    def _zeitleiste_auffrischen(self) -> None:
+        a = self.arbeit
+        e = a.ebene(self.ebene_i)
+        self.block_k = max(0, min(self.block_k, len(e.bloecke) - 1 if e else 0))
+        if self.uebergang_wahl is not None:
+            i, an = self.uebergang_wahl
+            ee = a.ebene(i)
+            if ee is None or not any(u.an_beat == an for u in ee.uebergaenge):
+                self.uebergang_wahl = None
+        zl = self.zeitleiste
+        zl.lied = Z.lied_raster(a.daten.lied, a.daten.laenge_beats, self._bpm(),
+                                a.daten.takt_art)
+        zl.passend()
+        zl.update()
+        hat_block = self.block_wahl() is not None
+        for k in (self.teilen_knopf, self.dupl_knopf, self.block_weg_knopf,
+                  self.ueb_knopf):
+            k.setEnabled(hat_block)
+        self.ueb_weg_knopf.setEnabled(self.uebergang_wahl is not None)
+        self.abschnitte_knopf.setEnabled(bool(zl.lied.abschnitte))
+        # Lied-Auswahl: ohne Lied / das Lied des Clips / analysierte Lieder.
+        self._lied_liste = [None]
+        self.lied_wahl.clear()
+        self.lied_wahl.addItem("Ohne Lied (4/4)", 0)
+        if a.daten.lied:
+            self._lied_liste.append(dict(a.daten.lied))
+            self.lied_wahl.addItem(f"♪ {a.daten.lied.get('titel', 'Lied')}",
+                                   len(self._lied_liste) - 1)
+        for titel, tl in Z.lied_quellen():
+            if a.daten.lied and a.daten.lied.get("bpm_timeline") == tl:
+                continue
+            self._lied_liste.append(Z.lied_aus_timeline(titel, tl))
+            self.lied_wahl.addItem(f"Lied: {titel}", len(self._lied_liste) - 1)
+        self.lied_wahl.setCurrentIndex(1 if a.daten.lied else 0)
+        lr = zl.lied
+        if lr.liedgebunden:
+            info = (f"♪ liedgebunden: {lr.titel} · {len(lr.takte)} Takte, "
+                    f"{len(lr.abschnitte)} Abschnitte")
+        else:
+            info = "4/4-Raster" + (f" bei {lr.bpm:.0f} BPM" if lr.bpm > 0 else "")
+        self.zeitleiste_info.setText(info)
+
+    def _raster_gewaehlt(self) -> None:
+        self.zeitleiste.raster = self.raster_wahl.currentData() or Z.RASTER_STANDARD
+        self.zeitleiste.update()
+
+    def raster_setzen(self, schluessel: str) -> None:
+        i = self.raster_wahl.findData(schluessel)
+        if i >= 0:
+            self.raster_wahl.setCurrentIndex(i)
+            self._raster_gewaehlt()
+
+    def _lied_gewaehlt(self) -> None:
+        i = self.lied_wahl.currentData()
+        lied = self._lied_liste[i] if isinstance(i, int) and 0 <= i < len(
+            self._lied_liste) else None
+        self.lied_setzen(lied)
+
+    def lied_setzen(self, lied: dict | None) -> None:
+        self.arbeit.lied_setzen(lied)
+        self.meldung.setText(f"Clip ist an „{lied.get('titel', 'Lied')}“ gebunden "
+                             "(Lied-Raster)." if lied else "Ohne Lied: 4/4-Raster.")
+        self._geaendert()
+
+    def block_teilen(self) -> None:
+        w = self.block_wahl()
+        if w is None:
+            return
+        beat = self.zeitleiste.einrasten(self.zeitleiste.kopf)
+        k = self.arbeit.block_teilen(w[0], w[1], beat)
+        if k is None:
+            self.meldung.setText("Der Abspielkopf steht nicht im gewählten Block — "
+                                 "nichts geteilt.")
+            return
+        self.block_k = k
+        self._vorschau_cache = None
+        self._geaendert()
+
+    def block_duplizieren(self) -> None:
+        w = self.block_wahl()
+        if w is None:
+            return
+        k = self.arbeit.block_duplizieren(*w)
+        if k is None:
+            self.meldung.setText("Kein Platz hinter dem Block (Clip-Ende).")
+            return
+        self.block_k = k
+        self._geaendert()
+
+    def block_loeschen(self) -> None:
+        w = self.block_wahl()
+        if w is not None and self.arbeit.block_loeschen(*w):
+            self.block_k = max(0, self.block_k - 1)
+            self._vorschau_cache = None
+            self._geaendert()
+
+    def uebergang_setzen(self) -> None:
+        w = self.block_wahl()
+        if w is None:
+            return
+        b = self.arbeit.block(*w)
+        if b.start_beat <= 0.0:
+            self.meldung.setText("Ein Übergang braucht einen Block davor — den Block "
+                                 "erst verschieben oder teilen.")
+            return
+        if self.arbeit.uebergang_setzen(w[0], b.start_beat, self.ueb_art.currentData(),
+                                        self.ueb_dauer.currentData()):
+            self.uebergang_wahl = (w[0], b.start_beat)
+            self._geaendert()
+
+    def uebergang_entfernen(self) -> None:
+        if self.uebergang_wahl is not None and self.arbeit.uebergang_entfernen(
+                *self.uebergang_wahl):
+            self.uebergang_wahl = None
+            self._geaendert()
+
+    def auf_abschnitte(self) -> None:
+        grenzen = [b for b, _ in self.zeitleiste.lied.abschnitte]
+        n = self.arbeit.auf_abschnitte_schneiden(grenzen)
+        self.meldung.setText(f"✂ {n} Schnitt(e) an Abschnittsgrenzen." if n else
+                             "Keine Schnitte nötig.")
+        self._vorschau_cache = None
+        self._geaendert()
+
+    def gross(self, an: bool) -> None:
+        """⤢ Grossansicht: Ebenen-Stapel und Makros aus, Vorschau groesser."""
+        self._links.setVisible(not an)
+        for w in self.makro_regler + self.makro_namen:
+            w.setVisible(not an)
+        self.vorschau.setMaximumHeight(16777215 if an else 380)

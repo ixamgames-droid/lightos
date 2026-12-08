@@ -134,9 +134,26 @@ def feld(erzeuger: str, name: str) -> Feld | None:
     return next((f for f in felder(erzeuger) if f.name == name), None)
 
 
-def wert_lesen(ebene: Ebene, name: str) -> float:
-    """Grundwert eines Felds der Ebene (ohne Modulation)."""
-    blk = ebene.bloecke[0] if ebene.bloecke else None
+def _block(ebene: Ebene, block_i: int | None):
+    """VJ-9: gewaehlter Block (Index) bzw. der erste."""
+    if not ebene.bloecke:
+        return None
+    if block_i is not None and 0 <= block_i < len(ebene.bloecke):
+        return ebene.bloecke[block_i]
+    return ebene.bloecke[0]
+
+
+def _ziel_bloecke(ebene: Ebene, block_i: int | None) -> list:
+    """VJ-9: nur der gewaehlte Block, ohne Wahl alle Bloecke der Ebene."""
+    if block_i is not None and 0 <= block_i < len(ebene.bloecke):
+        return [ebene.bloecke[block_i]]
+    return list(ebene.bloecke)
+
+
+def wert_lesen(ebene: Ebene, name: str, block_i: int | None = None) -> float:
+    """Grundwert eines Felds der Ebene (ohne Modulation); VJ-9: aus dem
+    Block ``block_i`` (ohne: dem ersten)."""
+    blk = _block(ebene, block_i)
     f = feld(blk.erzeuger if blk else "schwarz", name)
     if name == "deckkraft":
         return float(ebene.deckkraft)
@@ -147,10 +164,12 @@ def wert_lesen(ebene: Ebene, name: str) -> float:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else std
 
 
-def wert_setzen(ebene: Ebene, name: str, wert: float) -> None:
+def wert_setzen(ebene: Ebene, name: str, wert: float,
+                block_i: int | None = None) -> None:
     """Grundwert setzen (auf den Bereich des Felds begrenzt). Deckkraft an
-    der Ebene, alles andere als Parameter ALLER Bloecke der Ebene."""
-    blk = ebene.bloecke[0] if ebene.bloecke else None
+    der Ebene, alles andere als Parameter ALLER Bloecke der Ebene — VJ-9:
+    mit ``block_i`` nur dieses Blocks."""
+    blk = _block(ebene, block_i)
     f = feld(blk.erzeuger if blk else "schwarz", name)
     w = float(wert)
     if f is not None:
@@ -158,7 +177,7 @@ def wert_setzen(ebene: Ebene, name: str, wert: float) -> None:
     if name == "deckkraft":
         ebene.deckkraft = w
         return
-    for b in ebene.bloecke:
+    for b in _ziel_bloecke(ebene, block_i):
         b.param[name] = int(round(w)) if name == "matrix_spalten" else w
         # „+ Beat“ faehrt zwischen Feld-Minimum und GRUNDWERT (``bis``, siehe
         # :func:`beat_setzen`). Den Grundwert spaeter aendern muss den
@@ -169,26 +188,29 @@ def wert_setzen(ebene: Ebene, name: str, wert: float) -> None:
                     m.bis = b.param[name]
 
 
-def beat_lesen(ebene: Ebene, name: str) -> Modulator | None:
-    """Der „+ Beat“-Modulator dieses Felds (erster Block) oder None."""
-    if not ebene.bloecke:
+def beat_lesen(ebene: Ebene, name: str, block_i: int | None = None) -> Modulator | None:
+    """Der „+ Beat“-Modulator dieses Felds (gewaehlter/erster Block) oder None."""
+    blk = _block(ebene, block_i)
+    if blk is None:
         return None
-    return next((m for m in ebene.bloecke[0].modulatoren if m.param == name), None)
+    return next((m for m in blk.modulatoren if m.param == name), None)
 
 
 def beat_setzen(ebene: Ebene, name: str, form: str | None = "puls",
-                rate: float = 1.0, tiefe: float = 1.0) -> None:
+                rate: float = 1.0, tiefe: float = 1.0,
+                block_i: int | None = None) -> None:
     """„+ Beat“: Modulator auf Feld ``name`` (an jedem Block der Ebene)
     anlegen/aendern; ``form=None`` entfernt ihn. Der Modulator faehrt den
     Wert im Zyklus von ``rate`` Beats zwischen Feld-Minimum und Grundwert
-    (Tiefe 1 = ganz)."""
-    for b in ebene.bloecke:
+    (Tiefe 1 = ganz). VJ-9: mit ``block_i`` nur an diesem Block."""
+    for b in _ziel_bloecke(ebene, block_i):
         b.modulatoren = [m for m in b.modulatoren if m.param != name]
         if form is None:
             continue
         f = feld(b.erzeuger, name)
         von = f.von if f is not None else 0.0
-        bis = wert_lesen(ebene, name) if name != "deckkraft" else 1.0
+        bis = (wert_lesen(ebene, name, ebene.bloecke.index(b))
+               if name != "deckkraft" else 1.0)
         if name == "tempo":
             von, bis = 0.5, 2.0
         b.modulatoren.append(Modulator(
