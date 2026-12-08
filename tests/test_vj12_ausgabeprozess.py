@@ -19,6 +19,7 @@ Gewartet wird auf Bedingungen, nie auf feste Zeiten.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import multiprocessing as mp
 import os
@@ -403,3 +404,71 @@ def test_neue_rastergroesse_startet_mit_neuem_puffer(prozesse):
                   and p.letztes().pixel.shape == (18, 32, 3))
     assert len([c for c in mp.active_children()
                 if c.name.startswith("LightOS-VJ-Ausgabe")]) == 1
+
+
+# ── Nachbesserung nach Pruefung ────────────────────────────────────────────
+
+def _kinder():
+    return [c for c in mp.active_children() if c.name.startswith("LightOS-VJ-Ausgabe")]
+
+
+def test_haengendes_kind_pipe_laeuft_nie_voll_und_beenden_blockiert_nicht(prozesse):
+    """Grosse Pakete + haengendes Kind: der Hauptprozess schickt hoechstens
+    UNTERWEGS_MAX Pakete auf Vorrat (nie volle Pipe, nie blockierendes send),
+    der Waechter startet neu, Beenden kehrt sofort zurueck."""
+    if not hasattr(signal, "SIGSTOP"):
+        pytest.skip("SIGSTOP nur unter POSIX")
+    plan = _plan()
+    gross = np.ones(1500)                     # ~14 KB je Paket: Pipe waere schnell voll
+    p = _starten(prozesse, plan, _frame(plan, "vollfarbe"),
+                 audio=lambda: (gross, 0.5))
+    assert p.warten_bis_bereit(15), p.letzter_fehler
+    alt = p.pid
+    lauf = p._lauf
+    os.kill(alt, signal.SIGSTOP)
+    try:
+        t0 = time.monotonic()
+        assert _warte(lambda: p.pid not in (None, alt) and p.antwortet(), 5.0), \
+            p.letzter_fehler
+        # < 2 s prueft test_abschiessen_…; hier zaehlt, dass er ueberhaupt
+        # neu startet (vorher blockierte das Ende-Paket den Waechter).
+        assert time.monotonic() - t0 < 3.0
+        assert lauf.gesendet - AP._empfangen_lesen(lauf.shm.buf) <= AP.UNTERWEGS_MAX \
+            if lauf.shm.buf is not None else True
+        fertig = threading.Event()
+        threading.Thread(target=lambda: (p.beenden(), fertig.set()), daemon=True).start()
+        assert fertig.wait(5.0), "Beenden blockiert"
+    finally:
+        if os.path.exists(f"/proc/{alt}"):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(alt, signal.SIGKILL)
+    assert not _kinder()
+
+
+def test_neustart_schleife_ist_begrenzt(prozesse, monkeypatch):
+    """Stuerzt das Kind immer wieder ab, gibt der Waechter nach
+    NEUSTART_GRENZE Neustarts auf (Rueckfall) statt endlos CPU zu fressen."""
+    monkeypatch.setattr(AP, "NEUSTART_GRENZE", 2)
+    plan = _plan()
+    gemeldet = []
+    p = _starten(prozesse, plan, _frame(plan), bei_fehlschlag=gemeldet.append)
+    for _ in range(3):
+        assert _warte(lambda: p.fehlgeschlagen or (p.antwortet() and p.pid), 15.0)
+        if p.fehlgeschlagen:
+            break
+        os.kill(p.pid, signal.SIGKILL if hasattr(signal, "SIGKILL") else signal.SIGTERM)
+        alt = p.pid
+        _warte(lambda: p.pid != alt or p.fehlgeschlagen, 5.0)
+    assert _warte(lambda: p.fehlgeschlagen, 10.0)
+    assert gemeldet == [p] and p.neustarts == 2 and "aufgegeben" in p.letzter_fehler
+    assert _warte(lambda: not _kinder(), 5.0), "Kind nach Aufgeben uebrig"
+
+
+def test_zu_langsamer_start_gibt_auf_ohne_waisen(prozesse):
+    """Kommt der Start nie in der Frist an, gibt der Waechter nach
+    START_VERSUCHE auf — und beendet dabei auch das letzte Kind selbst."""
+    plan = _plan()
+    p = _starten(prozesse, plan, _frame(plan), start_frist_s=0.0)
+    assert _warte(lambda: p.fehlgeschlagen, 30.0)
+    assert p.letzter_fehler and not p.laeuft()
+    assert _warte(lambda: not _kinder(), 5.0), "Kind nach Aufgeben uebrig"

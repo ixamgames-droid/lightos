@@ -70,11 +70,25 @@ START_VERSUCHE = 3
 WAECHTER_S = 0.05
 #: Module, die der Kindprozess nie laden darf (Ausgabe-Treiber).
 GESPERRT = ("src.core.dmx",)
+#: Hoechstens so viele Pakete sind unterwegs (gesendet, vom Kind noch nicht
+#: gelesen). Liest das Kind nicht (haengt), sendet der Hauptprozess nichts
+#: mehr — die Pipe laeuft nie voll, ``send`` blockiert nie; es zaehlt nur der
+#: neueste Zustand (Plan/Bank gehen mit dem naechsten Paket, das rausgeht).
+UNTERWEGS_MAX = 4
+#: Neustarts nach dem Bereitsein: hoechstens so viele in
+#: :data:`NEUSTART_FENSTER_S`, sonst gilt der Prozessweg als fehlgeschlagen
+#: (Rueckfall auf den Thread-Weg) — keine endlose Neustart-Schleife, die
+#: CPU frisst.
+NEUSTART_GRENZE = 5
+NEUSTART_FENSTER_S = 60.0
 
 # Kopf des Shared Memory: folge (gerade = fertig), herz, zaehler, nummer,
-# zeit, generation, breite, hoehe, schwarz.
+# zeit, generation, breite, hoehe, schwarz. Dahinter (eigene Felder, je
+# genau ein Schreiber): empfangene Pakete (Kind) und Ende-Wunsch (Haupt).
 _KOPF = struct.Struct("<QQQQdIIII")
-_KOPF_GROESSE = 64
+_EMPFANGEN_AB = 56
+_ENDE_AB = 64
+_KOPF_GROESSE = 80
 
 _start_lock = threading.Lock()
 
@@ -162,6 +176,20 @@ def _bild_schreiben(buf, herz: int, zaehler: int, bild) -> bool:
 
 def _herz_schreiben(buf, herz: int) -> None:
     struct.pack_into("<Q", buf, 8, herz)
+
+
+def _empfangen_lesen(buf) -> int:
+    return struct.unpack_from("<Q", buf, _EMPFANGEN_AB)[0]
+
+
+def _ende_gewuenscht(buf) -> bool:
+    return struct.unpack_from("<Q", buf, _ENDE_AB)[0] != 0
+
+
+def _ende_setzen(buf) -> None:
+    """Ende-Wunsch ans Kind — ueber das Shared Memory, NIE ueber die Pipe:
+    ein haengendes Kind liest die Pipe nicht, ``send`` koennte blockieren."""
+    struct.pack_into("<Q", buf, _ENDE_AB, 1)
 
 
 # ── Kindprozess ────────────────────────────────────────────────────────────
@@ -285,15 +313,21 @@ def _kind_laufen(steuer, meldung, shm_name, konfig) -> None:
         if p.jetzt_dauer > 0:
             renderer.jetzt(p.jetzt_dauer)
 
+    empfangen = [0]
+
     def lesen() -> None:
         while not ende.is_set():
             try:
                 p = steuer.recv()
             except (EOFError, OSError):
                 break                     # Hauptprozess weg -> Ende
+            except Exception:             # noqa: BLE001  kaputtes Paket
+                continue
             if p is None or getattr(p, "ende", False):
                 break
             try:
+                empfangen[0] += 1
+                struct.pack_into("<Q", buf, _EMPFANGEN_AB, empfangen[0])
                 uebernehmen(p)
             except Exception:             # noqa: BLE001
                 pass
@@ -317,7 +351,7 @@ def _kind_laufen(steuer, meldung, shm_name, konfig) -> None:
                                   s.geometry().height()), s)
                  for s in QGuiApplication.screens()]
         info = wahl.ziel(monitor, [i for i, _s in paare])
-        if vollbild_erlaubt():
+        if vollbild_erlaubt() and not konfig.get("offscreen"):
             screen = next((s for i, s in paare if i == info), None)
             if info is None or screen is None:
                 fenster.warten()
@@ -343,7 +377,8 @@ def _kind_laufen(steuer, meldung, shm_name, konfig) -> None:
     stand = {"herz": 0, "zaehler": 0, "bild": None}
 
     def ticken() -> None:
-        if ende.is_set():
+        if ende.is_set() or _ende_gewuenscht(buf):
+            ende.set()
             app.quit()
             return
         stand["herz"] += 1
@@ -359,6 +394,8 @@ def _kind_laufen(steuer, meldung, shm_name, konfig) -> None:
     timer.setInterval(10)
     timer.timeout.connect(ticken)
     timer.start()
+    if _ende_gewuenscht(buf):            # beenden kam schon waehrend des Starts
+        ende.set()
     meldung.send({"bereit": True, "pid": os.getpid(),
                   "verboten": verbotene_module()})
     app.exec()
@@ -423,6 +460,10 @@ class _Lauf:
     zaehler_t: float = 0.0
     verboten: list = field(default_factory=list)
     fehler: str = ""
+    gesendet: int = 0
+    zu: bool = False
+    #: Nur der Sende-Thread schreibt in die Pipe; Schliessen wartet darauf.
+    senden_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class BildschirmProzess:
@@ -639,8 +680,7 @@ class BildschirmProzess:
             return True
         proc = lauf.proc
         with contextlib.suppress(Exception):
-            if proc.is_alive():
-                lauf.steuer.send(Paket(ende=True))
+            _ende_setzen(lauf.shm.buf)
         with contextlib.suppress(Exception):
             proc.join(min(timeout, 1.0))
         if proc.is_alive():
@@ -651,9 +691,17 @@ class BildschirmProzess:
             with contextlib.suppress(Exception):
                 proc.kill()
                 proc.join(timeout)
-        for c in (lauf.steuer, lauf.meldung):
-            with contextlib.suppress(Exception):
-                c.close()
+        # Die Pipe erst schliessen, wenn kein send mehr darauf laeuft (das
+        # Kind ist tot -> ein haengender send kehrt mit Fehler zurueck).
+        if lauf.senden_lock.acquire(timeout=1.0):
+            try:
+                lauf.zu = True
+                with contextlib.suppress(Exception):
+                    lauf.steuer.close()
+            finally:
+                lauf.senden_lock.release()
+        with contextlib.suppress(Exception):
+            lauf.meldung.close()
         with contextlib.suppress(Exception):
             lauf.shm.close()
         with contextlib.suppress(Exception):
@@ -665,13 +713,23 @@ class BildschirmProzess:
 
     def _fehlstart(self) -> None:
         self.fehlstarts += 1
-        if self.fehlstarts >= START_VERSUCHE and not self.fehlgeschlagen:
-            self.fehlgeschlagen = True
-            self._stop.set()
-            cb = self._bei_fehlschlag
-            if cb is not None:
-                with contextlib.suppress(Exception):
-                    cb(self)
+        if self.fehlstarts >= START_VERSUCHE:
+            self._aufgeben()
+
+    def _aufgeben(self) -> None:
+        """Prozessweg fehlgeschlagen: laufendes Kind beenden (nie eines
+        stehen lassen), Rueckfall melden."""
+        if self.fehlgeschlagen:
+            return
+        self.fehlgeschlagen = True
+        self._stop.set()
+        with self._lock:
+            lauf, self._lauf = self._lauf, None
+        self._lauf_beenden(lauf, 0.5)
+        cb = self._bei_fehlschlag
+        if cb is not None:
+            with contextlib.suppress(Exception):
+                cb(self)
 
     def _neu_starten(self, grund: str) -> None:
         with self._start_lock:
@@ -686,8 +744,15 @@ class BildschirmProzess:
         self._lauf_beenden(lauf, 0.5)
         if self._stop.is_set():
             return
+        jetzt = self._uhr()
+        juengst = [t for t in self.neustart_zeiten if jetzt - t < NEUSTART_FENSTER_S]
+        if len(juengst) >= NEUSTART_GRENZE:
+            self.letzter_fehler = (f"{grund} — {len(juengst) + 1}. Neustart in "
+                                   f"{NEUSTART_FENSTER_S:.0f} s, aufgegeben")
+            self._aufgeben()
+            return
         self.neustarts += 1
-        self.neustart_zeiten.append(self._uhr())
+        self.neustart_zeiten.append(jetzt)
         self._lauf_starten()
 
     # ── Pakete ───────────────────────────────────────────────────────────────
@@ -741,16 +806,27 @@ class BildschirmProzess:
             if p.bank is not None:
                 self._bank_version = p.bank.get("version")
 
+    def _senden(self, lauf: _Lauf) -> bool:
+        """Ein Paket an ``lauf`` — nur, wenn das Kind die vorigen gelesen hat
+        (hoechstens :data:`UNTERWEGS_MAX` unterwegs). False = nicht gesendet."""
+        if lauf.gesendet - _empfangen_lesen(lauf.shm.buf) >= UNTERWEGS_MAX:
+            return False                 # Kind liest nicht (haengt?) -> nichts
+        with lauf.senden_lock:
+            if lauf.zu or lauf is not self._lauf:
+                return False
+            p = self.paket()
+            lauf.steuer.send(p)
+            lauf.gesendet += 1
+        self._gesendet(p)
+        return True
+
     def _senden_schleife(self) -> None:
         schritt = 1.0 / max(1.0, self.sende_hz)
         while not self._stop.is_set():
             lauf = self._lauf
             if lauf is not None and lauf.bereit:
                 try:
-                    p = self.paket()
-                    lauf.steuer.send(p)
-                    if lauf is self._lauf:
-                        self._gesendet(p)
+                    self._senden(lauf)
                 except Exception:          # noqa: BLE001  Kind weg -> Waechter
                     pass
             if self._wecker.wait(schritt):
