@@ -28,6 +28,15 @@ Fenster dieses Monitors (nie auf den Bedienschirm springen),
 ``screenAdded`` mit gleichem Namen zeigt sie wieder. Der Primaerschirm ist
 nie Ziel (``bildschirm_wahl``).
 
+**VJ-12:** Steht beim Bildschirm „eigener Prozess“
+(``BildschirmAngaben.eigener_prozess``), oeffnet :meth:`einschalten` kein
+Fenster in der App, sondern startet einen Ausgabeprozess
+(``VjAusgabe.prozess_starten``); dessen Kind zeigt dasselbe
+``BildschirmFenster`` mit derselben Monitor-Wahl. Scheitert der Start,
+faellt die Steuerung auf das Fenster in der App zurueck (Thread-Weg) und
+meldet das (:attr:`BildschirmSteuerung.meldung`). Ein Zeitgeber prueft
+jede Sekunde „Ausgabeprozess antwortet“ und meldet Aenderungen.
+
 Abbau-Reihenfolge beim Beenden (``MainWindow.closeEvent``):
 :meth:`BildschirmSteuerung.schliessen` (Fenster zu, Versorger aus) ->
 ``AppState.vj_beenden`` (Renderer stoppen/join, Abo ab) ->
@@ -243,11 +252,31 @@ class BildschirmSteuerung(QObject):
 
     #: Ein Fenster ging auf/zu oder wechselte den Zustand.
     geaendert = Signal()
+    #: VJ-12: Hinweis fuer die Statusleiste (Ausgabeprozess antwortet nicht,
+    #: Rueckfall auf das Fenster in der App).
+    meldung = Signal(str)
+    #: VJ-12: Start eines Ausgabeprozesses endgueltig gescheitert (aus dem
+    #: Waechter-Thread, queued in den GUI-Thread).
+    _prozess_fehlgeschlagen = Signal(int)
+
+    #: VJ-12: Abfrage „Ausgabeprozess antwortet“ (ms).
+    PROZESS_PRUEF_MS = 1000
 
     def __init__(self, state, parent=None, *, schirme_quelle=None):
         super().__init__(parent)
         self._state = state
         self._fenster: dict[int, BildschirmFenster] = {}
+        #: VJ-12: fid -> Monitorname der Bildschirme im eigenen Prozess.
+        self._prozesse: dict[int, str] = {}
+        self._prozess_stand: dict[int, str] = {}
+        #: VJ-12: fids, deren Prozess endgueltig scheiterte (bis zum
+        #: naechsten Ausschalten bleibt es beim Fenster in der App).
+        self._rueckfall: set[int] = set()
+        self._prozess_timer = QTimer(self)
+        self._prozess_timer.setInterval(self.PROZESS_PRUEF_MS)
+        self._prozess_timer.timeout.connect(self.prozesse_pruefen)
+        self._prozess_fehlgeschlagen.connect(
+            self._auf_prozess_fehlschlag, Qt.ConnectionType.QueuedConnection)
         self._versorger = None
         self._versorger_masken = None
         #: () -> [(SchirmInfo, QScreen)] — Tests geben Attrappen-Namen vor.
@@ -322,11 +351,32 @@ class BildschirmSteuerung(QObject):
         return list(self._fenster.values())
 
     def ist_an(self, fid: int) -> bool:
-        return int(fid) in self._fenster
+        return int(fid) in self._fenster or int(fid) in self._prozesse
 
-    def einschalten(self, fid: int) -> BildschirmFenster | None:
-        """Ausgabefenster fuer ``fid`` oeffnen (falls noch nicht offen)."""
+    def prozess_gewuenscht(self, fid: int) -> bool:
+        """VJ-12: soll ``fid`` im eigenen Ausgabeprozess laufen?"""
+        from src.core.vj.bildschirm_profil import angaben_aus_json
+        f = self._fixture(fid)
+        if f is None:
+            return False
+        return angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "").eigener_prozess()
+
+    def ist_prozess(self, fid: int) -> bool:
+        return int(fid) in self._prozesse
+
+    def einschalten(self, fid: int, *, nur_fenster: bool = False):
+        """Ausgabe fuer ``fid`` einschalten (falls noch nicht an): Fenster in
+        der App oder (VJ-12) eigener Ausgabeprozess. ``nur_fenster`` bzw. ein
+        frueherer Rueckfall erzwingt das Fenster in der App."""
         fid = int(fid)
+        if fid in self._prozesse:
+            ausgabe = self._ausgabe()
+            return ausgabe.prozess(fid) if ausgabe is not None else None
+        if (not nur_fenster and fid not in self._fenster and fid not in self._rueckfall
+                and self.prozess_gewuenscht(fid)):
+            p = self._prozess_einschalten(fid)
+            if p is not None:
+                return p
         if fid in self._fenster:
             self._platzieren(self._fenster[fid])
             return self._fenster[fid]
@@ -343,7 +393,87 @@ class BildschirmSteuerung(QObject):
         self.geaendert.emit()
         return f
 
+    def _prozess_einschalten(self, fid: int):
+        fx = self._fixture(fid)
+        ausgabe = self._ausgabe()
+        if fx is None or ausgabe is None or ausgabe.renderer(fid) is None:
+            return None
+        name = self.monitor_von(fid)
+        # Zwei Bildschirme auf demselben Monitor: der zweite nimmt den Weg
+        # ueber das App-Fenster, das dann wartet (nie uebereinander).
+        if name and vollbild_erlaubt() and any(
+                m == name for f2, m in self._prozesse.items() if f2 != fid):
+            return None
+        try:
+            p = ausgabe.prozess_starten(
+                fid, monitor=name, label=getattr(fx, "label", ""),
+                bei_fehlschlag=lambda _p, f=fid: self._fehlschlag_melden(f))
+        except Exception as e:                     # noqa: BLE001
+            self.meldung.emit(f"Ausgabeprozess für {getattr(fx, 'label', fid)} "
+                              f"startet nicht ({e}) — Fenster in der App.")
+            return None
+        if p is None:
+            self.meldung.emit(f"Ausgabeprozess für {getattr(fx, 'label', fid)} "
+                              "startet nicht — Fenster in der App.")
+            return None
+        self._prozesse[fid] = name
+        self._prozess_timer.start()
+        self.geaendert.emit()
+        return p
+
+    def _fehlschlag_melden(self, fid: int) -> None:
+        """Aus dem Waechter-Thread."""
+        try:
+            self._prozess_fehlgeschlagen.emit(int(fid))
+        except RuntimeError:
+            pass
+
+    def _auf_prozess_fehlschlag(self, fid: int) -> None:
+        """Rueckfall: Prozess weg, Fenster in der App (Thread-Weg)."""
+        if fid not in self._prozesse:
+            return
+        self._prozess_aus(fid)
+        fx = self._fixture(fid)
+        self.meldung.emit(f"Ausgabeprozess für {getattr(fx, 'label', fid)} "
+                          "fällt aus — Ausgabe läuft im Fenster der App weiter.")
+        self._rueckfall.add(int(fid))
+        self.einschalten(fid, nur_fenster=True)
+
+    def _prozess_aus(self, fid: int) -> None:
+        self._prozesse.pop(int(fid), None)
+        self._prozess_stand.pop(int(fid), None)
+        ausgabe = self._ausgabe()
+        if ausgabe is not None:
+            ausgabe.prozess_stoppen(int(fid))
+        if not self._prozesse:
+            self._prozess_timer.stop()
+
+    def prozess_status(self, fid: int) -> str:
+        ausgabe = self._ausgabe()
+        if ausgabe is None or int(fid) not in self._prozesse:
+            return ""
+        return ausgabe.prozess_status(int(fid))
+
+    def prozesse_pruefen(self) -> dict[int, str]:
+        """„Ausgabeprozess antwortet“ je Bildschirm; Aenderungen melden."""
+        neu = {fid: self.prozess_status(fid) for fid in list(self._prozesse)}
+        if neu != self._prozess_stand:
+            for fid, z in neu.items():
+                if z == "antwortet nicht" and self._prozess_stand.get(fid) != z:
+                    fx = self._fixture(fid)
+                    self.meldung.emit(
+                        f"Ausgabeprozess {getattr(fx, 'label', fid)} antwortet "
+                        "nicht — wird neu gestartet. Licht läuft weiter.")
+            self._prozess_stand = neu
+            self.geaendert.emit()
+        return neu
+
     def ausschalten(self, fid: int) -> None:
+        self._rueckfall.discard(int(fid))
+        if int(fid) in self._prozesse:
+            self._prozess_aus(int(fid))
+            self.geaendert.emit()
+            return
         f = self._fenster.get(int(fid))
         if f is not None:
             f.schliessen()               # -> _fenster_zu
@@ -358,7 +488,7 @@ class BildschirmSteuerung(QObject):
         return sum(1 for f in self.bildschirme() if self.einschalten(f.fid) is not None)
 
     def alle_aus(self) -> None:
-        for fid in list(self._fenster):
+        for fid in list(self._fenster) + list(self._prozesse):
             self.ausschalten(fid)
 
     def _fenster_zu(self, fid: int) -> None:
@@ -408,6 +538,12 @@ class BildschirmSteuerung(QObject):
             f.zeigen_probelauf()
 
     def status(self, fid: int) -> str:
+        if int(fid) in self._prozesse:
+            z = self.prozess_status(fid)
+            return {"antwortet": "Eigener Prozess — antwortet",
+                    "startet": "Eigener Prozess — startet",
+                    "fehlgeschlagen": "Eigener Prozess — fehlgeschlagen",
+                    }.get(z, "Eigener Prozess — antwortet NICHT (Neustart)")
         f = self._fenster.get(int(fid))
         if f is None:
             return "aus"
@@ -498,10 +634,24 @@ class BildschirmSteuerung(QObject):
     def patch_abgleichen(self) -> None:
         """Fenster entfernter Bildschirme schliessen, Monitorwechsel umsetzen."""
         ausgabe = self._ausgabe()
+        for fid, name in list(self._prozesse.items()):
+            if self._fixture(fid) is None or ausgabe is None or \
+                    ausgabe.renderer(fid) is None:
+                self._prozess_aus(fid)
+            elif ausgabe.prozess(fid) is None:
+                self._prozess_aus(fid)          # Show-Wechsel: neu starten
+                self.einschalten(fid)
+            elif self.monitor_von(fid) != name or not self.prozess_gewuenscht(fid):
+                self._prozess_aus(fid)          # neu: anderer Monitor/Weg
+                self.einschalten(fid)
         for fid, f in list(self._fenster.items()):
             if self._fixture(fid) is None or ausgabe is None or \
                     ausgabe.renderer(fid) is None or f._ausgabe is not ausgabe:
                 f.schliessen()
+            elif (self.prozess_gewuenscht(fid) and fid not in self._rueckfall
+                  and fid not in self._prozesse):
+                f.schliessen()                  # VJ-12: Weg gewechselt
+                self.einschalten(fid)
             elif self.monitor_von(fid) != f.ziel_name:
                 self._platzieren(f)
         self._belegte_nachruecken()
@@ -513,6 +663,9 @@ class BildschirmSteuerung(QObject):
         for f in self.fenster_liste():
             f.schliessen()
         self._fenster.clear()
+        for fid in list(self._prozesse):
+            self._prozess_aus(fid)
+        self._prozess_timer.stop()
         self._versorger_aus()
         cb, self._state_cb = self._state_cb, None
         if cb is not None:

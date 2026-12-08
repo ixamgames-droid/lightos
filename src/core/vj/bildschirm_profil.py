@@ -302,6 +302,10 @@ class BildschirmAngaben:
     #: Standard „Takt“ = naechste Eins) und Ueberblendung in Beats (0 = hart).
     fang: str = "takt"
     ueberblend_beats: float = 0.0
+    #: VJ-12: eigener Ausgabeprozess — "" = Standard
+    #: (:data:`PROZESS_STANDARD`), "an" oder "aus". Leer wird nicht
+    #: gespeichert (alte Shows und alte Versionen sehen keinen Unterschied).
+    prozess: str = ""
 
     def normalisiert(self) -> BildschirmAngaben:
         def zahl(v, d, lo, hi):
@@ -326,17 +330,37 @@ class BildschirmAngaben:
             schrift=str(self.schrift or "")[:80], textfarbe=farbe,
             weiss_grenze=int(round(zahl(self.weiss_grenze, 100, 0, 100))),
             fang=fang_schluessel(self.fang),
-            ueberblend_beats=zahl(self.ueberblend_beats, 0.0, 0.0, 32.0))
+            ueberblend_beats=zahl(self.ueberblend_beats, 0.0, 0.0, 32.0),
+            prozess=prozess_schluessel(self.prozess))
 
     def als_json(self) -> str:
         n = self.normalisiert()
-        return json.dumps({
+        d = {
             "version": 1, "monitor": n.monitor, "breite_m": n.breite_m,
             "hoehe_m": n.hoehe_m, "render_b": n.render_b,
             "render_h": n.render_h, "texte": n.texte, "schrift": n.schrift,
             "textfarbe": n.textfarbe, "weiss_grenze": n.weiss_grenze,
-            "fang": n.fang, "ueberblend_beats": n.ueberblend_beats},
-            ensure_ascii=False, sort_keys=True)
+            "fang": n.fang, "ueberblend_beats": n.ueberblend_beats}
+        if n.prozess:
+            d["prozess"] = n.prozess
+        return json.dumps(d, ensure_ascii=False, sort_keys=True)
+
+    def eigener_prozess(self) -> bool:
+        """VJ-12: laeuft dieser Bildschirm im eigenen Ausgabeprozess?"""
+        p = prozess_schluessel(self.prozess)
+        return PROZESS_STANDARD if not p else p == "an"
+
+
+#: VJ-12: Standard fuer „eigener Ausgabeprozess“ (Angabe leer). Bewusst AUS,
+#: bis das Vollbild im Kindprozess an einem echten Beamer und unter Windows
+#: geprueft ist (Backlog VJ-12, „Offen“). Je Bildschirm umschaltbar.
+PROZESS_STANDARD = False
+
+
+def prozess_schluessel(wert) -> str:
+    """"an" | "aus" | "" (Standard)."""
+    s = str(wert or "").strip().lower()
+    return s if s in ("an", "aus") else ""
 
 
 def fang_schluessel(wert) -> str:
@@ -358,7 +382,7 @@ def angaben_aus_json(text) -> BildschirmAngaben:
     a = BildschirmAngaben()
     for k in ("monitor", "breite_m", "hoehe_m", "render_b", "render_h",
               "texte", "schrift", "textfarbe", "weiss_grenze",
-              "fang", "ueberblend_beats"):
+              "fang", "ueberblend_beats", "prozess"):
         if k in d:
             setattr(a, k, d[k])
     if not isinstance(a.texte, list):

@@ -155,10 +155,19 @@ class BildschirmDialog(QDialog):
             texte = QPushButton("Texte…")
             texte.setToolTip("Die 16 Textplätze dieses Bildschirms bearbeiten.")
             texte.clicked.connect(lambda _=False, f=fid: self._texte(f))
-            for spalte, w in enumerate((name, combo, an, grenze, zustand, texte)):
+            prozess = QCheckBox("eigener Prozess")
+            prozess.setChecked(a.eigener_prozess())
+            prozess.setToolTip(
+                "Rendern und Vollbild dieses Bildschirms in einem eigenen "
+                "Programmteil (Prozess): hängt oder stürzt er ab, läuft das "
+                "Licht ungestört weiter und das Bild ist nach unter 2 s "
+                "zurück. Aus = wie bisher im Fenster der App.")
+            prozess.toggled.connect(lambda ein, f=fid: self._prozess_gesetzt(f, ein))
+            for spalte, w in enumerate((name, combo, an, grenze, zustand, texte, prozess)):
                 self._raster.addWidget(w, zeile, spalte)
             self._zeilen[fid] = {"combo": combo, "an": an, "grenze": grenze,
-                                 "zustand": zustand, "texte": texte}
+                                 "zustand": zustand, "texte": texte,
+                                 "prozess": prozess}
         self._warnung_auffrischen()
         self._touch_groessen(self)
         if self._fokus_fid in self._zeilen:
@@ -222,6 +231,14 @@ class BildschirmDialog(QDialog):
             self._steuerung.patch_abgleichen()
         self._status_auffrischen()
         self._warnung_auffrischen()
+
+    def _prozess_gesetzt(self, fid: int, ein: bool) -> None:
+        """VJ-12: eigener Ausgabeprozess an/aus; eine laufende Ausgabe
+        wechselt sofort den Weg."""
+        self._speichern(fid, prozess="an" if ein else "aus")
+        if self._steuerung is not None:
+            self._steuerung.patch_abgleichen()
+        self._status_auffrischen()
 
     def _grenze_gesetzt(self, fid: int, wert: int) -> None:
         self._speichern(fid, weiss_grenze=int(wert))

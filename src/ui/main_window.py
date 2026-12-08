@@ -4752,6 +4752,8 @@ class MainWindow(QMainWindow):
         if st is None:
             from src.ui.vj.bildschirm_fenster import BildschirmSteuerung
             st = self._vj_steuerung = BildschirmSteuerung(self._state, self)
+            # VJ-12: „Ausgabeprozess antwortet nicht“ / Rueckfall melden.
+            st.meldung.connect(lambda text: self.statusBar().showMessage(text, 10000))
         return st
 
     def vj_schwarz_umschalten(self, *_a) -> bool:
