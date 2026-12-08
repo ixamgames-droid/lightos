@@ -175,6 +175,13 @@ class Renderer:
             except Exception:
                 bank = None
         beat = self.takt.position()
+        if plan.vorlauf_s > 0:
+            # VJ-17: Web-Bildschirm rechnet um seine Latenz voraus (nur die
+            # Phase; Werte, Schwarz und Master bleiben die aktuellen).
+            try:
+                beat += plan.vorlauf_s * max(0.0, float(self.takt.bpm)) / 60.0
+            except (TypeError, ValueError):
+                pass
         eingefroren = getattr(self.takt, "modus", "") == "freeze"
         with self._lock:
             alt = self._bild

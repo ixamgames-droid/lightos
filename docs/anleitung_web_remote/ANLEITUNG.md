@@ -409,6 +409,16 @@ ausschalten, Port 5000 **nie** ins Internet weiterleiten, bei Verdacht
 
 ---
 
+### Web-Bildschirm: ein Gerät nur zum Anzeigen
+
+Ein Tablet, Smart-TV oder Laptop am Beamer kann auch **Bildschirm** sein statt
+Fernbedienung: es zeigt das Bild eines Bildschirms aus dem Patch und steuert
+nichts. Gekoppelt wird es im Dialog **Bildschirme (VJ)** über **Web…** mit
+einem eigenen QR-Code und einem eigenen **Bildschirm-Schlüssel**. Dieser
+Schlüssel öffnet die Handy-Konsole nicht; **Schlüssel erneuern** macht auch ihn
+ungültig. Mehr dazu in
+[Ausgabe einrichten → Web-Bildschirm](../anleitung_ausgabe_einrichten/ANLEITUNG.md#web-bildschirm-ein-gerät-mit-browser-als-bildschirm).
+
 ## 6. Erweitert: feste Fernbedienung und Roh-DMX
 
 Die **feste Fernbedienung** ist die ältere Seite **„⚡ LightOS Remote"**: GO/BACK/
