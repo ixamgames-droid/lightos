@@ -15,7 +15,7 @@ Jeder Druck setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Over
 
 Normale und Toggle-Kacheln starten beim **Loslassen** (Tipp), wie im Visual Deck. **Langes Drücken mit dem Finger** auf eine solche Kachel öffnet das Menü **Bearbeiten** (öffnet den Clip im VJ-Editor) – der Clip startet dabei nicht. Mit der Maus: Rechtsklick. Gate-Kacheln bleiben Halte-Tasten (kein Menü).
 
-Im **Bearbeiten-Modus** startet nichts; Ziehen verschiebt und skaliert das Element. Mit **Touch-Lock** ist es gesperrt (auch kein Menü). Im Touch-Modus sind Kacheln und Knöpfe mindestens 44 px groß.
+Im **Bearbeiten-Modus** startet nichts; Ziehen verschiebt und skaliert das Element. Mit **Touch-Lock** ist es gesperrt (auch kein Menü); im **Kiosk** gibt es ebenfalls kein Menü „Bearbeiten“ – Tippen startet weiter. Im Touch-Modus sind Kacheln und Knöpfe mindestens 44 px groß.
 
 ## Einstellungen
 

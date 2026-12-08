@@ -170,6 +170,27 @@ class SpeichernTest(_Basis):
         self.assertEqual((pr["vj_clip"], pr["vj_clip#1"], pr["vj_clip#2"],
                           pr["vj_clip#3"]), (1, 2, 1, 2), "j mod n")
 
+    def test_leerer_bereich_behaelt_seinen_platz(self):
+        """Pruefung VJ-19: B1 und B3 belegt, B2 leer — B3 darf nicht auf B2
+        rutschen."""
+        self.state.set_programmer_value(self.fid, "vj_clip", 1)
+        self.state.set_programmer_value(self.fid, "vj_clip#2", 2)
+        z = P.ziele(self.state, [self.fid])
+        p = P.aus_programmer(self.state, "Luecke", z, ["clip"])
+        self.assertEqual(p.values, {"vj_clip@0": 1, "vj_clip@2": 2})
+        self.state.clear_programmer()
+        P.anwenden(self.state, p, z)
+        pr = self._prog()
+        self.assertEqual((pr.get("vj_clip"), pr.get("vj_clip#2")), (1, 2))
+        self.assertNotIn("vj_clip#1", pr, "leerer Bereich bleibt leer")
+
+    def test_platz_verschieben_zieht_bereichs_palette_mit(self):
+        """Pruefung VJ-19: Clip auf anderen Platz -> auch ``vj_clip@i``."""
+        P.speichern(Palette("Z", PaletteType.SCREEN,
+                            {"vj_clip@0": 1, "vj_clip@1": 2}))
+        clipbank.verschieben(self.state, 1, 7)
+        self.assertEqual(P.finden("Z").values, {"vj_clip@0": 7, "vj_clip@1": 2})
+
     def test_nichts_zu_speichern(self):
         self.assertIsNone(P.aus_programmer(self.state, "leer", [(self.fid, 0)]))
 
@@ -336,6 +357,29 @@ class TasteTest(_Basis):
         self.assertTrue(sicht[id(combo)])
         self.assertTrue(sicht[id(s["vj_sofort_cb"])])
         self.assertFalse(sicht[id(s["vj_platz_spin"])])
+
+    def test_umbenennen_zieht_taste_mit(self):
+        """Pruefung VJ-19: Umbenennen in der Paletten-Ansicht zieht die
+        VC-Taste mit (wie bei Laser-Paletten); Loeschen laesst die Taste
+        ohne Fehler wirkungslos."""
+        from PySide6.QtWidgets import QInputDialog
+        from src.ui.views.palette_view import PalettePage
+        pal = P.speichern(Palette("Alt", PaletteType.SCREEN, {"vj_clip": 1}))
+        b = self._taste(A.VJ_PALETTE, vj_palette="Alt")
+        andere = self._taste(A.VJ_CLIP)
+        seite = PalettePage(PaletteType.ALL, get_palette_manager())
+        self.addCleanup(destroy_widget, seite)
+        with mock.patch.object(QInputDialog, "getText", return_value=("Neu", True)):
+            seite._rename(pal)
+        self.assertEqual((b.vj_palette, andere.vj_palette), ("Neu", ""))
+        b._trigger(True)
+        b._trigger(False)
+        self.assertEqual(self._prog().get("vj_clip"), 1)
+        self.state.clear_programmer()
+        get_palette_manager().remove(pal)
+        b._trigger(True)
+        b._trigger(False)
+        self.assertNotIn("vj_clip", self._prog())
 
     def test_handy(self):
         from src.ui.virtualconsole import vc_fernbedienung as vf
@@ -588,6 +632,25 @@ class LauncherLangdruckTest(_Basis):
         self.assertFalse(k.lang_druck_menue_erlaubt(), "Bearbeiten-Modus: Widget ziehen")
         la.set_edit_mode(False)
         self.assertTrue(k.lang_druck_menue_erlaubt())
+
+    def test_kiosk_ohne_menue(self):
+        """Pruefung VJ-19: im Kiosk (UI-96) kein Weg in den Editor — weder
+        Finger noch Rechtsklick; der Tipp startet weiter."""
+        from PySide6.QtGui import QContextMenuEvent
+        from src.ui import ziehen_scrollen as zs
+        c, la, menues = self._vc()
+        c.set_kiosk(True)
+        self.addCleanup(c.set_kiosk, False)
+        k = la.kacheln()[1]
+        self.assertFalse(zs.lang_druck_menue_moeglich(k))
+        QApplication.sendEvent(k, QContextMenuEvent(
+            QContextMenuEvent.Reason.Mouse, QPoint(5, 5), k.mapToGlobal(QPoint(5, 5))))
+        self.assertEqual(menues, [])
+        with mock.patch("src.ui.vj.editor_view.oeffnen") as oeffnen:
+            la.clip_bearbeiten(2)
+            oeffnen.assert_not_called()
+        self._finger(k, 0.05)
+        self.assertTrue(_warte_bis(lambda: self._wert() == 2))
 
     def test_rechtsklick_maus(self):
         from PySide6.QtGui import QContextMenuEvent

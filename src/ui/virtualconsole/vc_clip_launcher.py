@@ -284,9 +284,11 @@ class VCClipLauncher(VCWidget):
         self.anzeige_auffrischen()
 
     def _menue_gesperrt(self) -> bool:
-        """Kein Kachel-Menue im Bearbeiten-Modus (dort zieht man das Widget)
-        und bei Touch-Sperre (Display-only)."""
-        return bool(self._edit_mode) or bool(VCWidget.input_locked)
+        """Kein Kachel-Menue im Bearbeiten-Modus (dort zieht man das Widget),
+        bei Touch-Sperre (Display-only) und im Kiosk (UI-96: kein Weg in
+        Eigenschaften/Editor)."""
+        return (bool(self._edit_mode) or bool(VCWidget.input_locked)
+                or self._kiosk_active())
 
     def clip_bearbeiten(self, platz: int | None = None) -> None:
         """Menue „Bearbeiten“: den Clip des Platzes im VJ-Editor oeffnen."""

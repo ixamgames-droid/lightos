@@ -155,11 +155,12 @@ def werte_als_palette(bereichs_werte: list[dict]) -> dict[str, int]:
     """Bereichs-Werte -> ``Palette.values`` (gleich -> einfache Schluessel)."""
     teile = [{a: int(v) for a, v in w.items() if a in ATTRIBUTE}
              for w in bereichs_werte]
-    teile = [t for t in teile if t] or []
-    if not teile:
+    voll = [t for t in teile if t]
+    if not voll:
         return {}
-    if all(t == teile[0] for t in teile):
-        return dict(teile[0])
+    if all(t == voll[0] for t in voll):
+        return dict(voll[0])
+    # Leere Bereiche behalten ihren Index (sonst rutschte B3 auf B2).
     return {f"{a}@{i}": v for i, t in enumerate(teile) for a, v in t.items()}
 
 
@@ -180,7 +181,8 @@ def bereichs_werte(palette) -> list[dict[str, int]]:
         elif idx.isdigit():
             je.setdefault(int(idx), {})[attr] = wert
     if je:
-        return [dict(einfach, **je[i]) for i in sorted(je)]
+        # Luecken (Bereich ohne Werte) bleiben als leerer Bereich stehen.
+        return [dict(einfach, **je.get(i, {})) for i in range(max(je) + 1)]
     return [einfach] if einfach else []
 
 

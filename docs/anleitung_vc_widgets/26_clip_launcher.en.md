@@ -13,7 +13,7 @@ The clip launcher works with screens in **clip mode** ("2 × 2 Clip" etc.). Each
 
 Every press only sets programmer values on the screen ("Clip"/"Overlay" channels of the areas). **BLACKOUT**, grand master and **screen black** therefore always win. Master and area dimmers stay separate controls.
 
-Normal and toggle tiles start on **release** (tap), like in the Visual Deck. A **long finger press** on such a tile opens the menu **Bearbeiten** (edit: opens the clip in the VJ editor) without starting the clip; with the mouse, right-click. Gate tiles stay hold buttons (no menu); with touch lock there is no menu.
+Normal and toggle tiles start on **release** (tap), like in the Visual Deck. A **long finger press** on such a tile opens the menu **Bearbeiten** (edit: opens the clip in the VJ editor) without starting the clip; with the mouse, right-click. Gate tiles stay hold buttons (no menu); with touch lock or in kiosk mode there is no menu (tapping still starts clips).
 
 In **edit mode** nothing starts; dragging moves and resizes the element. **Touch lock** blocks it. In touch mode tiles and buttons are at least 44 px.
 
