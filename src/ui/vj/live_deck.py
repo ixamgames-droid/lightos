@@ -85,10 +85,16 @@ class KachelKnopf(QAbstractButton):
     ``losgelassen`` fuer Gate-Kacheln, ``clicked`` fuer den Tipp.
 
     VJ-8: Rechtsklick -> Menue „Bearbeiten“ (Signal ``bearbeiten`` mit dem
-    Platz). Am Finger oeffnet langes Druecken KEIN Menue: die Kachel
-    reagiert auf ``pressed`` (Gate) und gilt fuer ``ziehen_scrollen`` als
-    Halte-Taste — ein lang gehaltener Clip startet also wie bisher
-    (Live-Sicherheit). Am Finger fuehrt „✎ Editor“ in den Editor."""
+    Platz). VJ-18: am Finger oeffnet langes Druecken dasselbe Menue — nur
+    bei Tipp-Kacheln (normal/toggle). Ihr Start haengt an ``clicked``; nach
+    dem Menue loest ``ziehen_scrollen`` den Druck ohne ``clicked``, der Clip
+    startet also NICHT. Ein kurzer Tipp startet wie bisher. Gate-Kacheln
+    reagieren schon auf ``pressed`` und bleiben Halte-Tasten
+    (:meth:`halte_taste`): Halten ist dort das Gate, kein Menue — Bearbeiten
+    per Rechtsklick oder „✎ Editor“. Im Party-Modus gibt es kein Menue,
+    weder am Finger noch per Rechtsklick (Live-Schutz: grosse Kacheln, nur
+    spielen; ein versehentliches Menue mitten in der Show soll nicht
+    aufgehen). Bearbeiten: Party-Modus aus, dann Rechtsklick/„✎ Editor“."""
 
     bearbeiten = Signal(int)
 
@@ -101,10 +107,12 @@ class KachelKnopf(QAbstractButton):
         self.laeuft = False
         self.anteil: float | None = None      # Countdown 0..1 (None = keiner)
         self.rest: float | None = None
+        self.party = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.groesse(False)
 
     def groesse(self, party: bool) -> None:
+        self.party = bool(party)
         g = KACHEL_PARTY if party else KACHEL
         self.setMinimumSize(g)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
@@ -143,7 +151,14 @@ class KachelKnopf(QAbstractButton):
 
     def lang_druck_menue_erlaubt(self) -> bool:
         k = self.kachel
-        return k is not None and k.trigger != "gate"
+        return k is not None and k.trigger != "gate" and not self.party
+
+    def halte_taste(self) -> bool:
+        """Fuer ``ziehen_scrollen``: nur eine Gate-Kachel ist eine Halte-Taste
+        (``pressed`` startet dort sofort). Tipp-Kacheln starten erst mit
+        ``clicked`` — langes Druecken darf dort das Menue oeffnen (VJ-18)."""
+        k = self.kachel
+        return k is not None and k.trigger == "gate"
 
     def menue_aktionen(self, menue: QMenu) -> None:
         k = self.kachel
@@ -159,6 +174,9 @@ class KachelKnopf(QAbstractButton):
     @abbau_still
     def contextMenuEvent(self, ev):  # noqa: N802
         if self.kachel is None:
+            return
+        if self.party:
+            ev.accept()         # VJ-18: Party-Modus = nur spielen, kein Menue
             return
         menue = QMenu(self)
         self.menue_aktionen(menue)
