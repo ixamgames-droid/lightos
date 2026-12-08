@@ -242,7 +242,7 @@ die Zielgroesse nach RGB umrechnen (`reformat`, AREA).
 
 Import (Hash, Kopie, Proxy, Sprite, Thumbnail) des 4-s-Videos: 2,9 s.
 Folgerung: Abspielen geht auch aus dem Original fluessig (ein Leser-Thread
-je Ebene, Puffer 12 Bilder); **Springen** (Neustart je Takt, Strecken mit
+je Ebene, Puffer 12 Bilder, bei 4K-Bereichen nach Speicherbudget kleiner); **Springen** (Neustart je Takt, Strecken mit
 Schleife, Vorladen) ist nur auf dem Proxy billig — darum laeuft jede Ausgabe
 bis 720p Hoehe vom Proxy, groessere vom Original. 4K nicht gemessen.
 

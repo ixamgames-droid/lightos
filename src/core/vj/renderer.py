@@ -196,9 +196,18 @@ class Renderer:
                                     spektrum=spektrum, pegel=pegel,
                                     bank=bank, weiss=weiss)
         with self._lock:
-            if gen != self._generation or comp is not self._compositor:
-                return self._bild          # Show-Wechsel waehrend des Rechnens
-            bild = self._ablegen(pixel, schwarz=bool(schwarz))
+            verwaist = comp is not self._compositor
+            veraltet = gen != self._generation or verwaist
+            # Show-Wechsel waehrend des Rechnens: das abgelegte Bild bleibt.
+            bild = self._bild if veraltet else self._ablegen(pixel, schwarz=bool(schwarz))
+        if verwaist:
+            # Nachbesserung VJ-6: der GUI-Thread hat diesen Compositor schon
+            # geschlossen, waehrend hier noch gerechnet wurde — dabei neu
+            # gestartete Video-Leser (und ein 4K-Platz) wuerden sonst liegen
+            # bleiben. Erneut schliessen ist harmlos.
+            comp.schliessen()
+        if veraltet:
+            return bild
         self.renderzeit = time.perf_counter() - t0
         return bild
 

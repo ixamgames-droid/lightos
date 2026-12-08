@@ -260,13 +260,7 @@ class LeserTest(_Basis):
         self.assertEqual(bild.shape, (50, 200, 3))
 
     def test_vier_k_nur_eines_je_ausgabe(self):
-        meta = os.path.join(medien.ordner_von(self.info.hash), medien.META_DATEI)
-        alt = open(meta, encoding="utf-8").read()
-        self.addCleanup(lambda: open(meta, "w", encoding="utf-8").write(alt))
-        d = json.loads(alt)
-        d.update(breite=3840, hoehe=2160)
-        with open(meta, "w", encoding="utf-8") as f:
-            json.dump(d, f)
+        NachbesserungTest._vier_k_meta(self)
         a, b = video.VideoErzeuger(), video.VideoErzeuger()
         self.addCleanup(a.schliessen)
         self.addCleanup(b.schliessen)
@@ -299,7 +293,22 @@ class CompositorTest(_Basis):
                 return leser is not None and leser.hat(0.0)
         return False
 
+    def _langsamer_start(self):
+        """Nachbesserung: Dekodieranfang realistisch verzoegern (Oeffnen und
+        Springen in einer grossen Datei ~165 ms, siehe Messung) — sonst ist
+        das winzige Testvideo manchmal schneller dekodiert als der Render-Takt
+        nachschaut, und die Gegenprobe wackelt unter Last."""
+        echt = video.BildschirmLeser._lauf
+
+        def langsam(selbst):
+            time.sleep(0.2)
+            return echt(selbst)
+        p = mock.patch.object(video.BildschirmLeser, "_lauf", langsam)
+        p.start()
+        self.addCleanup(p.stop)
+
     def test_wechsel_auf_fang_ohne_schwarzen_frame(self):
+        self._langsamer_start()
         comp, bank = self._comp()
         comp.bild(_werte(1), 0.0, zeit=0.0, bank=bank)
         beat = 1.0
@@ -317,6 +326,7 @@ class CompositorTest(_Basis):
         self.assertLessEqual(bild_nr(bild), 1)
 
     def test_gegenprobe_ohne_vorladen_waere_es_schwarz(self):
+        self._langsamer_start()
         comp, bank = self._comp()
         with mock.patch.object(Compositor, "_vorladen", lambda *a, **k: None):
             comp.bild(_werte(1), 0.0, zeit=0.0, bank=bank)
@@ -596,3 +606,133 @@ class KindprozessTest(_Basis):
         zeile = next(z for z in erg.stdout.splitlines() if z.startswith("BILD"))
         nr = int(zeile.split()[1])
         self.assertLessEqual(abs(nr - BILDER // 2), 1, zeile)     # Beat 8 von 16 = Mitte
+
+
+# ── Nachbesserung nach Pruefung ────────────────────────────────────────────
+
+class NachbesserungTest(_Basis):
+    """Funde der adversarialen Pruefung (jeweils ohne Fix rot)."""
+
+    def _vier_k_meta(self):
+        meta = os.path.join(medien.ordner_von(self.info.hash), medien.META_DATEI)
+        with open(meta, encoding="utf-8") as f:
+            alt = f.read()
+
+        def zurueck():
+            with open(meta, "w", encoding="utf-8") as f:
+                f.write(alt)
+        self.addCleanup(zurueck)
+        d = json.loads(alt)
+        d.update(breite=3840, hoehe=2160)
+        with open(meta, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+
+    def test_halten_bei_100_prozent_ist_das_letzte_bild(self):
+        dauer = BILDER / FPS
+        t = video.medienzeit("halten", 3.0, dauer, halten_bei=1.0)
+        self.assertGreater(t, dauer * 0.99, "100 % zeigte das erste Bild")
+        self.assertLess(t, dauer)
+
+    def test_puffer_bei_4k_bereich_im_speicherbudget(self):
+        with mock.patch.object(video.BildschirmLeser, "_starten", lambda self: None):
+            gross = video.BildschirmLeser("x", 3840, 2160, 25.0)
+            klein = video.BildschirmLeser("x", 1920, 1080, 25.0)
+        self.addCleanup(gross.stoppen, 0)
+        self.addCleanup(klein.stoppen, 0)
+        je_bild = 3840 * 2160 * 3
+        # behalten: Kopf + Fenster w-2 .. w+puffer
+        hoechstens = (gross.kopf_n + gross.puffer_n + 3) * je_bild
+        self.assertLessEqual(hoechstens, 220 * 1024 * 1024)
+        self.assertGreaterEqual(gross.puffer_n, 2)
+        self.assertEqual((klein.puffer_n, klein.kopf_n),
+                         (video.PUFFER_BILDER, video.KOPF_BILDER), "1080p unveraendert")
+
+    def test_vier_k_platz_wechselt_nach_dem_fang_aufs_original(self):
+        self._vier_k_meta()
+        a, b = video.VideoErzeuger(), video.VideoErzeuger()
+        self.addCleanup(a.schliessen)
+        self.addCleanup(b.schliessen)
+        a.bild(self.info.hash, 1920, 1080, 0.0, 0.0, {})
+        b.bild(self.info.hash, 1920, 1080, 0.0, 0.0, {})
+        self.assertIn("backen", b.hinweis)
+        a.schliessen()                     # alter Clip nach dem Fang abgebaut
+        with mock.patch.object(video, "QUELLE_PRUEFEN_S", 0.0):
+            b.bild(self.info.hash, 1920, 1080, 0.0, 0.0, {})
+        leser = b._b or b._a
+        self.assertEqual(b.hinweis, "")
+        self.assertFalse(leser.pfad.endswith(medien.PROXY_DATEI),
+                         "bleibt nach dem Fang dauerhaft auf dem Proxy")
+
+    def test_verworfener_4k_besitzer_blockiert_nicht(self):
+        import gc
+        self._vier_k_meta()
+        a = video.VideoErzeuger()
+        a.bild(self.info.hash, 1920, 1080, 0.0, 0.0, {})
+        self.assertEqual(a.hinweis, "")
+        for l_ in (a._a, a._b):
+            if l_ is not None:
+                l_.stoppen(1.0)
+        del a, l_
+        gc.collect()
+        b = video.VideoErzeuger()
+        self.addCleanup(b.schliessen)
+        b.bild(self.info.hash, 1920, 1080, 0.0, 0.0, {})
+        self.assertEqual(b.hinweis, "", "toter Besitzer haelt den 4K-Platz")
+
+    def test_geschlossener_erzeuger_startet_keinen_leser(self):
+        e = video.VideoErzeuger()
+        e.schliessen()
+        self.assertIsNone(e.bild(self.info.hash, 64, 36, 0.0, 0.0, {}))
+        self.assertEqual(video.laufende(), 0)
+
+    def test_show_wechsel_waehrend_des_rechnens_laesst_keinen_leser_liegen(self):
+        from types import SimpleNamespace
+        from src.core.vj.renderer import Renderer
+        plan = _plan("aus")
+        bank = _bank(p2=videoclip(self.info.hash, zeitmodus="strecken"))
+        takt = SimpleNamespace(position=lambda: 0.0, modus="bus")
+        r = Renderer(plan, lambda _p: (bytes(512), False, 1.0), takt=takt,
+                     uhr=lambda: 0.0, bank=lambda: bank)
+        self.addCleanup(r.stoppen)
+        comp = r._compositor
+
+        def rechnen(_frame, beat, **_k):
+            r.show_wechsel(1)                     # GUI-Thread schliesst jetzt
+            return comp.bild(_werte(2), beat, zeit=0.0, bank=bank)   # rechnet weiter
+        comp.bild_aus_frame = rechnen
+        r.bild_rechnen()
+        self.assertTrue(_warte(lambda: video.laufende() == 0, 3.0),
+                        "Leser des verworfenen Compositors laeuft weiter")
+
+    def test_abbruch_greift_schon_beim_kopieren(self):
+        quelle = os.path.join(self.tmp, "gross.bin")
+        with open(quelle, "wb") as f:
+            f.write(b"\0" * (12 << 20))
+        ziel = os.path.join(self.tmp, "gross_kopie.bin")
+        aufrufe = []
+
+        def abbruch():
+            aufrufe.append(1)
+            return len(aufrufe) > 1          # nach dem ersten Stueck
+        with self.assertRaises(medien.Abgebrochen):
+            medien._kopieren(quelle, ziel, None, abbruch)
+        self.assertLess(os.path.getsize(ziel), 12 << 20)
+
+    def test_kaputte_stelle_startet_den_leser_nicht_endlos_neu(self):
+        starts = []
+
+        def kaputt(selbst):
+            starts.append(1)
+            selbst._zuletzt = np.zeros((36, 64, 3), np.uint8)   # schon etwas gezeigt
+            raise av.error.InvalidDataError(1094995529, "kaputt")
+        with mock.patch.object(video.BildschirmLeser, "_lauf", kaputt):
+            leser = video.BildschirmLeser(self.info_pfad(), 64, 36, FPS, BILDER)
+            self.addCleanup(leser.stoppen, 1.0)
+            for _ in range(200):
+                leser.bild(0.0)
+                time.sleep(0.002)
+        self.assertLessEqual(len(starts), video.FEHLER_HOECHSTENS + 1)
+        self.assertIn("nicht lesbar", leser.meldung)
+
+    def info_pfad(self):
+        return medien.proxy_pfad(self.info.hash)

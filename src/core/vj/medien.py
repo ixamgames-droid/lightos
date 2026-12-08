@@ -213,6 +213,26 @@ def sha256_datei(pfad: str, fortschritt=None, abbruch=None) -> str:
 
 # ── Import ─────────────────────────────────────────────────────────────────
 
+def _kopieren(quelle: str, ziel: str, fortschritt=None, abbruch=None) -> None:
+    """Nachbesserung VJ-6: Kopie in Stuecken — ein Abbruch greift auch bei
+    einer mehrere GB grossen 4K-Datei sofort (sonst haengt „Abbrechen“ bzw.
+    das Schliessen des Dialogs bis die Kopie durch ist)."""
+    gesamt = max(1, os.path.getsize(quelle))
+    kopiert = 0
+    with open(quelle, "rb") as ein, open(ziel, "wb") as aus:
+        while True:
+            if abbruch is not None and abbruch():
+                raise Abgebrochen()
+            stueck = ein.read(4 << 20)
+            if not stueck:
+                break
+            aus.write(stueck)
+            kopiert += len(stueck)
+            if fortschritt is not None:
+                fortschritt(kopiert / gesamt)
+    shutil.copystat(quelle, ziel)
+
+
 def _bild_np(frame, b: int, h: int, np):
     """Frame -> RGB (h, b, 3), fuellend beschnitten (kein Rand)."""
     w0, h0 = frame.width, frame.height
@@ -277,7 +297,8 @@ def importieren(pfad: str, fortschritt=None, abbruch=None) -> MedienInfo:
 
 def _verarbeiten(av, pfad, h, name, endung, arbeit, melde, abbruch) -> MedienInfo:
     import numpy as np
-    shutil.copyfile(pfad, os.path.join(arbeit, "original" + endung))
+    _kopieren(pfad, os.path.join(arbeit, "original" + endung),
+              lambda x: melde(0.1 + 0.05 * x), abbruch)
     melde(0.15)
     try:
         ein = av.open(pfad)

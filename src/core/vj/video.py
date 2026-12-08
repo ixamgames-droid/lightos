@@ -46,7 +46,15 @@ ZEITMODUS_NAMEN = {"echtzeit": "Echtzeit", "strecken": "Strecken (Länge auf N B
 STANDARD_BEATS = {"strecken": 16.0, "neustart": 4.0}
 PUFFER_BILDER = 12
 KOPF_BILDER = 6
+#: Nachbesserung VJ-6: Speicher je Leser begrenzt. Bei 4K-Bereichen (25 MB je
+#: Bild) wuerden 12 + 6 + 3 Bilder ~520 MB je Leser belegen — mit A/B-Slot und
+#: Vorladen ein Vielfaches. Puffer und Kopf schrumpfen dann auf dieses Budget.
+PUFFER_BYTES = 160 * 1024 * 1024
 LEERLAUF_S = 10.0
+#: So oft prueft ein Erzeuger seine Quelle neu (4K-Platz frei? Datei da?).
+QUELLE_PRUEFEN_S = 1.0
+#: So oft darf ein Leser an einer kaputten Datei scheitern, bevor er aufgibt.
+FEHLER_HOECHSTENS = 3
 FEHLT = "Video fehlt: {name} — Datei nicht im Medien-Ordner (Ebene bleibt schwarz)."
 VIER_K_HINWEIS = ("Nur ein 4K-Video je Ausgabe live — dieses läuft als 720p-Proxy; "
                   "für volle Auflösung backen (VJ-15).")
@@ -73,6 +81,8 @@ def medienzeit(modus: str, beat: float, dauer: float, *, zeit_beats=None,
     tempo = max(0.0, _zahl(tempo, 1.0))
     if modus == "halten":
         t = max(0.0, min(1.0, _zahl(halten_bei, 0.0))) * dauer
+        # Nachbesserung VJ-6: 100 % = letztes Bild (nicht per Modulo das erste).
+        return min(t, dauer * (1.0 - 1e-9))
     elif modus == "strecken":
         n = max(0.25, _zahl(zeit_beats, STANDARD_BEATS["strecken"]))
         t = (beat % n) / n * dauer
@@ -87,21 +97,24 @@ def medienzeit(modus: str, beat: float, dauer: float, *, zeit_beats=None,
 
 # ── 4K-Grenze je Ausgabe (Render-Thread) ────────────────────────────────────
 _vier_k_lock = threading.Lock()
-_vier_k: dict[int, object] = {}
+#: Ausgabe -> schwache Referenz auf den Besitzer (Nachbesserung VJ-6: ein
+#: verworfener, nie geschlossener Erzeuger blockiert den Platz nicht ewig).
+_vier_k: dict[int, "weakref.ref"] = {}
 
 
 def _vier_k_belegen(besitzer, ausgabe: int) -> bool:
     with _vier_k_lock:
-        alt = _vier_k.get(ausgabe)
+        ref = _vier_k.get(ausgabe)
+        alt = ref() if ref is not None else None
         if alt is None or alt is besitzer or getattr(alt, "beendet", False):
-            _vier_k[ausgabe] = besitzer
+            _vier_k[ausgabe] = weakref.ref(besitzer)
             return True
         return False
 
 
 def _vier_k_freigeben(besitzer) -> None:
     with _vier_k_lock:
-        for k in [k for k, v in _vier_k.items() if v is besitzer]:
+        for k in [k for k, v in _vier_k.items() if v() is besitzer or v() is None]:
             del _vier_k[k]
 
 
@@ -132,11 +145,17 @@ class BildschirmLeser:
         self.breite, self.hoehe = max(1, int(breite)), max(1, int(hoehe))
         self.fps = fps if fps > 0 else 25.0
         self.bilder = int(bilder) if bilder > 0 else 0   # 0 = unbekannt
+        # Nachbesserung VJ-6: Puffer in Bildern nach Speicherbudget.
+        je_bild = self.breite * self.hoehe * 3
+        platz = max(4, PUFFER_BYTES // max(1, je_bild))
+        self.puffer_n = max(2, min(PUFFER_BILDER, platz * 2 // 3))
+        self.kopf_n = max(1, min(KOPF_BILDER, platz - self.puffer_n - 3))
         self.meldung = ""
         self.beendet = False
         self.dekodiert = 0
         self.dekodier_s = 0.0
         self.spruenge = 0
+        self._fehler = 0
         self._lock = threading.Lock()
         self._wecker = threading.Event()
         self._puffer: dict[int, np.ndarray] = {}
@@ -216,7 +235,11 @@ class BildschirmLeser:
         try:
             self._lauf()
         except Exception as exc:  # Schutz: ein Dekoderfehler reisst nie die App
-            if self._zuletzt is None:
+            # Nachbesserung VJ-6: eine kaputte Stelle mitten in der Datei
+            # startete den Thread sonst bei jedem Abruf neu (Oeffnen, Springen,
+            # Absturz …). Nach FEHLER_HOECHSTENS Laeufen bleibt er aus.
+            self._fehler += 1
+            if self._zuletzt is None or self._fehler >= FEHLER_HOECHSTENS:
                 self.meldung = f"Video nicht lesbar: {self.name} ({str(exc)[:100]})"
 
     def _lauf(self) -> None:
@@ -244,7 +267,7 @@ class BildschirmLeser:
                     # Abruf startet neu, ohne schwarzes Bild am Anfang).
                     with self._lock:
                         self._puffer = {k: v for k, v in self._puffer.items()
-                                        if k < KOPF_BILDER}
+                                        if k < self.kopf_n}
                     return
                 w = self._wunsch
                 fehlt = self._erster_fehlender(w)
@@ -253,7 +276,7 @@ class BildschirmLeser:
                     self._wecker.clear()
                     continue
                 if quelle is None or (pos is not None
-                                      and not (pos < fehlt <= pos + PUFFER_BILDER)):
+                                      and not (pos < fehlt <= pos + self.puffer_n)):
                     ziel_s = fehlt / self.fps
                     if fehlt > 0 or not frisch:
                         c.seek(max(0, int((ziel_s + null - 0.5 / self.fps) / tb)),
@@ -297,19 +320,19 @@ class BildschirmLeser:
         """Erster Index im Fenster ``w .. w+PUFFER`` (und Kopf), der fehlt."""
         n = self.bilder
         with self._lock:
-            for k in range(w, w + PUFFER_BILDER):
+            for k in range(w, w + self.puffer_n):
                 kk = k % n if n else k
                 if kk not in self._puffer:
                     return kk
-            for k in range(min(KOPF_BILDER, n or KOPF_BILDER)):
+            for k in range(min(self.kopf_n, n or self.kopf_n)):
                 if k not in self._puffer:
                     return k
         return None
 
     def _ausduennen_gesperrt(self) -> None:
         w, n = self._wunsch, self.bilder
-        behalten = {k for k in range(min(KOPF_BILDER, n or KOPF_BILDER))}
-        for k in range(w - 2, w + PUFFER_BILDER + 1):
+        behalten = {k for k in range(min(self.kopf_n, n or self.kopf_n))}
+        for k in range(w - 2, w + self.puffer_n + 1):
             behalten.add(k % n if n else k)
         for k in [k for k in self._puffer if k not in behalten]:
             del self._puffer[k]
@@ -334,6 +357,8 @@ class VideoErzeuger:
     def __init__(self):
         self.meldung = ""
         self.hinweis = ""
+        self.beendet = False
+        self._quelle_cache = None   # ((h, b, hh), zeitpunkt, (pfad, info, hinweis))
         self._a: BildschirmLeser | None = None     # sichtbar
         self._b: BildschirmLeser | None = None     # wird vorbereitet
         self._a_key = None
@@ -354,17 +379,29 @@ class VideoErzeuger:
             pfad = proxy
         elif info.ist_4k and not _vier_k_belegen(self, threading.get_ident()):
             pfad, hinweis = proxy, VIER_K_HINWEIS
+        if not (info.ist_4k and pfad is not None and pfad == orig):
+            # Nachbesserung VJ-6: kein 4K-Original (mehr) -> Platz frei geben.
+            _vier_k_freigeben(self)
         if pfad is None:
             return None, info, ""
         return pfad, info, hinweis
 
     def _leser(self, h: str, b: int, hh: int):
-        key = (h, b, hh)
+        if self.beendet:
+            return None              # geschlossen (Abbau lief parallel zum Render)
+        # Nachbesserung VJ-6: die Quelle gehoert zum Schluessel — wird der
+        # 4K-Platz frei (Fang von einem 4K-Clip auf den naechsten), wechselt
+        # der Proxy ueber den A/B-Slot ohne Luecke aufs Original.
+        jetzt = time.monotonic()
+        qc = self._quelle_cache
+        if qc is None or qc[0] != (h, b, hh) or jetzt - qc[1] > QUELLE_PRUEFEN_S:
+            qc = self._quelle_cache = ((h, b, hh), jetzt, self._quelle(h, b, hh))
+        pfad, info, hinweis = qc[2]
+        key = (h, b, hh, pfad)
         if self._a is not None and self._a_key == key:
             return self._a
         if self._b is not None and self._b_key == key:
             return self._b
-        pfad, info, hinweis = self._quelle(h, b, hh)
         if pfad is None:
             name = info.name if info else h[:12]
             self.meldung = FEHLT.format(name=name)
@@ -444,5 +481,6 @@ class VideoErzeuger:
         self._a_key = self._b_key = None
 
     def schliessen(self) -> None:
+        self.beendet = True
         self._tauschen_leer()
         _vier_k_freigeben(self)
