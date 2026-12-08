@@ -104,13 +104,60 @@ class ErzeugerCache:
         self._benutzt = set()
 
     def aufraeumen(self) -> None:
-        """Erzeuger verwerfen, die seit dem letzten Aufraeumen ungenutzt sind."""
+        """Erzeuger verwerfen, die seit dem letzten Aufraeumen ungenutzt sind.
+        VJ-6: wer Threads haelt (Video), wird dabei geschlossen."""
         for k in [k for k in self._erzeuger if k not in self._benutzt]:
-            del self._erzeuger[k]
+            _schliessen(self._erzeuger.pop(k))
         self._benutzt = set()
+
+    def schliessen(self) -> None:
+        """Alle Erzeuger schliessen (Abbau des Bereichs)."""
+        for erz in self._erzeuger.values():
+            _schliessen(erz)
+        self._erzeuger = {}
+        self._benutzt = set()
+
+    def meldung(self) -> str:
+        """VJ-6: erste Meldung eines benutzten Erzeugers (fehlendes Video …)."""
+        for k in self._benutzt:
+            m = getattr(self._erzeuger.get(k), "meldung", "")
+            if m:
+                return m
+        return ""
 
     def __len__(self) -> int:
         return len(self._erzeuger)
+
+
+def _schliessen(erz) -> None:
+    f = getattr(erz, "schliessen", None)
+    if f is not None:
+        try:
+            f()
+        except Exception:
+            pass
+
+
+def clip_vorladen(clip: ClipDaten, b: int, h: int, *, cache: ErzeugerCache,
+                  schluessel=()) -> bool:
+    """VJ-6: Medien-Ebenen eines Clips, der gleich auf dem Fang startet, schon
+    jetzt dekodieren (Startbild). Dieselben Cache-Schluessel wie
+    :func:`clip_bild` — nach dem Fang rechnet derselbe Erzeuger weiter, ohne
+    schwarzes Bild. True = alles bereit."""
+    bereit = True
+    for ebene in clip.sichtbare_ebenen():
+        block = ebene.block_bei(clip.lokal(0.0))
+        if block is None:
+            continue
+        iid = block.inhalt_id()
+        e = katalog.nach_id(iid)
+        if e is None or e.art != "medien":
+            continue
+        erz = cache.holen((*schluessel, ebene.id, block.id), iid)
+        f = getattr(erz, "vorladen", None)
+        if f is not None and not f(b, h, dict(block.param)):
+            bereit = False
+    return bereit
 
 
 def _farben(param: dict):

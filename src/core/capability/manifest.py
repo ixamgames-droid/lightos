@@ -152,6 +152,18 @@ def _bildschirm() -> dict:
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,
                    "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
                               "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+        # VJ-6: importierte Videos (Hash, Proxy, Sprite) und Zeitmodi.
+        "medien": {"api": "src.core.vj.medien (importieren, ImportAuftrag, aufnehmen, "
+                          "fehlende); src.core.vj.video (VideoErzeuger, medienzeit)",
+                   "tabelle": "vj_media", "show_block": "vj_media",
+                   "ordner": "app_data_dir()/vj_media/<sha256> "
+                             "(LIGHTOS_VJ_MEDIA_DIR)",
+                   "block_param": "medien = \"vj:<sha256>\"",
+                   "zeitmodi": ["echtzeit", "strecken", "neustart", "halten"],
+                   "proxy": "MJPEG 720p, alle Bilder Schluesselbilder",
+                   "grenze_4k_je_ausgabe": 1,
+                   "ansicht": "VJ-Editor Inspektor „Video wählen …“ "
+                              "(src.ui.vj.medien_dialog.MedienDialog)"},
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],

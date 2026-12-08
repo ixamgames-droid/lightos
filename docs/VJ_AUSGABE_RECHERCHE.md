@@ -227,6 +227,25 @@ ist kein natives ARM64-Python), numpy 2.4.6, PySide6 6.11.1.
 ARM64-Python, und ein Lauf mit Vollbild auf einem zweiten Monitor
 (`LIGHTOS_ECHTE_AUSGABE=1 ... --anzeigen --vollbild`).
 
+### Video dekodieren (VJ-6)
+
+Linux x64 (A), 08.12.2026, 4 Kerne, PyAV 18.1, Testvideo 1920 x 1080,
+30 B/s, 120 Bilder, H.264 (libx264, Standard-GOP), Rechner nicht leer (ein
+Testlauf und ein zweiter Agent liefen parallel). Je Bild: dekodieren und in
+die Zielgroesse nach RGB umrechnen (`reformat`, AREA).
+
+| Quelle -> Ziel | ms je Bild | Sprung an beliebige Stelle (Median) |
+|---|---|---|
+| 1080p H.264 -> 1920 x 1080 | 5,5 | 165 ms |
+| 720p-Proxy (MJPEG, alle Bilder Schluesselbilder) -> 1280 x 720 | 3,7 | 3,9 ms |
+| 720p-Proxy -> 1920 x 1080 | 8,4 | – |
+
+Import (Hash, Kopie, Proxy, Sprite, Thumbnail) des 4-s-Videos: 2,9 s.
+Folgerung: Abspielen geht auch aus dem Original fluessig (ein Leser-Thread
+je Ebene, Puffer 12 Bilder); **Springen** (Neustart je Takt, Strecken mit
+Schleife, Vorladen) ist nur auf dem Proxy billig — darum laeuft jede Ausgabe
+bis 720p Hoehe vom Proxy, groessere vom Original. 4K nicht gemessen.
+
 ## Werkzeug und Sicherheitsregel
 
 `tools/vj_messung.py` liest und schreibt keine App-Daten und oeffnet keine

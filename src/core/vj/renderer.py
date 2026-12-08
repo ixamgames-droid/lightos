@@ -104,6 +104,7 @@ class Renderer:
         with self._lock:
             if not self._compositor.passt(plan) or (
                     plan.breite, plan.hoehe) != (self._plan.breite, self._plan.hoehe):
+                self._compositor.schliessen()          # VJ-6: Video-Leser beenden
                 self._compositor = Compositor(plan, self.text_masken, self.fps)
             else:
                 self._compositor.plan = plan
@@ -114,6 +115,7 @@ class Renderer:
         """Neue Show: Generation setzen, sofort schwarz, Zustand verwerfen."""
         with self._lock:
             self._generation = int(generation)
+            self._compositor.schliessen()              # VJ-6: Video-Leser beenden
             self._compositor = Compositor(self._plan, self.text_masken, self.fps)
             self._ablegen(_schwarzbild(self._plan), schwarz=True)
         self.wecken()
@@ -221,6 +223,7 @@ class Renderer:
         if t.is_alive():
             return False
         self._thread = None
+        self._compositor.schliessen()                  # VJ-6: Video-Leser beenden
         return True
 
     def _schleife(self) -> None:
