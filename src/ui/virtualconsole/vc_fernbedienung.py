@@ -225,7 +225,9 @@ def _harmlose_tastenaktionen():
             A.BILDSCHIRM_SCHWARZ,
             # VJ-11: schreiben nur Bildschirm-Werte (Clip-Platz, Weiss,
             # Strobe) bzw. den Zeitpunkt — kein Laser.
-            A.VJ_CLIP, A.VJ_LOOK, A.VJ_JETZT, A.VJ_WEISS, A.VJ_STOTTER}
+            A.VJ_CLIP, A.VJ_LOOK, A.VJ_JETZT, A.VJ_WEISS, A.VJ_STOTTER,
+            # VJ-19: Bildschirm-Palette — nur Bildschirm-Bereichswerte.
+            A.VJ_PALETTE}
 
 
 _snapshot_cache: tuple = (None, None, {})   # (Pfad, mtime, {index: fids})

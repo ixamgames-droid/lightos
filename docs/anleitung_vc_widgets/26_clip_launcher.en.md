@@ -13,6 +13,8 @@ The clip launcher works with screens in **clip mode** ("2 × 2 Clip" etc.). Each
 
 Every press only sets programmer values on the screen ("Clip"/"Overlay" channels of the areas). **BLACKOUT**, grand master and **screen black** therefore always win. Master and area dimmers stay separate controls.
 
+Normal and toggle tiles start on **release** (tap), like in the Visual Deck. A **long finger press** on such a tile opens the menu **Bearbeiten** (edit: opens the clip in the VJ editor) without starting the clip; with the mouse, right-click. Gate tiles stay hold buttons (no menu); with touch lock there is no menu.
+
 In **edit mode** nothing starts; dragging moves and resizes the element. **Touch lock** blocks it. In touch mode tiles and buttons are at least 44 px.
 
 ## Settings
@@ -21,7 +23,7 @@ Double-click in edit mode: caption, **screen** (all or one), **areas** (e.g. `1,
 
 ## VJ buttons, faders, MIDI
 
-Button actions: *Start clip (VJ)*, *Start look (VJ)*, *⚡ Now (VJ)*, *Screen white (held, VJ)*, *Stutter (held, VJ)*. MIDI and keyboard shortcuts are learned like for any other button. Master and area dimmer faders: mode *Programmer attribute*, scope **group** (a group containing the screen), attribute `intensity` (master) or `intensity#2` (area B2).
+Button actions: *Start clip (VJ)*, *Start look (VJ)*, *⚡ Now (VJ)*, *Screen white (held, VJ)*, *Stutter (held, VJ)*, *Bildschirm-Palette (VJ)* (screen palette: recalls a stored screen look on screens/areas, never the master). MIDI and keyboard shortcuts are learned like for any other button. Master and area dimmer faders: mode *Programmer attribute*, scope **group** (a group containing the screen), attribute `intensity` (master) or `intensity#2` (area B2).
 
 ## Saving
 
