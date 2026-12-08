@@ -64,6 +64,7 @@
     "VjClip",
     "VjJetzt",
     "VjLook",
+    "VjPalette",
     "VjStotter",
     "VjWeiss"
   ],
@@ -3584,7 +3585,8 @@
         "VjLook",
         "VjJetzt",
         "VjWeiss",
-        "VjStotter"
+        "VjStotter",
+        "VjPalette"
       ],
       "fader": "VCSlider Programmer + Gruppe: intensity (Master), intensity#k (Bereichs-Dimmer)"
     },
@@ -3621,6 +3623,30 @@
       "proxy": "MJPEG 720p, alle Bilder Schluesselbilder",
       "grenze_4k_je_ausgabe": 1,
       "ansicht": "VJ-Editor Inspektor „Video wählen …“ (src.ui.vj.medien_dialog.MedienDialog)"
+    },
+    "paletten": {
+      "api": "src.core.vj.paletten (aus_programmer, anwenden, look_als_palette, speichern, ziele)",
+      "typ": "Screen",
+      "gruppen": [
+        "clip",
+        "overlay",
+        "inhalt",
+        "farbe",
+        "text",
+        "tempo",
+        "strobe",
+        "dimmer"
+      ],
+      "standard": [
+        "clip",
+        "overlay",
+        "inhalt",
+        "farbe",
+        "text",
+        "tempo"
+      ],
+      "nie": "intensity (Master)",
+      "ansicht": "Programmer-Reiter Bildschirm; Visual Deck „Als Palette“/„Look → Palette“; VC-Taste VjPalette"
     },
     "kanal_1": "intensity (Master, Default 0)",
     "kanaele_je_bereich": [

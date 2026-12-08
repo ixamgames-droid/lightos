@@ -11,6 +11,9 @@ class PaletteType(str, Enum):
     BEAM     = "Beam"
     EFFECT   = "Effect"
     LASER    = "Laser"
+    # VJ-19: Bildschirm-Palette (Bildschirm-Look je Bereich, nie der Master);
+    # Logik in ``src/core/vj/paletten.py``.
+    SCREEN   = "Screen"
     ALL      = "All"
 
 
@@ -23,6 +26,7 @@ PALETTE_TYPE_LABELS_DE = {
     PaletteType.BEAM:     "Beam",
     PaletteType.EFFECT:   "Effekt",
     PaletteType.LASER:    "Laser",
+    PaletteType.SCREEN:   "Bildschirm",
     PaletteType.ALL:      "Alle",
 }
 
@@ -75,6 +79,11 @@ class Palette:
                                "laser_scan_rate",
                                "shutter", "gobo_wheel", "gobo_rotation",
                                "zoom", "color_wheel", "macro", "speed"},
+        # VJ-19: bereichs-relative Bildschirm-Attribute (``intensity`` =
+        # Bereichs-Dimmer, nie der Master) — siehe ``src/core/vj/paletten.py``.
+        PaletteType.SCREEN:   {"vj_clip", "vj_overlay", "vj_inhalt", "color_r",
+                               "color_g", "color_b", "vj_text", "vj_textart",
+                               "vj_tempo", "strobe", "intensity"},
         PaletteType.ALL:      None,   # includes everything
     }
 
@@ -89,6 +98,12 @@ class Palette:
         """Push palette values into the programmer."""
         from src.core.app_state import get_state, get_channels_for_patched
         state = get_state()
+        if self.type == PaletteType.SCREEN:
+            # VJ-19: Bildschirm-Palette nur auf Bildschirm-Bereiche (genaue
+            # Bereichs-Schluessel, nie der Master) — nie generisch aufs Rig.
+            from src.core.vj import paletten as _vjp
+            _vjp.anwenden(state, self, _vjp.ziele(state, fixture_ids or ()))
+            return
         patched = {getattr(f, "fid", None): f for f in state.get_patched_fixtures()}
         if fixture_ids:
             targets = fixture_ids
@@ -140,6 +155,10 @@ class Palette:
         """Capture current programmer state into this palette."""
         from src.core.app_state import get_state
         state = get_state()
+        if self.type == PaletteType.SCREEN:
+            from src.core.vj import paletten as _vjp      # VJ-19
+            _vjp.aufnehmen_in(self, state, fixture_ids)
+            return
         allowed = self.ATTR_GROUPS.get(self.type)
         targets = fixture_ids or list(state.programmer.keys())
         # ENG-04: bei selektivem Overwrite die alten Pro-Fixture-Werte der

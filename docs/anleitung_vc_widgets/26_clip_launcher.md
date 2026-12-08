@@ -13,7 +13,9 @@ Der Clip-Launcher bedient Bildschirme im **Clip-Modus** („2 × 2 Clip“ usw.)
 
 Jeder Druck setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overlay“ der Bereiche). **BLACKOUT**, Grand Master und **Bildschirm schwarz** gewinnen deshalb immer. Der Clip macht nichts hell von allein: Master und Bereichs-Dimmer bleiben eigene Regler (siehe unten).
 
-Im **Bearbeiten-Modus** startet nichts; Ziehen verschiebt und skaliert das Element. Mit **Touch-Lock** ist es gesperrt. Im Touch-Modus sind Kacheln und Knöpfe mindestens 44 px groß.
+Normale und Toggle-Kacheln starten beim **Loslassen** (Tipp), wie im Visual Deck. **Langes Drücken mit dem Finger** auf eine solche Kachel öffnet das Menü **Bearbeiten** (öffnet den Clip im VJ-Editor) – der Clip startet dabei nicht. Mit der Maus: Rechtsklick. Gate-Kacheln bleiben Halte-Tasten (kein Menü).
+
+Im **Bearbeiten-Modus** startet nichts; Ziehen verschiebt und skaliert das Element. Mit **Touch-Lock** ist es gesperrt (auch kein Menü); im **Kiosk** gibt es ebenfalls kein Menü „Bearbeiten“ – Tippen startet weiter. Im Touch-Modus sind Kacheln und Knöpfe mindestens 44 px groß.
 
 ## Einstellungen
 
@@ -30,7 +32,7 @@ Doppelklick im Bearbeiten-Modus öffnet „Clip-Launcher“:
 
 ## VJ-Tasten, Fader, MIDI
 
-Für einzelne Pads (z. B. am APC) gibt es VJ-Aktionen am **Button**: *Clip starten (VJ)* (Platz, Bildschirm, Bereiche, wahlweise *sofort*), *Look starten (VJ)* (Spalte und Seite wie ▶ im Visual Deck), *⚡ Jetzt (VJ)*, *Bildschirm weiß (gehalten, VJ)* und *Stotter (gehalten, VJ)*. MIDI und Tastenkürzel lernt die Taste wie jede andere (Kontextmenü „MIDI lernen“ / „Taste zuweisen“).
+Für einzelne Pads (z. B. am APC) gibt es VJ-Aktionen am **Button**: *Clip starten (VJ)* (Platz, Bildschirm, Bereiche, wahlweise *sofort*), *Look starten (VJ)* (Spalte und Seite wie ▶ im Visual Deck), *⚡ Jetzt (VJ)*, *Bildschirm weiß (gehalten, VJ)*, *Stotter (gehalten, VJ)* und *Bildschirm-Palette (VJ)* (eine gespeicherte Bildschirm-Palette auf Bildschirm/Bereiche). MIDI und Tastenkürzel lernt die Taste wie jede andere (Kontextmenü „MIDI lernen“ / „Taste zuweisen“).
 
 **Master und Bereichs-Dimmer** als Fader: Modus *Programmer-Attribut*, Reichweite **Gruppe** (eine Gruppe mit dem Bildschirm), Attribut `intensity` für den Master bzw. `intensity#2` für Bereich B2. Ein Bereichs-Dimmer zieht den Master nicht mit.
 
