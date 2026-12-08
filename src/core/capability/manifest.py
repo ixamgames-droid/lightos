@@ -166,6 +166,18 @@ def _bildschirm() -> dict:
                        "uebergaenge": list(VC.UEBERGANG_ARTEN),
                        "lied_raster": "BpmTimeline (beats_ms, downbeats_ms, "
                                       "sections); ohne Analyse 4/4"}},
+        # VJ-6: importierte Videos (Hash, Proxy, Sprite) und Zeitmodi.
+        "medien": {"api": "src.core.vj.medien (importieren, ImportAuftrag, aufnehmen, "
+                          "fehlende); src.core.vj.video (VideoErzeuger, medienzeit)",
+                   "tabelle": "vj_media", "show_block": "vj_media",
+                   "ordner": "app_data_dir()/vj_media/<sha256> "
+                             "(LIGHTOS_VJ_MEDIA_DIR)",
+                   "block_param": "medien = \"vj:<sha256>\"",
+                   "zeitmodi": ["echtzeit", "strecken", "neustart", "halten"],
+                   "proxy": "MJPEG 720p, alle Bilder Schluesselbilder",
+                   "grenze_4k_je_ausgabe": 1,
+                   "ansicht": "VJ-Editor Inspektor „Video wählen …“ "
+                              "(src.ui.vj.medien_dialog.MedienDialog)"},
         # VJ-17: Web-Bildschirm — Browser-Geraet zeigt das Renderer-Bild.
         "web": {"ausgaben": [BP.AUSGABE_MONITOR, BP.AUSGABE_WEB],
                 "angaben": "bildschirm_angaben.ausgabe/web_fps/web_qualitaet/"

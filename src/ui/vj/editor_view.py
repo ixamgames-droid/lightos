@@ -920,14 +920,93 @@ class VjEditorView(QWidget):
             self.palette_wahl.activated.connect(weak_slot(self._palette_gewaehlt))
             self.inspektor.addWidget(self.palette_wahl)
         if V.nutzt_medium(erz):
-            self.medium_feld = QLineEdit(str(blk.param.get("medien", "")))
-            self.medium_feld.setPlaceholderText("Medium (Name im Medien-Ordner)")
-            self.medium_feld.setToolTip("Bild/GIF/Video aus dem Medien-Ordner. "
-                                        "Fehlt die Datei, bleibt die Ebene schwarz.")
-            self.medium_feld.setMinimumHeight(30)
-            touch_ziel(self.medium_feld)
-            self.medium_feld.editingFinished.connect(weak_slot(self._medium_gesetzt))
-            self.inspektor.addWidget(self.medium_feld)
+            self._medium_inspektor(blk)
+
+    def _medium_inspektor(self, blk) -> None:
+        """VJ-6: Video aus den importierten Medien waehlen + Zeitmodus."""
+        from src.core.vj import medien, video
+        wert = str(blk.param.get("medien", ""))
+        h = medien.hash_aus(wert)
+        info = medien.info_laden(h) if h else None
+        self.medium_knopf = _knopf("🎞 Video wählen …",
+                                   "Video aus den importierten Medien wählen oder "
+                                   "neu importieren (Vorschau, 720p-Proxy).")
+        self.medium_knopf.clicked.connect(weak_slot(self.medium_waehlen))
+        self.inspektor.addWidget(self.medium_knopf)
+        self.medium_feld = QLineEdit("" if h else wert)
+        self.medium_feld.setPlaceholderText(
+            f"Video: {info.name}" if info else
+            ("Video fehlt im Medien-Ordner" if h else "oder Bild/GIF: Name im Medien-Ordner"))
+        self.medium_feld.setToolTip("Bild/GIF aus dem Medien-Ordner (Name). Fehlt die "
+                                    "Datei, bleibt die Ebene schwarz.")
+        self.medium_feld.setMinimumHeight(30)
+        touch_ziel(self.medium_feld)
+        self.medium_feld.editingFinished.connect(weak_slot(self._medium_gesetzt))
+        self.inspektor.addWidget(self.medium_feld)
+        self.zeitmodus_wahl = _combo("Wie das Video zur Musik läuft: Echtzeit, Länge auf "
+                                     "N Beats strecken (Ende auf der Eins), Neustart je "
+                                     "N Beats, Standbild. Gilt für importierte Videos.")
+        for k in video.ZEITMODI:
+            self.zeitmodus_wahl.addItem(video.ZEITMODUS_NAMEN[k], k)
+        modus = blk.param.get("zeitmodus")
+        self.zeitmodus_wahl.setCurrentIndex(max(0, self.zeitmodus_wahl.findData(
+            modus if modus in video.ZEITMODI else "echtzeit")))
+        self.zeitmodus_wahl.activated.connect(weak_slot(self._zeitmodus_gewaehlt))
+        self.inspektor.addWidget(self.zeitmodus_wahl)
+        self.zeit_beats_wahl = _combo("N Beats für Strecken bzw. Neustart (4 = ein Takt).")
+        for n in (1, 2, 4, 8, 16, 32, 64):
+            self.zeit_beats_wahl.addItem(f"{n} Beats", float(n))
+        aktuell = blk.param.get("zeit_beats",
+                                video.STANDARD_BEATS.get(modus or "", 16.0))
+        i = self.zeit_beats_wahl.findData(float(aktuell)) \
+            if isinstance(aktuell, (int, float)) else -1
+        self.zeit_beats_wahl.setCurrentIndex(i if i >= 0 else 4)
+        self.zeit_beats_wahl.setVisible(modus in ("strecken", "neustart"))
+        self.zeit_beats_wahl.activated.connect(weak_slot(self._zeitmodus_gewaehlt))
+        self.inspektor.addWidget(self.zeit_beats_wahl)
+        self.halten_wahl = QSpinBox()
+        self.halten_wahl.setRange(0, 100)
+        self.halten_wahl.setSuffix(" % der Länge")
+        self.halten_wahl.setToolTip("Standbild an dieser Stelle des Videos.")
+        hb = blk.param.get("halten_bei", 0.0)
+        self.halten_wahl.setValue(int(round(100 * hb)) if isinstance(hb, (int, float)) else 0)
+        self.halten_wahl.setMinimumHeight(30)
+        touch_ziel(self.halten_wahl)
+        self.halten_wahl.setVisible(modus == "halten")
+        self.halten_wahl.editingFinished.connect(weak_slot(self._zeitmodus_gewaehlt))
+        self.inspektor.addWidget(self.halten_wahl)
+
+    def medium_waehlen(self, dialog=None) -> None:
+        """Medienauswahl oeffnen (``dialog``: Testhaken, sonst modal)."""
+        from src.ui.vj.medien_dialog import MedienDialog
+        e = self.arbeit.ebene(self.ebene_i)
+        blk = e.bloecke[0] if e is not None and e.bloecke else None
+        d = dialog or MedienDialog(self, self._state,
+                                   str(blk.param.get("medien", "")) if blk else "")
+        if dialog is None and d.exec() != MedienDialog.DialogCode.Accepted:
+            d.deleteLater()
+            return
+        wahl = d.auswahl()
+        if dialog is None:
+            d.deleteLater()
+        if wahl:
+            self.arbeit.medium_setzen(self.ebene_i, wahl)
+            if blk is not None and "zeitmodus" not in blk.param:
+                self.arbeit.medium_param_setzen(self.ebene_i, zeitmodus="strecken",
+                                                zeit_beats=16.0)
+            self._vorschau_cache = None
+            self._geaendert()
+
+    def _zeitmodus_gewaehlt(self, *_a) -> None:
+        modus = self.zeitmodus_wahl.currentData()
+        werte = {"zeitmodus": modus}
+        if modus in ("strecken", "neustart"):
+            werte["zeit_beats"] = self.zeit_beats_wahl.currentData()
+        if modus == "halten":
+            werte["halten_bei"] = self.halten_wahl.value() / 100.0
+        self.arbeit.medium_param_setzen(self.ebene_i, **werte)
+        self._vorschau_cache = None
+        QTimer.singleShot(0, weak_slot(self._geaendert))
 
     # ── Aenderungen ─────────────────────────────────────────────────────────
     def _geaendert(self) -> None:
@@ -1015,8 +1094,13 @@ class VjEditorView(QWidget):
             self._geaendert()
 
     def _medium_gesetzt(self) -> None:
-        self.arbeit.medium_setzen(self.ebene_i, self.medium_feld.text().strip(),
-                                  self._block_arg())
+        text = self.medium_feld.text().strip()
+        e = self.arbeit.ebene(self.ebene_i)
+        k = self._block_arg()
+        ziele = [] if e is None else (e.bloecke if k is None else e.bloecke[k:k + 1])
+        if not text and any(str(b.param.get("medien", "")).startswith("vj:") for b in ziele):
+            return               # VJ-6: leeres Namensfeld loescht kein gewaehltes Video
+        self.arbeit.medium_setzen(self.ebene_i, text, k)
         self._vorschau_cache = None
         self._geaendert()
 

@@ -350,9 +350,11 @@ def _eingebaut() -> tuple[Vorlage, ...]:
         _clip(_ebene(1, "matrix_regen", palette="Ozean")),
         "Fallende Tropfen.")
     neu("medium", "Bild/Video",
-        _clip(_ebene(1, "medien", param={"medien": "", "einpassen": "fill"},
+        _clip(_ebene(1, "medien", param={"medien": "", "einpassen": "fill",
+                                          # VJ-6: importiertes Video im Takt
+                                          "zeitmodus": "strecken", "zeit_beats": 16},
                      mods=[_puls("helligkeit", 1, 0.3)])),
-        "Ein Medium aus dem Medien-Ordner — im Editor waehlen.")
+        "Ein Video (importiert, im Takt gestreckt) oder Bild — im Editor waehlen.")
     return tuple(v)
 
 
