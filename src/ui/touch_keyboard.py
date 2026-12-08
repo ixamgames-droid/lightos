@@ -78,24 +78,229 @@ def _enable_tabtip_autoinvoke() -> None:
         pass
 
 
+# ── UI-133: Touch-Tastatur unter Windows 11 ─────────────────────────────────
+# Unter Windows 11 gibt es IPTip_Main_Window weiter, aber unsichtbar: der alte
+# Weg (SC_RESTORE + SetForegroundWindow) fand es, tat nichts und kehrte zurueck
+# - ein Tipp ins Textfeld zeigte GAR KEINE Tastatur (B, Finger-Probe 15.11.).
+# Was unter Windows 10 und 11 wirkt, ist die COM-Schnittstelle von TabTip:
+# ITipInvocation::Toggle. Sie SCHALTET UM - deshalb nur, wenn die Tastatur
+# nicht schon zu sehen ist.
+
+_CLSID_UIHOSTNOLAUNCH = "{4CE576FA-83DC-4F88-951C-9D0782B4E376}"
+_IID_ITIPINVOCATION = "{37C994E7-432B-4834-A2F7-DCE1F13B834B}"
+_CLSCTX_INPROC_UND_LOCAL = 0x1 | 0x4
+_VTBL_RELEASE = 2                   # IUnknown: QueryInterface, AddRef, Release
+_VTBL_TOGGLE = 3                    # ITipInvocation::Toggle(HWND)
+_NACHFASSEN_MS = 600                # nach dem Start von TabTip.exe
+
+
+_CLSID_FRAMEWORKINPUTPANE = "{D5120AA3-46BA-44C5-822D-CA8092C1FC72}"
+_IID_IFRAMEWORKINPUTPANE = "{5752238B-24F0-495A-82F1-2FD593056796}"
+_VTBL_LOCATION = 6                  # IUnknown(3) + Advise, AdviseWithHWND, Unadvise
+
+
+def _tip_rahmen_sichtbar(ole32=None) -> bool | None:
+    """UI-133 (1b): ``IFrameworkInputPane::Location`` - wo liegt die Tastatur?
+
+    Nicht leeres Rechteck = offen, leeres = zu, None = Schnittstelle fehlt.
+    Unter Windows 11 (deutsch, Probe 07.12.) aendert sich beim Oeffnen KEIN
+    Fenster: der Titel heisst lokalisiert „Windows-Eingabeerfahrung“, bleibt
+    verhuellt, auch IPTip_Main_Window bleibt unsichtbar - nur das hier stimmt."""
+    import ctypes
+    from ctypes import wintypes
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16),
+                    ("Data3", ctypes.c_uint16), ("Data4", ctypes.c_ubyte * 8)]
+
+    ole32 = ole32 or ctypes.windll.ole32
+    clsid, iid = _GUID(), _GUID()
+    if (ole32.CLSIDFromString(_CLSID_FRAMEWORKINPUTPANE, ctypes.byref(clsid)) != 0
+            or ole32.IIDFromString(_IID_IFRAMEWORKINPUTPANE, ctypes.byref(iid)) != 0):
+        return None
+    init = ole32.CoInitializeEx(None, 0x2)
+    try:
+        zeiger = ctypes.c_void_p()
+        if (ole32.CoCreateInstance(ctypes.byref(clsid), None, _CLSCTX_INPROC_UND_LOCAL,
+                                   ctypes.byref(iid), ctypes.byref(zeiger)) != 0
+                or not zeiger.value):
+            return None
+        vtbl = ctypes.cast(zeiger, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        lage = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p,
+                                  ctypes.POINTER(wintypes.RECT))(vtbl[_VTBL_LOCATION])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[_VTBL_RELEASE])
+        r = wintypes.RECT()
+        try:
+            if lage(zeiger, ctypes.byref(r)) != 0:
+                return None
+        finally:
+            release(zeiger)
+        return r.right > r.left and r.bottom > r.top
+    finally:
+        if init in (0, 1):
+            ole32.CoUninitialize()
+
+
+def _tip_sichtbar(user32=None, dwmapi=None, rahmen=None) -> bool:
+    """Ist die Touch-Tastatur schon zu sehen?
+
+    Zuerst ``IFrameworkInputPane`` (``_tip_rahmen_sichtbar``, UI-133 1b).
+    Fehlt die Schnittstelle: Windows 11 - das Fenster „Microsoft Text Input
+    Application“ von TextInputHost ist da und nicht verhuellt (DWM
+    ``cloaked``); Windows 10 - ``IPTip_Main_Window`` sichtbar, nicht deaktiviert.
+    ``rahmen``: Vorgabe nur ohne Attrappen (Tests geben ``user32`` mit)."""
+    import ctypes
+    if rahmen is None and user32 is None and dwmapi is None:
+        rahmen = _tip_rahmen_sichtbar
+    if rahmen is not None:
+        try:
+            antwort = rahmen()
+        except Exception:
+            antwort = None
+        if antwort is not None:
+            return bool(antwort)
+    user32 = user32 or ctypes.windll.user32
+    hwnd = user32.FindWindowW("Windows.UI.Core.CoreWindow",
+                              "Microsoft Text Input Application")
+    if hwnd:
+        dwmapi = dwmapi or ctypes.windll.dwmapi
+        verhuellt = ctypes.c_int(0)
+        if dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(verhuellt),  # DWMWA_CLOAKED
+                                        ctypes.sizeof(verhuellt)) == 0:
+            return verhuellt.value == 0 and bool(user32.IsWindowVisible(hwnd))
+    hwnd = user32.FindWindowW("IPTip_Main_Window", None)
+    if hwnd:
+        stil = user32.GetWindowLongW(hwnd, -16)                  # GWL_STYLE
+        return bool(user32.IsWindowVisible(hwnd)) and not (stil & 0x08000000)
+    return False
+
+
+def _tip_umschalten(ole32=None, user32=None) -> bool:
+    """``ITipInvocation::Toggle`` per COM, ohne neue Abhaengigkeit (ctypes).
+
+    ``UIHostNoLaunch`` startet TabTip nicht selbst: laeuft es nicht, scheitert
+    ``CoCreateInstance`` - dann False, und der alte Weg startet TabTip.exe."""
+    import ctypes
+
+    class _GUID(ctypes.Structure):
+        _fields_ = [("Data1", ctypes.c_uint32), ("Data2", ctypes.c_uint16),
+                    ("Data3", ctypes.c_uint16), ("Data4", ctypes.c_ubyte * 8)]
+
+    ole32 = ole32 or ctypes.windll.ole32
+    user32 = user32 or ctypes.windll.user32
+    clsid, iid = _GUID(), _GUID()
+    if (ole32.CLSIDFromString(_CLSID_UIHOSTNOLAUNCH, ctypes.byref(clsid)) != 0
+            or ole32.IIDFromString(_IID_ITIPINVOCATION, ctypes.byref(iid)) != 0):
+        return False
+    init = ole32.CoInitializeEx(None, 0x2)               # COINIT_APARTMENTTHREADED
+    try:
+        zeiger = ctypes.c_void_p()
+        if (ole32.CoCreateInstance(ctypes.byref(clsid), None, _CLSCTX_INPROC_UND_LOCAL,
+                                   ctypes.byref(iid), ctypes.byref(zeiger)) != 0
+                or not zeiger.value):
+            return False
+        vtbl = ctypes.cast(zeiger, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+        toggle = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p)(
+            vtbl[_VTBL_TOGGLE])
+        release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(vtbl[_VTBL_RELEASE])
+        try:
+            return toggle(zeiger, user32.GetDesktopWindow()) == 0
+        finally:
+            release(zeiger)
+    finally:
+        if init in (0, 1):          # S_OK/S_FALSE: eigene Anmeldung wieder abgeben
+            ole32.CoUninitialize()
+
+
+def _tastatur_zeigen(sichtbar, umschalten, alter_weg, spaeter) -> str:
+    """Reihenfolge fuer Windows; Rueckgabe = genommener Weg (fuer Tests).
+
+    Erst nachsehen, dann COM; scheitert COM, der alte Weg. Hat der TabTip.exe
+    gestartet, einmal nachfassen: Windows 10 zeigt die Tastatur dabei selbst,
+    Windows 11 erst auf Toggle."""
+    try:
+        if sichtbar():
+            return "schon sichtbar"
+    except Exception:
+        pass
+    try:
+        if umschalten():
+            return "com"
+    except Exception:
+        pass
+    weg = alter_weg()
+    if weg == "tabtip":
+        def _nachfassen():
+            try:
+                if not sichtbar():
+                    umschalten()
+            except Exception:
+                pass
+        spaeter(_NACHFASSEN_MS, _nachfassen)
+    return weg
+
+
+def _tastatur_verbergen(sichtbar, umschalten) -> bool:
+    """UI-133 (1b): Windows-Tastatur schliessen, wenn sie offen ist.
+
+    ``ITipInvocation::Toggle`` schaltet um - ohne den Blick vorher wuerde eine
+    geschlossene Tastatur dabei AUFgehen. Rueckgabe: True = umgeschaltet."""
+    try:
+        if not sichtbar():
+            return False
+        return bool(umschalten())
+    except Exception:
+        return False
+
+
+def _windows_tastatur_weg_fuer_ziffernblock(feld) -> bool:
+    """UI-133 (1b): Vor dem app-eigenen Ziffernblock die Windows-Tastatur
+    schliessen - sonst bleibt sie vom vorigen Textfeld offen und verdeckt den
+    Block halb (B, Finger-Probe 07.12.). Nur unter Windows, nur fuer Zahlen."""
+    if sys.platform != "win32":
+        return False
+    from src.ui import bildschirm_tastatur as bt
+    ziel = bt.ziel_fuer(feld)
+    if ziel is None or ziel[0] != "zahl":
+        return False
+    return _tastatur_verbergen(_tip_sichtbar, _tip_umschalten)
+
+
 def _show_windows_osk() -> None:
     """Öffnet die Windows-Bildschirmtastatur (Windows 10 und 11)."""
     if sys.platform != "win32":
         return
+    _tastatur_zeigen(_tip_sichtbar, _tip_umschalten, _tabtip_alter_weg,
+                     lambda ms, f: QTimer.singleShot(ms, f))
 
+
+def _tabtip_alter_weg(user32=None, starten=None) -> str:
+    """Der Weg bis UI-133 - jetzt nur noch Rueckfall, wenn COM scheitert.
+
+    ``user32``/``starten`` (Vorgabe: ``ctypes.windll.user32``/``subprocess.Popen``)
+    sind die beiden Systemzugriffe - Tests geben Attrappen mit."""
     import ctypes
+    user32 = user32 or ctypes.windll.user32
+    starten = starten or subprocess.Popen
 
     # Versuch 1: vorhandenes TabTip-Fenster reaktivieren
     # Windows 10 1803+ ignoriert ShowWindow auf IPTip_Main_Window;
     # stattdessen WM_SYSCOMMAND SC_RESTORE senden.
     try:
-        hwnd = ctypes.windll.user32.FindWindowW("IPTip_Main_Window", None)
+        hwnd = user32.FindWindowW("IPTip_Main_Window", None)
         if hwnd:
             WM_SYSCOMMAND = 0x0112
             SC_RESTORE = 0xF120
-            ctypes.windll.user32.SendMessageW(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0)
-            ctypes.windll.user32.SetForegroundWindow(hwnd)
-            return
+            user32.SendMessageW(hwnd, WM_SYSCOMMAND, SC_RESTORE, 0)
+            user32.SetForegroundWindow(hwnd)
+            # UI-133: das Fenster zaehlt nur, wenn es danach wirklich offen
+            # ist (sichtbar, nicht deaktiviert - wie in ``_tip_sichtbar``).
+            # Unter Windows 11 gibt es das Fenster, es bleibt aber unsichtbar:
+            # hier aufzuhoeren war das alte Fehlerbild - keine Tastatur, und
+            # TabTip.exe wurde nie gestartet. Dann weiter mit Versuch 2.
+            stil = user32.GetWindowLongW(hwnd, -16)              # GWL_STYLE
+            if user32.IsWindowVisible(hwnd) and not (stil & 0x08000000):
+                return "iptip"
     except Exception:
         pass
 
@@ -114,16 +319,17 @@ def _show_windows_osk() -> None:
     for path in tabtip_candidates:
         if os.path.exists(path):
             try:
-                subprocess.Popen([path])
-                return
+                starten([path])
+                return "tabtip"
             except OSError:
                 pass
 
     # Versuch 3: klassische On-Screen-Keyboard als Fallback
     try:
-        subprocess.Popen(["osk.exe"])
+        starten(["osk.exe"])
+        return "osk"
     except OSError:
-        pass
+        return "nichts"
 
 
 def _show_osk() -> None:
@@ -485,6 +691,7 @@ def _oeffnen_wenn_gueltig(feld) -> None:
         if not isValid(feld) or not feld.isVisible():
             return
         from src.ui import bildschirm_tastatur as bt
+        _windows_tastatur_weg_fuer_ziffernblock(feld)
         bt.oeffnen(feld)
     except Exception as e:                       # nie die Bedienung abbrechen
         print(f"[touch_keyboard] Bildschirmtastatur: {e}")
