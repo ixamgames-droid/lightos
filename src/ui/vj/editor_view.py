@@ -675,6 +675,7 @@ class VjEditorView(QWidget):
             self.makro_namen.append(name)
         mv.addLayout(makro_lay)
         mv.addStretch(1)
+        self._mitte_v = mv
         mitte.addLayout(mv, 3)
         rechts = QVBoxLayout()
         self.inspektor_titel = QLabel("")
@@ -1238,3 +1239,4 @@ class VjEditorView(QWidget):
         for w in self.makro_regler + self.makro_namen:
             w.setVisible(not an)
         self.vorschau.setMaximumHeight(16777215 if an else 380)
+        self._mitte_v.setStretch(self._mitte_v.count() - 1, 0 if an else 1)
