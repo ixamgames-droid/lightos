@@ -826,6 +826,41 @@ führt **✎ Editor** hin bzw. erst den Party-Modus ausschalten.
 Die Vorschau im Editor schreibt keine DMX-Werte und rechnet nur, solange der
 Editor zu sehen ist.
 
+### Videos
+
+Videos laufen auf Bildschirmen in voller Bereichsgröße und im Takt.
+
+1. **Importieren:** im VJ-Editor die Vorlage **Bild/Video** öffnen (oder eine
+   Ebene mit dem Inhalt „Bild/GIF/Video“), im Inspektor **🎞 Video wählen …**
+   → **Importieren …**. Der Import läuft im Hintergrund mit Fortschritt und
+   lässt sich abbrechen. Dabei entstehen ein Vorschaubild, ein Sprite (zehn
+   Ausschnitte über die Länge, in der Auswahl als kleine Vorschau) und ein
+   720p-Proxy, in dem jedes Bild für sich steht – damit springt das Video ohne
+   Ruckeln. Dieselbe Datei wird nur einmal abgelegt, auch unter anderem Namen.
+2. **Wählen:** Kachel antippen (rechts läuft die Vorschau), **Übernehmen**. Das
+   Video gehört damit zur Show; die Datei selbst bleibt im Medien-Ordner des
+   Rechners (`vj_media` im Datenordner).
+3. **Zeitmodus** im Inspektor:
+   * **Echtzeit** – das Video läuft in seiner eigenen Geschwindigkeit.
+   * **Strecken** – die Videolänge liegt genau auf N Beats (Standard 16); das
+     Ende trifft auf die Eins, bei jedem Tempo.
+   * **Neustart je N Beats** – Echtzeit, aber alle N Beats (4 = je Takt) von
+     vorn.
+   * **Halten** – Standbild an der gewählten Stelle.
+4. **Live:** Ein Clip mit Video, der auf den Fang wartet, wird schon vor der
+   Eins geladen – der Wechsel kommt ohne schwarzes Zwischenbild.
+
+**Grenzen und Meldungen:**
+
+* Je Bildschirm-Ausgabe läuft höchstens **ein 4K-Video** in voller Auflösung;
+  weitere laufen als 720p-Proxy und melden „backen“ (fertig gerechnete Clips
+  kommen später).
+* Fehlt die Datei (Show auf einem anderen Rechner geöffnet), bleibt die Ebene
+  **schwarz** und meldet „Video fehlt“; beim Laden der Show steht der Hinweis
+  in der Statuszeile. Die Datei dann auf diesem Rechner erneut importieren.
+* Ohne das Zusatzpaket **PyAV** (FFmpeg) zeigt die Auswahl oben einen Hinweis
+  und Importieren ist aus; alles andere läuft normal.
+
 ## Netzwerk-Falle bei Art-Net und sACN
 
 Der Rechner muss **im selben Netz** wie der Node liegen. Hat der Node `192.0.2.50`,

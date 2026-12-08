@@ -388,6 +388,19 @@ class VjClipBankPlatz(Base):
     clip_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 
 
+class VjMedium(Base):
+    """VJ-6: ein importiertes Video der Show (``src/core/vj/medien.py``).
+
+    Die Datei selbst liegt per Hash im Medien-Ordner der App
+    (``vj_media/<hash>/``), hier nur Hash, Name und Metadaten (JSON). Kam als
+    ganze Tabelle dazu: ``create_all`` legt sie in einer Alt-DB von selbst an."""
+    __tablename__ = "vj_media"
+
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), default="")
+    meta_json: Mapped[str] = mapped_column(Text, default="{}")
+
+
 class QuarantinedFixture(Base):
     """STAB-DEDUP-OPT: Ablage fuer verwaiste Patch-Zeilen — verschoben, NICHT
     geloescht.
@@ -518,6 +531,7 @@ def migrate_show_db(engine) -> None:
             # der NUR migriert (Werkzeuge, Tests), eine vollstaendige DB hat.
             if pcols:
                 VjClipBankPlatz.__table__.create(conn, checkfirst=True)
+                VjMedium.__table__.create(conn, checkfirst=True)     # VJ-6
     except Exception as e:
         print(f"[models] migrate_show_db error: {e}")
 

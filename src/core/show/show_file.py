@@ -1826,6 +1826,14 @@ def _show_daten(state, probleme: list) -> dict:
                 show["vj_clipbank"] = _bank
         except Exception as e:
             probleme.append(f"Clip-Bank ({e}) — FEHLT in der Datei")
+        # VJ-6: importierte Medien (Hash + Metadaten) nur, wenn es welche gibt.
+        try:
+            from src.core.vj import medien as _vj_medien
+            _med = _vj_medien.als_liste(state)
+            if _med:
+                show["vj_media"] = _med
+        except Exception as e:
+            probleme.append(f"VJ-Medien ({e}) — FEHLT in der Datei")
     sperrzonen = getattr(state, "sperrzonen", None)
     if sperrzonen is not None and not sperrzonen.ist_leer():
         show["sperrzonen"] = sperrzonen.to_dict()
@@ -2437,6 +2445,11 @@ def _reset_state(state, *, emit_events: bool = True, blackout_output: bool = Tru
             _clipbank.melden(state)
         except Exception as e:
             print(f"[show_file] reset vj_clipbank error: {e}")
+        try:
+            from src.core.vj import medien as _vj_medien
+            _vj_medien.leeren_alle(state)
+        except Exception as e:
+            print(f"[show_file] reset vj_media error: {e}")
 
     state.programmer = {}
     # FM-52: der Patch-Ersatz oben leert den Programmer ueber clear_programmer —
@@ -3200,6 +3213,24 @@ def _load_show_impl(path: str | os.PathLike):
         pass
     except Exception as e:
         _lenient("load vj_clipbank error", e)
+    # VJ-6: Medien der Show. Alt-Show ohne Block -> keine Medien.
+    try:
+        from src.core.vj import medien as _vj_medien
+        _med = data.get("vj_media")
+        if getattr(state, "_session", None) is not None:
+            if _med is not None and not isinstance(_med, list):
+                _lenient("Medien-Block übersprungen",
+                         TypeError(f"'vj_media' ist {type(_med).__name__}, "
+                                   "erwartet Liste"))
+                _med = []
+            _vj_medien.aus_liste(state, _med or [], melde=_lenient)
+            # Show-Check: Datei fehlt auf diesem Rechner -> Hinweis (kein
+            # Verlust: die Ebene bleibt schwarz und meldet sich im Bild).
+            for _m in _vj_medien.fehlende(state):
+                _ladehinweis(f"Video fehlt im Medien-Ordner: {_m.name} "
+                             f"(Bildschirm-Ebene bleibt schwarz)")
+    except Exception as e:
+        _lenient("load vj_media error", e)
 
     # CDX-18: fan<-dimmer in allen Sequence-Schritt-Werten (SequenceStep.values
     # nutzt STRING-fid-Keys — _fill_fan_from_dimmer normalisiert via int()).

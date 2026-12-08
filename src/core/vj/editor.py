@@ -208,6 +208,23 @@ class Arbeitskopie:
             if V.nutzt_medium(b.erzeuger):
                 b.param["medien"] = str(name or "")
 
+    def medium_param_setzen(self, i: int, **werte) -> None:
+        """VJ-6: Zeitmodus (``zeitmodus``, ``zeit_beats``, ``halten_bei``) der
+        Medien-Bloecke einer Ebene; ``None`` entfernt den Schluessel."""
+        e = self.ebene(i)
+        if e is None:
+            return
+        bloecke = [b for b in e.bloecke if V.nutzt_medium(b.erzeuger)]
+        if all(b.param.get(k) == v for b in bloecke for k, v in werte.items()):
+            return
+        self._merken()
+        for b in bloecke:
+            for k, v in werte.items():
+                if v is None:
+                    b.param.pop(k, None)
+                else:
+                    b.param[k] = v
+
     def beat_setzen(self, i: int, feld: str, form: str | None = "puls",
                     rate: float = 1.0, tiefe: float = 1.0) -> None:
         """„+ Beat“ an/aendern (``form=None`` = aus)."""
