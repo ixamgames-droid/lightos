@@ -256,7 +256,11 @@ def kind_main(steuer, meldung, shm_name: str, konfig: dict) -> None:
     """Einstieg des Ausgabeprozesses (Top-Level, picklebar fuer spawn)."""
     sys.meta_path.insert(0, _Sperre())
     if konfig.get("offscreen"):
-        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        # Erzwingen, auch wenn der Hauptprozess eine Plattform vererbt hat;
+        # gesetzt wird nur ueber den einen Ort (STAB-34, qt_plattform).
+        from src.core import qt_plattform
+        os.environ.pop(qt_plattform.VARIABLE, None)
+        qt_plattform.offscreen_fuer_werkzeuge()
     try:
         _kind_laufen(steuer, meldung, shm_name, konfig)
     except BaseException:                       # noqa: BLE001
