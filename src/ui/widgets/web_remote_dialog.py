@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFrame,
                                QMessageBox, QPushButton, QToolButton,
                                QVBoxLayout, QWidget)
 
+from src.ui.abbau import abbau_still_filter
 from src.ui.widgets import dialog_groesse as DG
 
 #: Die Seite mit den Bedingungen (relativ zu ``docs/``).
@@ -253,6 +254,7 @@ class WebRemoteDialog(QDialog):
 
     # ── Groesse (UI-151) ─────────────────────────────────────────────────────
 
+    @abbau_still_filter
     def eventFilter(self, obj, ev):  # noqa: N802 (Qt-Name)
         if obj is self._inhalt and ev.type() == QEvent.Type.LayoutRequest \
                 and not self._anpassen_geplant:
