@@ -339,6 +339,9 @@ class PalettePage(QWidget):
         if pal.type == PaletteType.LASER:
             # VC-Tasten verweisen per Namen auf Laser-Paletten — mitziehen.
             _laser_bezug_umbenennen(alt, pal.name)
+        elif pal.type == PaletteType.SCREEN:
+            # VJ-19: Tasten „Bildschirm-Palette“ ebenso (``vj_palette``).
+            _laser_bezug_umbenennen(alt, pal.name, feld="vj_palette")
         self._refresh()
         self.manager._notify_palettes_changed()
 
@@ -359,14 +362,15 @@ class PalettePage(QWidget):
             pass
 
 
-def _laser_bezug_umbenennen(alt: str, neu: str) -> int:
-    """UI-146 (7): VC-Tasten mit ``laser_palette == alt`` auf ``neu`` setzen."""
+def _laser_bezug_umbenennen(alt: str, neu: str, feld: str = "laser_palette") -> int:
+    """UI-146 (7): VC-Tasten mit ``laser_palette == alt`` auf ``neu`` setzen
+    (VJ-19: mit ``feld="vj_palette"`` fuer Bildschirm-Paletten)."""
     n = 0
     try:
         from PySide6.QtWidgets import QApplication
         for w in QApplication.allWidgets():
-            if getattr(w, "laser_palette", None) == alt and alt:
-                w.laser_palette = neu
+            if getattr(w, feld, None) == alt and alt:
+                setattr(w, feld, neu)
                 n += 1
     except Exception:
         pass

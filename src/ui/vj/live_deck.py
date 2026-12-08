@@ -17,7 +17,8 @@ Aufbau (Live-Ansicht):
 * Raster: Zeilen *Clip* und *Overlay* × sechs Look-Spalten mit
   ▶-Spaltenknopf. Kachel: Vorschaubild, Name, Art, Platz, Laenge,
   Countdown-Ring bis zum Fangpunkt.
-* Rechts: Master, Bereichs-Dimmer, Weiss/Schwarz/Stotter, Look → Cue.
+* Rechts: Master, Bereichs-Dimmer, Weiss/Schwarz/Stotter, Look → Cue,
+  Look → Palette und „Als Palette speichern“ (VJ-19).
 
 Die Anzeige laeuft ueber einen Takt (~12 Hz), nur solange die Ansicht zu
 sehen ist (VIZ-70).
@@ -108,6 +109,13 @@ class KachelKnopf(QAbstractButton):
         self.anteil: float | None = None      # Countdown 0..1 (None = keiner)
         self.rest: float | None = None
         self.party = False
+        #: VJ-18/VJ-19: Rueckruf ``() -> bool`` — True = gerade kein Menue
+        #: (VC-Clip-Launcher: Bearbeiten-Modus, Touch-Sperre).
+        self.menue_gesperrt = None
+        #: VJ-19: True = die Kachel entscheidet selbst ueber ihr Langdruck-
+        #: Menue, auch wenn ein Vorfahr (VC-Flaeche im Spielbetrieb) keins
+        #: erlaubt (``ziehen_scrollen.lang_druck_menue_moeglich``).
+        self.menue_vor_eltern = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.groesse(False)
 
@@ -149,9 +157,23 @@ class KachelKnopf(QAbstractButton):
     def sizeHint(self):  # noqa: N802
         return self.minimumSize()
 
+    def _menue_aus(self) -> bool:
+        if self.party:
+            return True
+        fn = self.menue_gesperrt
+        if fn is None:
+            return False
+        try:
+            return bool(fn())
+        except Exception:
+            return True             # im Zweifel kein Menue (Live-Schutz)
+
     def lang_druck_menue_erlaubt(self) -> bool:
         k = self.kachel
-        return k is not None and k.trigger != "gate" and not self.party
+        return k is not None and k.trigger != "gate" and not self._menue_aus()
+
+    def lang_druck_menue_vor_eltern(self) -> bool:
+        return bool(self.menue_vor_eltern)
 
     def halte_taste(self) -> bool:
         """Fuer ``ziehen_scrollen``: nur eine Gate-Kachel ist eine Halte-Taste
@@ -175,7 +197,7 @@ class KachelKnopf(QAbstractButton):
     def contextMenuEvent(self, ev):  # noqa: N802
         if self.kachel is None:
             return
-        if self.party:
+        if self._menue_aus():
             ev.accept()         # VJ-18: Party-Modus = nur spielen, kein Menue
             return
         menue = QMenu(self)
@@ -590,6 +612,18 @@ class LiveDeckView(_Basis):
                            "Aufnahme-Cueliste, sonst neue Liste „Visual Deck“.")
         self._cue.clicked.connect(weak_slot(self.look_als_cue))
         rechts.addWidget(self._cue)
+        # VJ-19: Bildschirm-Paletten — Look → Palette und „Als Palette
+        # speichern“ (aus dem Programmer-Stand der gewaehlten Bereiche).
+        self._look_palette = _knopf(
+            "Look → Palette", "Die zuletzt gestartete Spalte (Clip + Overlay) als "
+            "Bildschirm-Palette speichern — abrufbar im Programmer-Reiter "
+            "„Bildschirm“ und über die VC-Taste „Bildschirm-Palette“.")
+        self._look_palette.clicked.connect(weak_slot(self.look_als_palette_fragen))
+        rechts.addWidget(self._look_palette)
+        from .paletten_leiste import PalettenLeiste
+        self._paletten = PalettenLeiste(self._state, self.ziele, kacheln=False)
+        self._paletten.meldung.setVisible(False)
+        rechts.addWidget(self._paletten)
         self._meldung = QLabel()
         self._meldung.setWordWrap(True)
         rechts.addWidget(self._meldung)
@@ -756,6 +790,37 @@ class LiveDeckView(_Basis):
                                   f"„{stack.name}“ angelegt.")
         return stack, cue
 
+    def look_als_palette(self, name: str):
+        """VJ-19 „Look → Palette“: Clip/Overlay der zuletzt gestarteten Spalte
+        als Bildschirm-Palette (ohne Gate-Overlay, wie Look → Cue)."""
+        from src.core.vj import paletten as P
+        if self._letzte_spalte is None:
+            self._meldung.setText("Erst eine Spalte (▶ Look) starten.")
+            return None
+        c = self._deck.zelle("clip", self._letzte_spalte)
+        o = self._deck.zelle("overlay", self._letzte_spalte)
+        if o is not None and o.trigger == "gate":
+            o = None
+        p = P.look_als_palette(name, c.platz if c else None, o.platz if o else None)
+        if p is None:
+            self._meldung.setText("Die Spalte ist leer — nichts zu speichern.")
+            return None
+        p = P.speichern(p)
+        self._meldung.setText(f"Palette „{p.name}“ gespeichert.")
+        return p
+
+    def look_als_palette_fragen(self):
+        from PySide6.QtWidgets import QInputDialog
+        if self._letzte_spalte is None:
+            self._meldung.setText("Erst eine Spalte (▶ Look) starten.")
+            return None
+        name, ok = QInputDialog.getText(self, "Look → Palette", "Name:",
+                                        text=f"Look {self._letzte_spalte + 1}")
+        name = (name or "").strip()
+        if not ok or not name:
+            return None
+        return self.look_als_palette(name)
+
     # ── Anzeige ─────────────────────────────────────────────────────────────
     def anzeige_auffrischen(self) -> None:
         ziele = self.ziele()
@@ -784,7 +849,9 @@ class LiveDeckView(_Basis):
         elif ziele and self._dimmer.value() == 0:
             hinweis = "Bereichs-Dimmer steht auf 0 % – aufziehen."
         self._cue.setEnabled(self._letzte_spalte is not None and bool(ziele))
-        if hinweis or not self._meldung.text().startswith(("Cue", "Wartende")):
+        self._look_palette.setEnabled(self._letzte_spalte is not None)
+        if hinweis or not self._meldung.text().startswith(("Cue", "Wartende",
+                                                            "Palette")):
             self._meldung.setText(hinweis)
 
 
@@ -814,6 +881,10 @@ class BildschirmReiter(_Basis):
         kopf.addWidget(self._editor_knopf)
         kopf.addWidget(self._jetzt)
         lay.addLayout(kopf)
+        # VJ-19: Bildschirm-Paletten abrufen und speichern.
+        from .paletten_leiste import PalettenLeiste
+        self.paletten = PalettenLeiste(self._state, self.paletten_ziele)
+        lay.addWidget(self.paletten)
         w = QWidget()
         self._galerie = QGridLayout(w)
         self._galerie.setSpacing(5)
@@ -837,6 +908,23 @@ class BildschirmReiter(_Basis):
 
     def _patch_schluessel(self):
         return super()._patch_schluessel() + (tuple(self.fids()),)
+
+    def paletten_ziele(self) -> list[tuple[int, int]]:
+        """VJ-19: gewaehlte Bildschirme JEDES Modus (Paletten passen auch auf
+        Bildschirme ohne Clip-Modus; fehlende Kanaele bleiben aus). Bereiche
+        aus der Karte, solange sie welche zeigt."""
+        from src.core.vj import paletten as P
+        try:
+            gew = {int(f) for f in self._state.get_selected_fids()}
+        except Exception:
+            gew = set()
+        fids = [int(f.fid) for f in P.bildschirme(self._state) if int(f.fid) in gew]
+        if not fids:
+            return []
+        bereiche = self._karte.gewaehlt() if self._karte.knoepfe() else ()
+        if self._karte.knoepfe() and not bereiche:
+            return []
+        return P.ziele(self._state, fids, bereiche)
 
     def neu_aufbauen(self) -> None:
         bank = self._bank()

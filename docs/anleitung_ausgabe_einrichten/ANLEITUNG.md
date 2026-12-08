@@ -743,6 +743,9 @@ Sicherheit:
   wie vorher. **Bildschirm schwarz** rastet ein.
 - **Look → Cue** speichert die zuletzt gestartete Spalte als Cue (in die
   Aufnahme-Cueliste, sonst in eine neue Liste „Visual Deck“).
+- **Look → Palette** speichert dieselbe Spalte (Clip + Overlay) als
+  **Bildschirm-Palette**, **Als Palette speichern** den aktuellen
+  Programmer-Stand der gewählten Bereiche (siehe unten).
 - **Party-Modus**: große Kacheln, nur die Clip-Zeile.
 
 Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overlay“).
@@ -750,9 +753,35 @@ Jeder Tipp setzt nur Programmer-Werte am Bildschirm (Kanäle „Clip“/„Overl
 **Programmer** erscheint bei gewähltem Bildschirm der Reiter **Bildschirm** mit
 derselben Clip-Galerie.
 
+#### Bildschirm-Paletten: Looks vorgeben, später abrufen
+
+Eine **Bildschirm-Palette** ist ein gespeicherter Bildschirm-Look: je Bereich
+Clip, Overlay, Inhalt, Farbe, Text und Tempo (wahlweise auch Strobe und
+Bereichs-Dimmer). Sie liegt wie Farb- und Positions-Paletten in der Show und
+erscheint auch im Preset-Browser.
+
+- **Anlegen:** im Programmer-Reiter **Bildschirm** oder im Visual Deck
+  **Als Palette speichern** – Name eingeben und ankreuzen, was hinein soll.
+  Standard ist **ohne Dimmer**: Farbe zieht den Dimmer nie mit, der
+  **Master** kommt nie in eine Palette. Gespeichert wird, was für die
+  gewählten Bereiche im Programmer steht. Haben die Bereiche verschiedene
+  Werte, merkt sich die Palette jeden Bereich einzeln.
+- **Abrufen:** im Reiter **Bildschirm** die Kacheln hinter **Paletten:**
+  antippen – sie wirken auf die gewählten Bildschirme und Bereiche (auch auf
+  einen anderen Bildschirm als beim Speichern). In der Virtuellen Konsole die
+  Tasten-Aktion **Bildschirm-Palette (VJ)**.
+- Clip und Overlay wechseln wie beim Clip-Start auf dem nächsten **Fang**
+  (oder *sofort*), Farbe, Text und Tempo gelten sofort. Hat ein Bildschirm
+  einen Kanal nicht (z. B. kein Clip-Modus), bleibt dieser Wert aus – die
+  Meldung zählt, wie viele.
+- Eine Palette setzt nur Programmer-Werte: **BLACKOUT**, Grand Master und
+  Bildschirm schwarz gewinnen. Eine Cue merkt sich die Werte, nicht die
+  Palette – ändert man die Palette später, bleibt die Cue, wie sie war.
+
 **In der Virtuellen Konsole:** das Element **Clip-Launcher** (Raster Bereiche ×
 Plätze mit Countdown-Ring, Toggle/Gate, Seiten, ⚡ Jetzt) und die Tasten-Aktionen
-*Clip starten*, *Look starten*, *⚡ Jetzt*, *Bildschirm weiß* und *Stotter* legen
+*Clip starten*, *Look starten*, *⚡ Jetzt*, *Bildschirm weiß*, *Stotter* und
+*Bildschirm-Palette* legen
 dieselbe Bedienung auf eigene Pads, MIDI und Tastenkürzel – siehe
 [Clip-Launcher](../anleitung_vc_widgets/26_clip_launcher.md).
 
