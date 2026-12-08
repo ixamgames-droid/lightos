@@ -3624,6 +3624,22 @@
       "grenze_4k_je_ausgabe": 1,
       "ansicht": "VJ-Editor Inspektor „Video wählen …“ (src.ui.vj.medien_dialog.MedienDialog)"
     },
+    "web": {
+      "ausgaben": [
+        "monitor",
+        "web"
+      ],
+      "angaben": "bildschirm_angaben.ausgabe/web_fps/web_qualitaet/web_vorlauf_ms",
+      "fps": [
+        1,
+        30
+      ],
+      "fps_standard": 25,
+      "seite": "/bildschirm/<fid>?k=<Bildschirm-Schluessel>",
+      "bild": "GET /bildschirm/<fid>/bild?nach=<nr> (JPEG, Long-Poll)",
+      "api": "src.web.bildschirm.WebSender",
+      "ansicht": "Ausgabe → Bildschirme (VJ) → Monitor „Web-Bildschirm (Browser)“, „Web…“"
+    },
     "paletten": {
       "api": "src.core.vj.paletten (aus_programmer, anwenden, look_als_palette, speichern, ziele)",
       "typ": "Screen",

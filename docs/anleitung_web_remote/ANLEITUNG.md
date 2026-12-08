@@ -55,6 +55,11 @@ Die Schalter im Dialog einzeln:
 | **Erweitert → Feste Fernbedienung** | die ältere feste Seite mit eigenem Schlüssel ([Abschnitt 6](#6-erweitert-feste-fernbedienung-und-roh-dmx)) | aus |
 | **Erweitert → Roh-DMX** | einzelne DMX-Kanäle über die feste Fernbedienung | aus |
 
+Der Dialog ist nie höher als der Bildschirm. Reicht der Platz nicht (kleiner
+Bildschirm oder 200 % Skalierung mit QR-Code und aufgeklapptem „Erweitert"),
+lässt sich der Inhalt mit Mausrad, Rollbalken oder Finger-Wischen rollen;
+**„Schließen"** und **„Schlüssel erneuern"** stehen immer unten sichtbar.
+
 **„LAN-/Handy-Remote"** wird beim Serverstart gelesen. Läuft das Web-Interface
 gerade, startet LightOS es beim Umschalten deshalb **automatisch neu** — „aus"
 heißt so sofort „aus".
@@ -403,6 +408,16 @@ ausschalten, Port 5000 **nie** ins Internet weiterleiten, bei Verdacht
 > `ui_prefs.json` im App-Datenordner.
 
 ---
+
+### Web-Bildschirm: ein Gerät nur zum Anzeigen
+
+Ein Tablet, Smart-TV oder Laptop am Beamer kann auch **Bildschirm** sein statt
+Fernbedienung: es zeigt das Bild eines Bildschirms aus dem Patch und steuert
+nichts. Gekoppelt wird es im Dialog **Bildschirme (VJ)** über **Web…** mit
+einem eigenen QR-Code und einem eigenen **Bildschirm-Schlüssel**. Dieser
+Schlüssel öffnet die Handy-Konsole nicht; **Schlüssel erneuern** macht auch ihn
+ungültig. Mehr dazu in
+[Ausgabe einrichten → Web-Bildschirm](../anleitung_ausgabe_einrichten/ANLEITUNG.md#web-bildschirm-ein-gerät-mit-browser-als-bildschirm).
 
 ## 6. Erweitert: feste Fernbedienung und Roh-DMX
 
