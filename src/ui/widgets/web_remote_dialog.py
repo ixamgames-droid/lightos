@@ -22,15 +22,26 @@ an. Jetzt:
 Den Server startet der Dialog nicht selbst, sondern ueber ``steuerung`` (vom
 Hauptfenster: haelt Menue-Haken und Statuszeile mit dem Server in Takt; in
 Tests ein Stub). Die Einstellungen schreibt er direkt (``remote_settings``).
+
+UI-151: Mit aufgeklapptem „Erweitert“ und QR-Code war der Dialog bei 200 %
+Skalierung (2880 x 1920) hoeher als der Bildschirm — „Feste Fernbedienung“ war
+erst nach Hochschieben des Fensters erreichbar. Der Inhalt liegt jetzt in einem
+Rollbereich (``dialog_groesse.InhaltsRollbereich``); der Dialog folgt weiter
+seinem Inhalt, aber hoechstens bis zur verfuegbaren Bildschirmflaeche
+(``dialog_groesse.groesste_fenstergroesse``). Reicht sie nicht, rollt der
+Inhalt; „Schliessen“ und „Schluessel erneuern“ bleiben immer sichtbar.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFrame,
                                QHBoxLayout, QLabel, QLayout, QLineEdit,
                                QMessageBox, QPushButton, QToolButton,
-                               QVBoxLayout)
+                               QVBoxLayout, QWidget)
+
+from src.ui.abbau import abbau_still_filter
+from src.ui.widgets import dialog_groesse as DG
 
 #: Die Seite mit den Bedingungen (relativ zu ``docs/``).
 LASER_BEDINGUNGEN = "anleitung_web_remote/LASER_VOM_HANDY.md"
@@ -100,10 +111,20 @@ class WebRemoteDialog(QDialog):
         self.setWindowTitle("Web-Remote: Verbindung & Token")
         self._st = steuerung
         self._laser_bestaetigen = laser_bestaetigen or laser_freigabe_bestaetigen
-        lay = QVBoxLayout(self)
+        aussen = QVBoxLayout(self)
         # WEB-11: der Dialog folgt seinem Inhalt — der QR-Code erscheint und
-        # verschwindet mit den Schaltern.
-        lay.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
+        # verschwindet mit den Schaltern. UI-151: aber nur bis zur Hoehe des
+        # Bildschirms; darueber rollt der Inhalt (``_groesse_anpassen``).
+        aussen.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self._inhalt = QWidget()
+        self._inhalt.setObjectName("web_remote_inhalt")
+        lay = QVBoxLayout(self._inhalt)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self._rollbereich = DG.InhaltsRollbereich(self._inhalt)
+        self._rollbereich.setObjectName("web_remote_rollbereich")
+        self._rollbereich.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        aussen.addWidget(self._rollbereich, 1)
 
         self.lbl_status = QLabel()
         self.lbl_status.setObjectName("web_remote_status")
@@ -196,6 +217,7 @@ class WebRemoteDialog(QDialog):
         ew.addLayout(fz)
         self.erweitert.setVisible(False)
         lay.addWidget(self.erweitert)
+        lay.addStretch(1)
 
         unten = QHBoxLayout()
         self.btn_erneuern = QPushButton("Schlüssel erneuern (neues Token)")
@@ -210,13 +232,13 @@ class WebRemoteDialog(QDialog):
         zu.setObjectName("web_remote_schliessen")
         zu.clicked.connect(self.accept)
         unten.addWidget(zu)
-        lay.addLayout(unten)
+        aussen.addLayout(unten)
 
         self.lbl_hinweis = QLabel()
         self.lbl_hinweis.setObjectName("web_remote_hinweis")
         self.lbl_hinweis.setWordWrap(True)
         self.lbl_hinweis.setStyleSheet("color: #999;")
-        lay.addWidget(self.lbl_hinweis)
+        aussen.addWidget(self.lbl_hinweis)
 
         self.cb_konsole.toggled.connect(self._konsole_umgelegt)
         self.cb_lan.toggled.connect(self._lan_umgelegt)
@@ -224,7 +246,52 @@ class WebRemoteDialog(QDialog):
         self.cb_fest.toggled.connect(self._fest_umgelegt)
         self.cb_roh.toggled.connect(self._roh_umgelegt)
         self.qr_feld.geaendert.connect(self.aktualisiere)
+        # UI-151: aendert sich der Inhalt (QR-Code, Adresswahl, „Erweitert“),
+        # zieht die Dialoggroesse nach — wie frueher ``SetFixedSize``.
+        self._anpassen_geplant = False
+        self._inhalt.installEventFilter(self)
         self.aktualisiere()
+
+    # ── Groesse (UI-151) ─────────────────────────────────────────────────────
+
+    @abbau_still_filter
+    def eventFilter(self, obj, ev):  # noqa: N802 (Qt-Name)
+        if obj is self._inhalt and ev.type() == QEvent.Type.LayoutRequest \
+                and not self._anpassen_geplant:
+            self._anpassen_geplant = True
+            QTimer.singleShot(0, self._groesse_anpassen)
+        return super().eventFilter(obj, ev)
+
+    def _groesse_anpassen(self) -> QSize:
+        """Feste Groesse = Bedarf des Inhalts, hoechstens die verfuegbare
+        Bildschirmflaeche. Passt der Inhalt nicht, rollt er — und der Dialog
+        wird um den Rollbalken breiter, damit nichts seitlich abgeschnitten
+        wird. Gibt die gesetzte Groesse zurueck."""
+        self._anpassen_geplant = False
+        try:
+            lay_in = self._inhalt.layout()
+            if lay_in is not None:
+                lay_in.activate()
+            # Der Rollbereich meldet den Bedarf seines Inhalts; die Huelle
+            # muss ihn neu fragen (sonst rechnet sie mit dem alten Wert).
+            self._rollbereich.updateGeometry()
+            lay = self.layout()
+            if lay is not None:
+                lay.invalidate()
+                lay.activate()
+            bedarf = self.layout().totalSizeHint() if self.layout() else self.sizeHint()
+            bedarf = bedarf.expandedTo(self.layout().totalMinimumSize()
+                                       if self.layout() else QSize())
+            grenze = DG.groesste_fenstergroesse(self)
+            if bedarf.height() > grenze.height():
+                balken = self._rollbereich.verticalScrollBar().sizeHint().width()
+                bedarf = QSize(bedarf.width() + balken, bedarf.height())
+            ziel = bedarf.boundedTo(grenze)
+            if self.size() != ziel or self.minimumSize() != ziel:
+                self.setFixedSize(ziel)
+            return ziel
+        except RuntimeError:            # Dialog schon geloescht
+            return QSize()
 
     # ── Lesen ────────────────────────────────────────────────────────────────
 
@@ -331,6 +398,8 @@ class WebRemoteDialog(QDialog):
                                  "Erreichbar für Geräte im selben (W)LAN — Zugriff "
                                  "nur mit Schlüssel.")
         self.lbl_hinweis.setVisible(not lokal)
+        if hasattr(self, "_rollbereich"):
+            self._groesse_anpassen()
 
     # ── Handlungen ───────────────────────────────────────────────────────────
 
@@ -404,6 +473,10 @@ class WebRemoteDialog(QDialog):
         self.btn_erweitert.setArrowType(Qt.ArrowType.DownArrow if an
                                         else Qt.ArrowType.RightArrow)
         self.erweitert.setVisible(bool(an))
+        self._groesse_anpassen()
+        if an:
+            # Der aufgeklappte Bereich soll sofort zu sehen sein.
+            self._rollbereich.ensureWidgetVisible(self.erweitert, 0, 0)
 
     def _kopieren(self, text: str) -> None:
         if not text:
