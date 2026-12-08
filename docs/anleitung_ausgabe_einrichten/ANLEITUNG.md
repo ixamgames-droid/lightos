@@ -673,6 +673,55 @@ und auch bei ausgeschalteter Ausgabe (siehe
 Bei **BLACKOUT** zeichnet jedes Ausgabefenster sofort Schwarz – unabhängig
 davon, was der Bildschirm gerade zeigen würde.
 
+### Web-Bildschirm: ein Gerät mit Browser als Bildschirm
+
+Statt eines Monitors am Rechner kann auch ein **Gerät mit Browser** den
+Bildschirm zeigen – ein Tablet, ein Handy, ein Smart-TV oder ein Laptop am
+Beamer. LightOS rechnet das Bild wie für einen Monitor und schickt es über das
+Web-Interface ins eigene Netz. Alles, was beim Beamer wirkt, wirkt hier
+genauso: Clips, Farben, Master, Weiß-Grenze, **Bildschirm schwarz**,
+**BLACKOUT**, Cues und Virtuelle Konsole.
+
+1. Menü **Ausgabe → Bildschirme (VJ)…**: in der Spalte **Monitor** des
+   Bildschirms **Web-Bildschirm (Browser)** wählen.
+2. **Web…** öffnet „Web-Bildschirm koppeln“ mit QR-Code und Adresse. Läuft
+   das Web-Interface noch nicht oder nur „auf diesem PC“, steht dort der
+   nötige Schritt (**Ausgabe → Web-Remote: Verbindung & Token → Handy
+   verbinden**).
+3. Am Gerät den Code scannen (oder bei einem Gerät ohne Kamera **Link mit
+   Schlüssel zeigen** und die Adresse abtippen). Auf die Seite tippen: sie geht
+   ins Vollbild.
+4. Im Dialog **Bildschirme (VJ)** den Haken **an** setzen. In der Spalte
+   **Zustand** steht, wie viele Browser verbunden sind.
+
+Im Dialog „Web-Bildschirm koppeln“ lassen sich einstellen:
+
+- **Bildrate** (1–30 Bilder/s, Standard 25) und **Qualität** (JPEG,
+  Standard 70 %). Weniger schont WLAN und Rechner. Der Renderer und der
+  DMX-Takt laufen davon unberührt weiter: ein langsames Gerät verpasst Bilder,
+  es bekommt immer nur das neueste.
+- **Takt-Vorlauf** (0–1000 ms): das Bild kommt über das Netz etwas später an.
+  Der Vorlauf rechnet den Inhalt um so viel voraus, dass er wieder auf dem Beat
+  sitzt. Er ändert nur die Phase, nie Helligkeit oder Farbe. Gespeichert wird
+  er mit dem Bildschirm in der Show.
+
+Sicherheit:
+
+- Die Seite **zeigt nur an**. Sie kann nichts steuern und öffnet keine
+  Verbindung zur Handy-Konsole.
+- Der Link trägt einen eigenen **Bildschirm-Schlüssel**. Er öffnet nur die
+  Anzeige-Seiten, nicht die Handy-Konsole oder die feste Fernbedienung.
+  **Schlüssel erneuern** im Web-Remote-Dialog macht auch ihn ungültig.
+- Wie die Fernbedienung nur im eigenen Netz; „nur dieser PC“ gibt keinen Code.
+- **Bricht die Verbindung ab** (WLAN weg, Web-Interface aus, Ausgabe aus),
+  wird die Seite nach spätestens einer Sekunde **schwarz** – nie ein stehendes
+  weißes Bild.
+
+> Messwerte am Linux-Rechner über die Loopback-Schnittstelle (ohne WLAN) stehen
+> in `docs/VJ_AUSGABE_RECHERCHE.md`, Abschnitt „Web-Bildschirm“. Für 640 × 360
+> reichen rund 3,3 Mbit/s bei 25 Bildern/s. Eine Messung im echten WLAN steht
+> noch aus.
+
 ### Live spielen: Visual Deck
 
 **Playback → Visual Deck** ist das Live-Raster für Bildschirme im Clip-Modus

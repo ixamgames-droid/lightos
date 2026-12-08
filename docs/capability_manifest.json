@@ -3606,6 +3606,22 @@
       "meine": "app_data_dir()/vj_vorlagen",
       "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel „Bearbeiten“; Programmer-Reiter Bildschirm ✎"
     },
+    "web": {
+      "ausgaben": [
+        "monitor",
+        "web"
+      ],
+      "angaben": "bildschirm_angaben.ausgabe/web_fps/web_qualitaet/web_vorlauf_ms",
+      "fps": [
+        1,
+        30
+      ],
+      "fps_standard": 25,
+      "seite": "/bildschirm/<fid>?k=<Bildschirm-Schluessel>",
+      "bild": "GET /bildschirm/<fid>/bild?nach=<nr> (JPEG, Long-Poll)",
+      "api": "src.web.bildschirm.WebSender",
+      "ansicht": "Ausgabe → Bildschirme (VJ) → Monitor „Web-Bildschirm (Browser)“, „Web…“"
+    },
     "kanal_1": "intensity (Master, Default 0)",
     "kanaele_je_bereich": [
       "color_r",
