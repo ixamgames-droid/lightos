@@ -55,6 +55,11 @@ Die Schalter im Dialog einzeln:
 | **Erweitert → Feste Fernbedienung** | die ältere feste Seite mit eigenem Schlüssel ([Abschnitt 6](#6-erweitert-feste-fernbedienung-und-roh-dmx)) | aus |
 | **Erweitert → Roh-DMX** | einzelne DMX-Kanäle über die feste Fernbedienung | aus |
 
+Der Dialog ist nie höher als der Bildschirm. Reicht der Platz nicht (kleiner
+Bildschirm oder 200 % Skalierung mit QR-Code und aufgeklapptem „Erweitert"),
+lässt sich der Inhalt mit Mausrad, Rollbalken oder Finger-Wischen rollen;
+**„Schließen"** und **„Schlüssel erneuern"** stehen immer unten sichtbar.
+
 **„LAN-/Handy-Remote"** wird beim Serverstart gelesen. Läuft das Web-Interface
 gerade, startet LightOS es beim Umschalten deshalb **automatisch neu** — „aus"
 heißt so sofort „aus".
