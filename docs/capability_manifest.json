@@ -3608,6 +3608,19 @@
       "meine": "app_data_dir()/vj_vorlagen",
       "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel „Bearbeiten“; Programmer-Reiter Bildschirm ✎"
     },
+    "ausgabeprozess": {
+      "api": "src.core.vj.ausgabe.VjAusgabe (prozess_starten, prozess_stoppen, prozess_status)",
+      "einstellung": "BildschirmAngaben.prozess (\"\" = Standard, \"an\", \"aus\")",
+      "standard_an": false,
+      "status": [
+        "antwortet",
+        "startet",
+        "antwortet nicht",
+        "fehlgeschlagen"
+      ],
+      "rueckfall": "Render-Thread im App-Prozess (VJ-1)",
+      "ansicht": "Ausgabe → Bildschirme (VJ)… → „eigener Prozess“"
+    },
     "paletten": {
       "api": "src.core.vj.paletten (aus_programmer, anwenden, look_als_palette, speichern, ziele)",
       "typ": "Screen",

@@ -154,6 +154,15 @@ def _bildschirm() -> dict:
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,
                    "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
                               "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+        # VJ-12: eigener Ausgabeprozess je Bildschirm (umschaltbar).
+        "ausgabeprozess": {
+            "api": "src.core.vj.ausgabe.VjAusgabe (prozess_starten, prozess_stoppen, "
+                   "prozess_status)",
+            "einstellung": "BildschirmAngaben.prozess (\"\" = Standard, \"an\", \"aus\")",
+            "standard_an": bool(BP.PROZESS_STANDARD),
+            "status": ["antwortet", "startet", "antwortet nicht", "fehlgeschlagen"],
+            "rueckfall": "Render-Thread im App-Prozess (VJ-1)",
+            "ansicht": "Ausgabe → Bildschirme (VJ)… → „eigener Prozess“"},
         # VJ-19: Bildschirm-Paletten = PaletteType.SCREEN im PaletteManager.
         "paletten": {"api": "src.core.vj.paletten (aus_programmer, anwenden, "
                             "look_als_palette, speichern, ziele)",

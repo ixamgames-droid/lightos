@@ -227,6 +227,45 @@ ist kein natives ARM64-Python), numpy 2.4.6, PySide6 6.11.1.
 ARM64-Python, und ein Lauf mit Vollbild auf einem zweiten Monitor
 (`LIGHTOS_ECHTE_AUSGABE=1 ... --anzeigen --vollbild`).
 
+### VJ-12: eigener Ausgabeprozess je Bildschirm
+
+**Linux x64 (A), 08.12.2026**, Probelauf offscreen, 44-Hz-Schleife wie der
+Ausgabe-Thread (Deadline-Schlaf), je Phase 10 s, Tunnel 640 x 360 mit
+30 fps je Bildschirm. Der Rechner war nicht leer (ein zweiter Agent baute
+parallel, Load ~2,8 auf 4 Kernen). Werte: Verspaetung je Takt, Median / p99 /
+max in ms, zwei Laeufe.
+
+    QT_QPA_PLATFORM=offscreen ./venv/bin/python tools/vj_messung.py --nur prozess --prozesse 1,3 --dauer 10
+
+| Last | Lauf 1 | Lauf 2 |
+|---|---|---|
+| ohne Renderer | 0,10 / 0,27 / 2,83 | 0,09 / 1,80 / 4,35 |
+| Thread-Weg, 1 Bildschirm | 0,10 / 2,52 / 4,19 | 0,10 / 2,98 / 22,98 |
+| Prozess-Weg, 1 Bildschirm | 0,09 / 2,60 / 5,05 | 0,09 / 2,99 / 11,00 |
+| Thread-Weg, 3 Bildschirme | 0,10 / 5,38 / 6,49 | 0,10 / 5,37 / 6,85 |
+| Prozess-Weg, 3 Bildschirme | 0,08 / 3,78 / 4,88 | 0,07 / 3,04 / 4,03 |
+
+**Bewertung:** Der Median bleibt in allen Faellen bei 0,1 ms. Mit 3
+Bildschirmen ist der Prozess-Weg ruhiger als der Thread-Weg (p99 3–4 ms
+statt 5,4 ms), weil im Hauptprozess nur noch kleine Pakete gebaut werden und
+das Rechnen nicht mehr um den GIL kaempft. Die einzelnen Spitzen bis 23 ms
+(Thread-Weg) bzw. 11 ms (Prozess-Weg) bei 1 Bildschirm kommen in je einem
+von zwei Laeufen vor, auch „ohne Renderer“ gibt es 4 ms — Last des anderen
+Agenten. Alle Bildschirme rendern in beiden Wegen volle 30 fps.
+
+**Ausfall:** Prozess abgeschossen (`SIGKILL`) -> Neustart, Bild nach rund
+0,4 s zurueck (Start eines Kindes 0,3 s); haengender Prozess (`SIGSTOP`) ->
+nach `HERZSCHLAG_S` = 0,6 s erkannt und neu gestartet. Der 44-Hz-Takt laeuft
+dabei ohne Luecke weiter (Test: keine Verspaetung > 2 Frames).
+`tests/test_vj12_ausgabeprozess.py`.
+
+**Offen:** Windows-Messung (B/D) mit demselben Befehl
+(`venv/Scripts/python.exe`); unter Windows ist `perf_counter` die
+gemeinsame Uhr fuer den Beat-Anker — der Drift-Test laeuft dort mit
+simulierter Uhr, eine Messung gegen die echte Uhr fehlt. Echtes Vollbild im
+Kindprozess an einem zweiten Monitor bzw. Beamer
+(`LIGHTOS_ECHTE_AUSGABE=1` am Geraet) ist noch nicht geprueft.
+
 ## Werkzeug und Sicherheitsregel
 
 `tools/vj_messung.py` liest und schreibt keine App-Daten und oeffnet keine

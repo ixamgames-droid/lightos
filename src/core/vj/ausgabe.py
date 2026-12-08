@@ -20,6 +20,12 @@ Lebenszyklus.
 4. :meth:`anzeige_bild`: ein Bild aelter als :data:`WATCHDOG_S` (Renderer
    haengt) zeigt schwarz.
 
+**VJ-12: eigener Ausgabeprozess.** :meth:`prozess_starten` laesst einen
+Bildschirm in einem eigenen Prozess rendern und anzeigen
+(:mod:`.ausgabeprozess`); die Quelle (Kanalwerte, Schwarz, GM, Weiss, Bank,
+Takt-Anker) bleibt dieselbe wie fuer den Thread. Patch, Show-Wechsel,
+„⚡ Jetzt“, Schwarz und Beenden werden an die Prozesse weitergereicht.
+
 Qt-frei.
 """
 from __future__ import annotations
@@ -130,6 +136,8 @@ class VjAusgabe:
         # koennte beim App-Ende noch einen Takt bekommen).
         self._beendet = False
         self._abo = None
+        #: VJ-12: fid -> BildschirmProzess (eigener Ausgabeprozess).
+        self._prozesse: dict = {}
         self._abonnieren()
 
     # ── Blackout-Abo ─────────────────────────────────────────────────────────
@@ -141,8 +149,13 @@ class VjAusgabe:
         om.subscribe_blackout(self._abo)
 
     def _blackout_gemeldet(self, _dunkel) -> None:
+        self._alle_wecken()
+
+    def _alle_wecken(self) -> None:
         for r in self.renderer_liste():
             r.wecken()
+        for p in self.prozess_liste():
+            p.wecken()
 
     # ── Schwarz ──────────────────────────────────────────────────────────────
     @property
@@ -158,8 +171,7 @@ class VjAusgabe:
                 self._schwarz_fids.add(int(fid))
             else:
                 self._schwarz_fids.discard(int(fid))
-        for r in self.renderer_liste():
-            r.wecken()
+        self._alle_wecken()
 
     def halte_schwarz(self, slot, an: bool, fids=None) -> None:
         """VJ-1f: Schwarz eines Halters (VC-Taste/Kuerzel) setzen oder
@@ -175,8 +187,7 @@ class VjAusgabe:
                 self._schwarz_halter[slot] = ziel
             elif self._schwarz_halter.pop(slot, 0) == 0:
                 return
-        for r in self.renderer_liste():
-            r.wecken()
+        self._alle_wecken()
 
     def haelt_schwarz(self, slot) -> bool:
         with self._lock:
@@ -207,8 +218,7 @@ class VjAusgabe:
     def bank_setzen(self, stand) -> None:
         """Neuen ``BankStand`` uebernehmen (GUI-Thread, ``clipbank.melden``)."""
         self._bank = stand
-        for r in self.renderer_liste():
-            r.wecken()
+        self._alle_wecken()
 
     def bank(self):
         """Aktueller ``BankStand`` (Render-Thread)."""
@@ -224,6 +234,9 @@ class VjAusgabe:
             if ziel is None or r.plan.fid in ziel:
                 r.jetzt()
                 n += 1
+        for p in self.prozess_liste():
+            if ziel is None or p.plan.fid in ziel:
+                p.jetzt()
         return n
 
     def weiss(self, fid: int) -> bool:
@@ -322,10 +335,16 @@ class VjAusgabe:
                 elif r.plan != plan:
                     r.plan_setzen(plan)
             self._schwarz_fids &= set(neu)
+            p_weg = [self._prozesse.pop(f) for f in list(self._prozesse) if f not in neu]
+            p_plan = [(p, neu[f]) for f, p in self._prozesse.items() if p.plan != neu[f]]
         for r in weg:
             r.stoppen()
         for r in start:
             r.starten()
+        for p in p_weg:
+            p.beenden()
+        for p, plan in p_plan:
+            p.plan_setzen(plan)
 
     def show_wechsel(self) -> int:
         """Neue Show: Generation +1, Text-Cache leeren, alles sofort schwarz."""
@@ -337,6 +356,10 @@ class VjAusgabe:
         self.text_masken.leeren()
         for r in self.renderer_liste():
             r.show_wechsel(gen)
+        # VJ-12: Ausgabeprozesse enden mit der alten Show (kein Zustand der
+        # alten Show bleibt im Kind); die Steuerung startet sie fuer
+        # Bildschirme der neuen Show neu (``show_loaded``).
+        self.prozesse_beenden()
         return gen
 
     # ── Lebenszyklus ─────────────────────────────────────────────────────────
@@ -375,6 +398,7 @@ class VjAusgabe:
         with self._lock:
             self._beendet = True
         ok = self.stoppen(timeout, halter=None)
+        ok = self.prozesse_beenden() and ok
         om, abo = self._om, self._abo
         if om is not None and abo is not None:
             try:
@@ -383,6 +407,73 @@ class VjAusgabe:
                 pass
         self._abo = None
         return ok
+
+    # ── VJ-12: eigener Ausgabeprozess je Bildschirm ─────────────────────────
+    def prozess(self, fid: int):
+        with self._lock:
+            return self._prozesse.get(int(fid))
+
+    def prozess_liste(self) -> list:
+        with self._lock:
+            return list(self._prozesse.values())
+
+    def prozess_starten(self, fid: int, *, monitor: str = "", label: str = "",
+                        bei_fehlschlag=None, **kw):
+        """Bildschirm ``fid`` in einem eigenen Prozess rendern und zeigen.
+        Laeuft schon einer, wird er zurueckgegeben. None = kein Bildschirm
+        mit dieser fid, App beendet oder Start gescheitert (dann bleibt der
+        Thread-Weg)."""
+        from .ausgabeprozess import BildschirmProzess
+        fid = int(fid)
+        with self._lock:
+            if self._beendet:
+                return None
+            p = self._prozesse.get(fid)
+            r = self._renderer.get(fid)
+        if p is not None:
+            return p
+        if r is None:
+            return None
+        p = BildschirmProzess(r.plan, quelle=self.quelle, takt=self.takt,
+                              bank=self.bank, weiss=self.weiss, audio=self.audio,
+                              generation=self.generation, monitor=monitor,
+                              label=label, fps=self.fps, uhr=self._uhr,
+                              bei_fehlschlag=bei_fehlschlag, **kw)
+        with self._lock:
+            self._prozesse[fid] = p
+        if not p.starten() and p.fehlgeschlagen:
+            self.prozess_stoppen(fid)
+            return None
+        return p
+
+    def prozess_stoppen(self, fid: int, timeout: float = 2.0) -> bool:
+        with self._lock:
+            p = self._prozesse.pop(int(fid), None)
+        return True if p is None else p.beenden(timeout)
+
+    def prozesse_beenden(self, timeout: float = 2.0) -> bool:
+        with self._lock:
+            alle = list(self._prozesse.values())
+            self._prozesse.clear()
+        ok = True
+        for p in alle:
+            ok = p.beenden(timeout) and ok
+        return ok
+
+    def prozess_status(self, fid: int) -> str:
+        """``""`` (kein Prozess) | ``"antwortet"`` | ``"startet"`` |
+        ``"antwortet nicht"`` | ``"fehlgeschlagen"``."""
+        p = self.prozess(fid)
+        if p is None:
+            return ""
+        if p.fehlgeschlagen:
+            return "fehlgeschlagen"
+        if p.antwortet():
+            return "antwortet"
+        lauf = getattr(p, "_lauf", None)
+        if lauf is not None and not lauf.bereit and p.neustarts == 0:
+            return "startet"
+        return "antwortet nicht"
 
     def threads_laufen(self) -> bool:
         return any(r.laeuft() for r in self.renderer_liste())
@@ -396,6 +487,9 @@ class VjAusgabe:
         if r is None:
             return None
         b = r.letztes()
+        p = self.prozess(fid)
+        if p is not None and not r.laeuft():
+            b = p.letztes()          # VJ-12: Bild aus dem Ausgabeprozess
         jetzt = self._uhr()
         if (b is None or self.ist_schwarz(fid) or jetzt - b.zeit > WATCHDOG_S
                 or b.generation != self.generation):
