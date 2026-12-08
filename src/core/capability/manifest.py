@@ -154,6 +154,16 @@ def _bildschirm() -> dict:
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,
                    "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
                               "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+        # VJ-17: Web-Bildschirm — Browser-Geraet zeigt das Renderer-Bild.
+        "web": {"ausgaben": [BP.AUSGABE_MONITOR, BP.AUSGABE_WEB],
+                "angaben": "bildschirm_angaben.ausgabe/web_fps/web_qualitaet/"
+                           "web_vorlauf_ms",
+                "fps": [1, BP.WEB_FPS_MAX], "fps_standard": BP.WEB_FPS_STANDARD,
+                "seite": "/bildschirm/<fid>?k=<Bildschirm-Schluessel>",
+                "bild": "GET /bildschirm/<fid>/bild?nach=<nr> (JPEG, Long-Poll)",
+                "api": "src.web.bildschirm.WebSender",
+                "ansicht": "Ausgabe → Bildschirme (VJ) → Monitor „Web-Bildschirm "
+                           "(Browser)“, „Web…“"},
         # VJ-19: Bildschirm-Paletten = PaletteType.SCREEN im PaletteManager.
         "paletten": {"api": "src.core.vj.paletten (aus_programmer, anwenden, "
                             "look_als_palette, speichern, ziele)",
@@ -324,6 +334,12 @@ def render_markdown(man: dict | None = None) -> str:
                      f"{ed.get('vorlagen_eingebaut')} eingebaute Vorlagen, Filter "
                      f"{_md_list(ed.get('arten', []))} · „Meine“ in "
                      f"`{ed.get('meine', '')}` · `{ed.get('api', '')}`")
+        if bs.get("web"):
+            wb = bs["web"]
+            L.append(f"- **Web-Bildschirm** (VJ-17, {wb.get('ansicht', '')}): "
+                     f"Seite `{wb.get('seite', '')}`, Bild `{wb.get('bild', '')}`, "
+                     f"bis {wb.get('fps', [0, 0])[1]} Bilder/s · nur anzeigen · "
+                     f"`{wb.get('api', '')}`")
         if bs.get("paletten"):
             pa = bs["paletten"]
             L.append(f"- **Bildschirm-Paletten** (VJ-19, {pa.get('ansicht', '')}): "

@@ -42,6 +42,7 @@ _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 KONSOLE_K = "konsoleK1"
 FEST_K = "festeK22"
+BILD_K = "bildK333"     # VJ-17: Web-Bildschirm
 
 
 class _Ex:
@@ -141,6 +142,8 @@ AUFRUFE = {
                                         {"aktion": "umschalten"}),
     "/api/vc/konsole": ("get", "/api/vc/konsole", None),
     "/api/vc/pult": ("post", "/api/vc/pult", {"gm": 200}),
+    "/bildschirm/<int:fid>": ("get", "/bildschirm/1", None),
+    "/bildschirm/<int:fid>/bild": ("get", "/bildschirm/1/bild?nach=0", None),
 }
 
 #: Die Rechte-Matrix FEST im Test — nicht aus ``webapp.ROUTEN_RECHTE``
@@ -160,6 +163,8 @@ SOLL_ROUTEN = {
     "/api/vc/widget/<kennung>/aktion": "konsole",
     "/api/vc/konsole": "konsole",
     "/api/vc/pult": "konsole",
+    "/bildschirm/<int:fid>": "bildschirm",
+    "/bildschirm/<int:fid>/bild": "bildschirm",
 }
 SOLL_EREIGNISSE = {
     "go": "fest", "back": "fest", "stop": "fest", "fader": "fest", "blackout": "fest",
@@ -173,6 +178,7 @@ ARTEN = (
     ("fest_aus", FEST_K, False, False),
     ("fest", FEST_K, True, False),
     ("fest_roh", FEST_K, True, True),
+    ("bildschirm", BILD_K, True, True),
 )
 
 ERWARTET = {      # Art -> Rechte, die sie haben muss
@@ -181,6 +187,7 @@ ERWARTET = {      # Art -> Rechte, die sie haben muss
     "fest_aus": set(),
     "fest": {"fest"},
     "fest_roh": {"fest", "roh_dmx"},
+    "bildschirm": {"bildschirm"},
 }
 
 
@@ -195,6 +202,7 @@ class _Basis(unittest.TestCase):
         self.app.config["TESTING"] = True
         self.app.config["LIGHTOS_REMOTE_TOKEN"] = KONSOLE_K
         self.app.config["LIGHTOS_FESTE_TOKEN"] = FEST_K
+        self.app.config["LIGHTOS_BILDSCHIRM_TOKEN"] = BILD_K
         remote_settings.set_vc_remote_enabled(True)
         for aus in (remote_settings.set_vc_remote_enabled,
                     remote_settings.set_feste_seite_enabled,
@@ -301,6 +309,10 @@ class RechteMatrixTest(_Basis):
                     self.state = _State()
                     c = self._client(schluessel, fest, roh)
                     sc = self._socket(c)
+                    if art == "bildschirm":
+                        # VJ-17: die Bildschirm-Rolle oeffnet keinen Socket.
+                        self.assertFalse(sc.is_connected())
+                        continue
                     if not ERWARTET[art]:
                         # ohne Recht keine Verbindung (fest_aus hat die Rolle,
                         # aber kein Recht: verbunden, jedes Ereignis abgelehnt)

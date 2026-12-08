@@ -58,7 +58,10 @@ Sektion **Programmer**, Reiter **Attribute**: Gruppe **Alle PAR** wählen, im Re
    in der Bibliothek gerade markiert ist.
 
 **Layer +** legt einen leeren Layered-Effekt für die gerade gewählten Geräte an und
-öffnet gleich seinen Editor (ohne gewählte Geräte kommt nur ein Hinweis).
+öffnet gleich seinen Editor (ohne gewählte Geräte kommt nur ein Hinweis). Die Geräte stehen
+darin in der Reihenfolge, in der du sie gewählt hast — wie bei Effekten und Fächern läuft
+der Effekt in dieser Reihenfolge über die Geräte. Ein Rahmen auf der 2D-Bühne wählt nach
+Gerätenummer.
 
 ## 2. Kanäle auswählen und den Snap benennen
 

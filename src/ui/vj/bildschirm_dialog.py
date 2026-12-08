@@ -13,7 +13,7 @@ Aenderungen gehen ueber ``AppState.update_fixture(bildschirm_angaben=…)``
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
@@ -23,6 +23,9 @@ from src.ui.vj import bildschirm_wahl as wahl
 
 #: Mindesthoehe der Bedienelemente im Touch-Modus.
 TOUCH_MIN = 44
+
+#: VJ-17: Eintrag der Monitor-Auswahl fuer „Web-Bildschirm (Browser)“.
+WEB_WAHL = "\x00web"
 
 
 def _touch() -> bool:
@@ -45,7 +48,9 @@ class BildschirmDialog(QDialog):
         info = QLabel(
             "Jeder Bildschirm ist ein Gerät im Patch und zeigt seine Ausgabe "
             "im Vollbild auf dem gewählten Monitor. Der Bedienschirm ist nie "
-            "Ziel. Fehlt ein Monitor, bleibt seine Ausgabe versteckt.")
+            "Ziel. Fehlt ein Monitor, bleibt seine Ausgabe versteckt. "
+            "„Web-Bildschirm (Browser)“ schickt das Bild stattdessen an ein "
+            "Gerät mit Browser im eigenen Netz (koppeln mit „Web…“).")
         info.setWordWrap(True)
         lay.addWidget(info)
         self._raster = QGridLayout()
@@ -94,6 +99,11 @@ class BildschirmDialog(QDialog):
         self.neu_aufbauen()
         if steuerung is not None:
             steuerung.geaendert.connect(self._status_auffrischen)
+        # VJ-17: Zahl der verbundenen Browser je Web-Bildschirm nachfuehren.
+        self._web_uhr = QTimer(self)
+        self._web_uhr.setInterval(1000)
+        self._web_uhr.timeout.connect(self._status_auffrischen)
+        self._web_uhr.start()
 
     # ── Aufbau ───────────────────────────────────────────────────────────────
     def _touch_groessen(self, wurzel: QWidget) -> None:
@@ -142,6 +152,10 @@ class BildschirmDialog(QDialog):
                 was = "neu wählen" if wahl.mehrdeutig(a.monitor, schirme) else "fehlt"
                 combo.addItem(f"{a.monitor} ({was})", a.monitor)
                 idx = combo.count() - 1
+            # VJ-17: Ausgabeart Web-Bildschirm steht immer am Ende.
+            combo.addItem("Web-Bildschirm (Browser)", WEB_WAHL)
+            if a.ist_web:
+                idx = combo.findData(WEB_WAHL)
             combo.setCurrentIndex(max(0, idx))
             combo.setToolTip(wahl.status_text(a.monitor, schirme))
             combo.currentIndexChanged.connect(
@@ -163,10 +177,15 @@ class BildschirmDialog(QDialog):
             texte = QPushButton("Texte…")
             texte.setToolTip("Die 16 Textplätze dieses Bildschirms bearbeiten.")
             texte.clicked.connect(lambda _=False, f=fid: self._texte(f))
-            for spalte, w in enumerate((name, combo, an, grenze, zustand, texte)):
+            web = QPushButton("Web…")
+            web.setToolTip("Web-Bildschirm koppeln (QR-Code, Adresse), Bildrate, "
+                           "Qualität und Takt-Vorlauf einstellen.")
+            web.setEnabled(a.ist_web)
+            web.clicked.connect(lambda _=False, f=fid: self._web(f))
+            for spalte, w in enumerate((name, combo, an, grenze, zustand, texte, web)):
                 self._raster.addWidget(w, zeile, spalte)
             self._zeilen[fid] = {"combo": combo, "an": an, "grenze": grenze,
-                                 "zustand": zustand, "texte": texte}
+                                 "zustand": zustand, "texte": texte, "web": web}
         self._warnung_auffrischen()
         self._touch_groessen(self)
         if self._fokus_fid in self._zeilen:
@@ -184,9 +203,13 @@ class BildschirmDialog(QDialog):
             t = wahl.treffer(monitor, schirme)
             return wahl.kennung_von(t, schirme) if t is not None else monitor
 
-        paare = [(f.label, _kennung(angaben_aus_json(
-                    getattr(f, "bildschirm_angaben", "") or "").monitor))
-                 for f in self._state.get_patched_fixtures() if ist_bildschirm(f)]
+        paare = []
+        for f in self._state.get_patched_fixtures():
+            if not ist_bildschirm(f):
+                continue
+            a = angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "")
+            # VJ-17: Web-Bildschirme belegen keinen Monitor.
+            paare.append((f.label, "" if a.ist_web else _kennung(a.monitor)))
         text = wahl.doppelt_warnung(paare)
         self._warnung.setText(text)
         self._warnung.setVisible(bool(text))
@@ -211,8 +234,9 @@ class BildschirmDialog(QDialog):
             an.blockSignals(True)
             an.setChecked(self._steuerung.ist_an(fid))
             an.blockSignals(False)
+            daten = z["combo"].currentData() or ""
             z["zustand"].setText(self._zustand_text(
-                fid, z["combo"].currentData() or "", schirme))
+                fid, "" if daten == WEB_WAHL else daten, schirme))
         self._warnung_auffrischen()
 
     # ── Aenderungen ──────────────────────────────────────────────────────────
@@ -232,7 +256,15 @@ class BildschirmDialog(QDialog):
         self._state.update_fixture(int(fid), bildschirm_angaben=a.als_json())
 
     def _monitor_gewaehlt(self, fid: int, name) -> None:
-        self._speichern(fid, monitor=str(name or ""))
+        from src.core.vj.bildschirm_profil import AUSGABE_MONITOR, AUSGABE_WEB
+        if name == WEB_WAHL:
+            # VJ-17: der gemerkte Monitor bleibt, falls es zurueck geht.
+            self._speichern(fid, ausgabe=AUSGABE_WEB)
+        else:
+            self._speichern(fid, monitor=str(name or ""), ausgabe=AUSGABE_MONITOR)
+        z = self._zeilen.get(int(fid))
+        if z is not None:
+            z["web"].setEnabled(name == WEB_WAHL)
         if self._steuerung is not None:
             self._steuerung.patch_abgleichen()
         self._status_auffrischen()
@@ -278,6 +310,16 @@ class BildschirmDialog(QDialog):
             return None
         self.neu_aufbauen()
         return fid
+
+    def _web(self, fid: int) -> None:
+        """VJ-17: Kopplung und Einstellungen eines Web-Bildschirms."""
+        from src.ui import dialog_hilfe
+        from src.ui.vj.web_bildschirm_dialog import WebBildschirmDialog
+        dlg = WebBildschirmDialog(self._state, self._steuerung, int(fid), self)
+        with dialog_hilfe.offen(dlg):
+            dlg.exec()
+        dlg.aufraeumen()
+        self._status_auffrischen()
 
     def _texte(self, fid: int) -> None:
         a = self._angaben(fid)

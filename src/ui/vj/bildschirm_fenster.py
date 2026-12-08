@@ -251,6 +251,8 @@ class BildschirmSteuerung(QObject):
         super().__init__(parent)
         self._state = state
         self._fenster: dict[int, BildschirmFenster] = {}
+        #: VJ-17: Web-Bildschirme, die gerade senden (fid -> WebSender).
+        self._web: dict = {}
         self._versorger = None
         self._versorger_masken = None
         #: () -> [(SchirmInfo, QScreen)] — Tests geben Attrappen-Namen vor.
@@ -332,11 +334,67 @@ class BildschirmSteuerung(QObject):
         return list(self._fenster.values())
 
     def ist_an(self, fid: int) -> bool:
-        return int(fid) in self._fenster
+        return int(fid) in self._fenster or int(fid) in self._web
 
-    def einschalten(self, fid: int) -> BildschirmFenster | None:
-        """Ausgabefenster fuer ``fid`` oeffnen (falls noch nicht offen)."""
+    # ── VJ-17: Web-Bildschirm ────────────────────────────────────────────────
+    def angaben_von(self, fid: int):
+        from src.core.vj.bildschirm_profil import angaben_aus_json
+        f = self._fixture(fid)
+        if f is None:
+            return None
+        return angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "")
+
+    def ist_web(self, fid: int) -> bool:
+        a = self.angaben_von(fid)
+        return a is not None and a.ist_web
+
+    def web_sender(self, fid: int):
+        return self._web.get(int(fid))
+
+    def web_clients(self, fid: int) -> int:
+        s = self._web.get(int(fid))
+        return s.clients() if s is not None else 0
+
+    def _web_ein(self, fid: int):
+        """Web-Ausgabe starten: kein Fenster, ein Sender, der das Bild des
+        vorhandenen Renderers als JPEG an die Browser gibt."""
+        s = self._web.get(fid)
+        a = self.angaben_von(fid)
+        if s is not None:
+            if a is not None:
+                s.einstellen(a.web_fps, a.web_qualitaet)
+            return s
+        ausgabe = self._ausgabe()
+        if a is None or ausgabe is None or ausgabe.renderer(fid) is None:
+            return None
+        from src.web import bildschirm as web_bs
+        s = web_bs.WebSender(fid, lambda f=fid, aus=ausgabe: aus.anzeige_bild(f),
+                             fps=a.web_fps, qualitaet=a.web_qualitaet)
+        s.vj_ausgabe = ausgabe
+        web_bs.anmelden(s)
+        s.starten()
+        self._web[fid] = s
+        self._laufen_lassen(True)
+        self.geaendert.emit()
+        return s
+
+    def _web_aus(self, fid: int) -> None:
+        s = self._web.pop(int(fid), None)
+        if s is None:
+            return
+        from src.web import bildschirm as web_bs
+        web_bs.abmelden(int(fid), s)
+        s.stoppen()
+        if not self._fenster and not self._web:
+            self._laufen_lassen(False)
+        self.geaendert.emit()
+
+    def einschalten(self, fid: int):
+        """Ausgabe fuer ``fid`` einschalten: Ausgabefenster oeffnen bzw. bei
+        einem Web-Bildschirm (VJ-17) den Sender starten."""
         fid = int(fid)
+        if self.ist_web(fid):
+            return self._web_ein(fid)
         if fid in self._fenster:
             self._platzieren(self._fenster[fid])
             return self._fenster[fid]
@@ -354,6 +412,9 @@ class BildschirmSteuerung(QObject):
         return f
 
     def ausschalten(self, fid: int) -> None:
+        if int(fid) in self._web:
+            self._web_aus(int(fid))
+            return
         f = self._fenster.get(int(fid))
         if f is not None:
             f.schliessen()               # -> _fenster_zu
@@ -368,12 +429,12 @@ class BildschirmSteuerung(QObject):
         return sum(1 for f in self.bildschirme() if self.einschalten(f.fid) is not None)
 
     def alle_aus(self) -> None:
-        for fid in list(self._fenster):
+        for fid in list(self._fenster) + list(self._web):
             self.ausschalten(fid)
 
     def _fenster_zu(self, fid: int) -> None:
         self._fenster.pop(int(fid), None)
-        if not self._fenster:
+        if not self._fenster and not self._web:
             self._laufen_lassen(False)
         self._belegte_nachruecken()
         self.geaendert.emit()
@@ -421,6 +482,19 @@ class BildschirmSteuerung(QObject):
             f.zeigen_probelauf()
 
     def status(self, fid: int) -> str:
+        s = self._web.get(int(fid))
+        if s is not None:
+            n = s.clients()
+            try:
+                from src.web import app as web_app
+                server = web_app.is_running()
+            except Exception:
+                server = False
+            if not server:
+                return "Web: Web-Interface aus"
+            if n == 0:
+                return "Web: wartet auf Browser"
+            return f"Web: {n} Browser verbunden"
         f = self._fenster.get(int(fid))
         if f is None:
             return "aus"
@@ -521,8 +595,22 @@ class BildschirmSteuerung(QObject):
             if self._fixture(fid) is None or ausgabe is None or \
                     ausgabe.renderer(fid) is None or f._ausgabe is not ausgabe:
                 f.schliessen()
+            elif self.ist_web(fid):
+                # VJ-17: Ausgabeart auf Web umgestellt: Fenster zu, Sender an.
+                f.schliessen()
+                self._web_ein(fid)
             elif self.monitor_von(fid) != f.ziel_name:
                 self._platzieren(f)
+        for fid in list(self._web):
+            if self._fixture(fid) is None or ausgabe is None or \
+                    ausgabe.renderer(fid) is None or \
+                    getattr(self._web[fid], "vj_ausgabe", None) is not ausgabe:
+                self._web_aus(fid)
+            elif not self.ist_web(fid):
+                self._web_aus(fid)
+                self.einschalten(fid)
+            else:
+                self._web_ein(fid)          # Bildrate/Qualitaet nachziehen
         self._belegte_nachruecken()
 
     # ── Abbau ────────────────────────────────────────────────────────────────
@@ -532,6 +620,8 @@ class BildschirmSteuerung(QObject):
         for f in self.fenster_liste():
             f.schliessen()
         self._fenster.clear()
+        for fid in list(self._web):
+            self._web_aus(fid)
         self._versorger_aus()
         cb, self._state_cb = self._state_cb, None
         if cb is not None:

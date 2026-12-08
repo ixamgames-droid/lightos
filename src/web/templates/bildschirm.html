@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>LightOS Bildschirm</title>
+<style>
+  /* VJ-17: Web-Bildschirm. Nur anzeigen — die Seite schickt nie einen Befehl. */
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%;
+               background: #000; overflow: hidden; cursor: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh;
+           background: #000; display: block; }
+  #hinweis { position: fixed; left: 12px; bottom: 10px; color: #555;
+             font: 13px sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="bild" width="640" height="360"></canvas>
+<div id="hinweis">Antippen: Vollbild</div>
+<script>
+(function () {
+  "use strict";
+  var FID = {{ fid|int }};
+  // Ohne neues Bild so lange (ms) -> Schwarz. Nie ein Standbild mit Weiss
+  // stehen lassen, wenn die Verbindung abreisst.
+  var SCHWARZ_NACH_MS = 1000;
+  var ANFRAGE_TIMEOUT_MS = 2500;
+  var canvas = document.getElementById("bild");
+  var ctx = canvas.getContext("2d");
+  var hinweis = document.getElementById("hinweis");
+  var nach = 0;
+  var letztesBild = 0;
+  var istSchwarz = true;
+  var kennung = Math.random().toString(36).slice(2, 12);
+
+  function schwarz() {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    istSchwarz = true;
+  }
+
+  function zeichne(bitmap) {
+    if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+    }
+    ctx.drawImage(bitmap, 0, 0);
+    if (bitmap.close) { bitmap.close(); }
+    istSchwarz = false;
+  }
+
+  // Wachhund: kommt kein Bild, wird es schwarz.
+  setInterval(function () {
+    if (!istSchwarz && Date.now() - letztesBild > SCHWARZ_NACH_MS) { schwarz(); }
+  }, 200);
+
+  function holen() {
+    var abbruch = new AbortController();
+    var uhr = setTimeout(function () { abbruch.abort(); }, ANFRAGE_TIMEOUT_MS);
+    fetch("/bildschirm/" + FID + "/bild?nach=" + nach + "&c=" + kennung,
+          { cache: "no-store", credentials: "same-origin", signal: abbruch.signal })
+      .then(function (r) {
+        clearTimeout(uhr);
+        if (r.status === 204) { return null; }
+        if (!r.ok) { throw new Error("HTTP " + r.status); }
+        nach = parseInt(r.headers.get("X-Bild") || "0", 10) || nach;
+        return r.blob();
+      })
+      .then(function (blob) {
+        if (!blob) { return null; }
+        return createImageBitmap(blob).then(function (bm) {
+          letztesBild = Date.now();
+          zeichne(bm);
+        });
+      })
+      .then(function () { setTimeout(holen, 0); })
+      .catch(function () {
+        clearTimeout(uhr);
+        schwarz();                    // Abbruch: sofort schwarz
+        nach = 0;
+        setTimeout(holen, 500);
+      });
+  }
+
+  // Vollbild nur am Geraet selbst — an LightOS geht nichts zurueck.
+  document.addEventListener("click", function () {
+    var el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().catch(function () {});
+    }
+    hinweis.style.display = "none";
+  });
+  setTimeout(function () { hinweis.style.display = "none"; }, 5000);
+  if (navigator.wakeLock && navigator.wakeLock.request) {
+    navigator.wakeLock.request("screen").catch(function () {});
+  }
+  schwarz();
+  holen();
+})();
+</script>
+</body>
+</html>
