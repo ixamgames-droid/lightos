@@ -451,8 +451,7 @@ class LauncherTest(_Basis):
     def test_countdown_ring_im_launcher(self):
         w = self._launcher(plaetze=2, vj_bereiche=[0])
         k = w.kacheln()[0]
-        k.pressed.emit()
-        k.released.emit()
+        k.click()        # VJ-19: Tipp-Kacheln starten mit clicked (VJ-18-Folge)
         w.anzeige_auffrischen()
         self.assertEqual(k.anteil, 1.0, "Ring voll bis der Renderer den Wert sieht")
 
@@ -509,7 +508,7 @@ class TouchLockTest(_Basis):
         self._sperren()
         gate.released.emit()
         self.assertIsNone(self._wert("vj_clip", 0), "Gate klemmt unter Touch-Lock")
-        w.kacheln()[0].pressed.emit()
+        w.kacheln()[0].click()
         self.assertIsNone(self._wert("vj_clip", 0), "gesperrt: kein Start")
 
     def test_jetzt_und_blaettern_gesperrt(self):

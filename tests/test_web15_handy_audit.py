@@ -232,6 +232,7 @@ _TASTE_LASER = {
     ButtonAction.VJ_JETZT: ("funktion", False),
     ButtonAction.VJ_WEISS: ("funktion", False),
     ButtonAction.VJ_STOTTER: ("funktion", False),
+    ButtonAction.VJ_PALETTE: ("funktion", False),   # VJ-19: nur Bildschirm-Werte
     ButtonAction.BLACKOUT: ("funktion", False),
     ButtonAction.STOP_ALL: ("funktion", False),
     ButtonAction.CLEAR: ("funktion", False),

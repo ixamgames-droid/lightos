@@ -110,6 +110,7 @@ def _bildschirm() -> dict:
         from src.core.vj import bildschirm_profil as BP
         from src.core.vj import clip as VC
         from src.core.vj import vorlagen as VV
+        from src.core.vj import paletten as _VJP
         from src.core.vj.katalog import INHALTE, dmx_bereich
         from src.core.vj.takt import FANG_RASTER
     except Exception:
@@ -141,7 +142,8 @@ def _bildschirm() -> dict:
                       "jetzt_taste, weiss_taste, stotter_taste, loslassen)",
                "widget": "VCClipLauncher (Bereiche × Plaetze, Countdown-Ring, "
                          "Toggle/Gate, Seiten)",
-               "tasten": ["VjClip", "VjLook", "VjJetzt", "VjWeiss", "VjStotter"],
+               "tasten": ["VjClip", "VjLook", "VjJetzt", "VjWeiss", "VjStotter",
+                          "VjPalette"],
                "fader": "VCSlider Programmer + Gruppe: intensity (Master), "
                         "intensity#k (Bereichs-Dimmer)"},
         # VJ-8: VJ-Editor (Vorlagen, Ebenen-Stapel, „+ Beat“, Remix).
@@ -152,6 +154,15 @@ def _bildschirm() -> dict:
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,
                    "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
                               "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+        # VJ-19: Bildschirm-Paletten = PaletteType.SCREEN im PaletteManager.
+        "paletten": {"api": "src.core.vj.paletten (aus_programmer, anwenden, "
+                            "look_als_palette, speichern, ziele)",
+                     "typ": "Screen",
+                     "gruppen": list(_VJP.GRUPPEN),
+                     "standard": list(_VJP.STANDARD),
+                     "nie": "intensity (Master)",
+                     "ansicht": "Programmer-Reiter Bildschirm; Visual Deck "
+                                "„Als Palette“/„Look → Palette“; VC-Taste VjPalette"},
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],
@@ -313,6 +324,13 @@ def render_markdown(man: dict | None = None) -> str:
                      f"{ed.get('vorlagen_eingebaut')} eingebaute Vorlagen, Filter "
                      f"{_md_list(ed.get('arten', []))} · „Meine“ in "
                      f"`{ed.get('meine', '')}` · `{ed.get('api', '')}`")
+        if bs.get("paletten"):
+            pa = bs["paletten"]
+            L.append(f"- **Bildschirm-Paletten** (VJ-19, {pa.get('ansicht', '')}): "
+                     f"PaletteType `{pa.get('typ', '')}`, Gruppen "
+                     f"{_md_list(pa.get('gruppen', []))}, Standard "
+                     f"{_md_list(pa.get('standard', []))}, nie {pa.get('nie', '')} · "
+                     f"`{pa.get('api', '')}`")
         L.append("- **Inhalte** (`vj_inhalt`, DMX-Bereich): " + ", ".join(
             f"`{i['key']}` {i['dmx'][0]}–{i['dmx'][1]}" for i in bs.get("inhalte", [])))
         L.append("")
