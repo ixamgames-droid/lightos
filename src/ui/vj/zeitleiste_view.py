@@ -250,9 +250,10 @@ class ZeitleisteFlaeche(QWidget):
             for u in e.uebergaenge:
                 x0 = self.x_von(u.an_beat - u.dauer_beats / 2)
                 x1 = self.x_von(u.an_beat + u.dauer_beats / 2)
-                p.fillRect(QRectF(x0, y + 1, x1 - x0, SPUR_H - 2),
-                           QColor(255, 255, 255, 60) if u.art == "weiss_blitz"
-                           else QColor(hl.red(), hl.green(), hl.blue(), 60))
+                if e.hat_grenze(u.an_beat):      # verwaist (keine Grenze): nur Marker
+                    p.fillRect(QRectF(x0, y + 1, x1 - x0, SPUR_H - 2),
+                               QColor(255, 255, 255, 60) if u.art == "weiss_blitz"
+                               else QColor(hl.red(), hl.green(), hl.blue(), 60))
                 xm = self.x_von(u.an_beat)
                 gew = self._ansicht.uebergang_wahl == (i, u.an_beat)
                 p.setPen(QPen(text, 2 if gew else 1))
@@ -305,6 +306,11 @@ class ZeitleisteFlaeche(QWidget):
             self.setCursor(Qt.CursorShape.SizeHorCursor if t and t[2] == "griff"
                            else Qt.CursorShape.ArrowCursor)
             return
+        if z["laeuft"] and self.arbeit._geste is None:
+            # Geste von aussen beendet (↶/↷ oder anderer Clip geladen):
+            # der Zug ist vorbei, Indizes koennen nicht mehr stimmen.
+            self._zug = None
+            return
         x = ev.position().x()
         if not z["laeuft"]:
             from PySide6.QtWidgets import QApplication
@@ -328,15 +334,21 @@ class ZeitleisteFlaeche(QWidget):
 
     @abbau_still
     def mouseReleaseEvent(self, ev):  # noqa: N802
+        self.zug_beenden()
+        ev.accept()
+
+    def zug_beenden(self) -> None:
+        """Laufenden Zug abschliessen (EIN Undo-Schritt). Auch, wenn das
+        Loslassen nie ankommt (Kontextmenue, langes Druecken) — sonst bliebe
+        die Geste offen und kein spaeterer Schritt kaeme mehr ins Undo."""
         z, self._zug = self._zug, None
         if z is not None and z["laeuft"]:
             self.arbeit.geste_beenden()
             self._ansicht._geaendert()
-        ev.accept()
 
     @abbau_still
     def contextMenuEvent(self, ev):  # noqa: N802
-        self._zug = None
+        self.zug_beenden()
         t = self.treffer(QPointF(ev.pos()))
         if t is None:
             ev.ignore()

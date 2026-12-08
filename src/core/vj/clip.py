@@ -357,11 +357,19 @@ class Ebene:
         return treffer
 
     def uebergang_bei(self, beat: float) -> Uebergang | None:
-        """VJ-9: der Uebergang, in dessen Fenster ``beat`` liegt."""
+        """VJ-9: der Uebergang, in dessen Fenster ``beat`` liegt. Ein
+        Uebergang ohne Blockgrenze an ``an_beat`` (Block danach verschoben,
+        geloescht oder verlaengert) ist verwaist und wirkt nicht — sonst
+        blitzte z. B. ein Weiss-Blitz mitten in einem Block."""
         for u in self.uebergaenge:
-            if u.anteil(beat) is not None:
+            if u.anteil(beat) is not None and self.hat_grenze(u.an_beat):
                 return u
         return None
+
+    def hat_grenze(self, beat: float) -> bool:
+        """VJ-9: beginnt oder endet an ``beat`` ein Block dieser Ebene?"""
+        return any(abs(b.start_beat - beat) < 1e-6 or abs(b.ende_beat - beat) < 1e-6
+                   for b in self.bloecke)
 
 
 # ── Clip ───────────────────────────────────────────────────────────────────

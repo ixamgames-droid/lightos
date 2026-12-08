@@ -93,32 +93,41 @@ def lied_raster(lied: dict | None, laenge_beats: float, bpm: float = 0.0,
     n = max(RASTER_BEATS, min(MAX_LAENGE_BEATS, float(laenge_beats)))
     tl = (lied or {}).get("bpm_timeline") if isinstance(lied, dict) else None
     if isinstance(tl, dict) and (tl.get("beats_ms") or tl.get("segments")):
-        from src.core.audio.offline_timeline import BpmTimeline
-        t = BpmTimeline.from_dict(tl)
-        med = float(t.summary().get("median", 0.0) or 0.0)
-        beats = list(t.beats_ms)
-        erster = float(beats[0]) if beats else 0.0
-        bpb = max(1, int(t.beats_per_bar or 4))
-        if t.downbeats_ms:
-            takte = sorted({round(_beat_von_ms(ms, beats, med, erster) / RASTER_BEATS)
-                            * RASTER_BEATS for ms in t.downbeats_ms})
-        else:
-            takte = [float(i) for i in range(0, int(math.ceil(n)) + 1, bpb)]
-        abschnitte = []
-        for row in t.sections:
-            try:
-                ms, name = float(row[0]), str(row[1])
-            except (TypeError, ValueError, IndexError):
-                continue
-            beat = round(_beat_von_ms(ms, beats, med, erster) / RASTER_BEATS) * RASTER_BEATS
-            if 0.0 < beat < n and all(abs(beat - a) > 1e-9 for a, _ in abschnitte):
-                abschnitte.append((beat, name))
-        return LiedRaster(quelle="lied", titel=str(lied.get("titel") or "Lied"),
-                          bpm=med, takte=[x for x in takte if 0.0 <= x <= n],
-                          abschnitte=sorted(abschnitte))
+        try:
+            return _raster_aus_lied(lied, tl, n)
+        except Exception:
+            # Kaputte/fremde Analyse im Clip: Editor bleibt bedienbar, 4/4.
+            pass
     schritt = 4                       # ohne Analyse: sauber 4/4
     return LiedRaster(quelle="4/4", bpm=float(bpm or 0.0),
                       takte=[float(i) for i in range(0, int(math.floor(n)) + 1, schritt)])
+
+
+def _raster_aus_lied(lied: dict, tl: dict, n: float) -> LiedRaster:
+    """Raster aus der Lied-Analyse ``tl`` (darf bei kaputten Daten werfen)."""
+    from src.core.audio.offline_timeline import BpmTimeline
+    t = BpmTimeline.from_dict(tl)
+    med = float(t.summary().get("median", 0.0) or 0.0)
+    beats = list(t.beats_ms)
+    erster = float(beats[0]) if beats else 0.0
+    bpb = max(1, int(t.beats_per_bar or 4))
+    if t.downbeats_ms:
+        takte = sorted({round(_beat_von_ms(ms, beats, med, erster) / RASTER_BEATS)
+                        * RASTER_BEATS for ms in t.downbeats_ms})
+    else:
+        takte = [float(i) for i in range(0, int(math.ceil(n)) + 1, bpb)]
+    abschnitte = []
+    for row in t.sections:
+        try:
+            ms, name = float(row[0]), str(row[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        beat = round(_beat_von_ms(ms, beats, med, erster) / RASTER_BEATS) * RASTER_BEATS
+        if 0.0 < beat < n and all(abs(beat - a) > 1e-9 for a, _ in abschnitte):
+            abschnitte.append((beat, name))
+    return LiedRaster(quelle="lied", titel=str(lied.get("titel") or "Lied"),
+                      bpm=med, takte=[x for x in takte if 0.0 <= x <= n],
+                      abschnitte=sorted(abschnitte))
 
 
 def lied_aus_timeline(titel: str, timeline) -> dict:

@@ -86,6 +86,7 @@ class Arbeitskopie:
         return bool(self._redo)
 
     def rueckgaengig(self) -> bool:
+        self.geste_beenden()          # VJ-9: offene Zieh-Geste erst abschliessen
         if not self._undo:
             return False
         redo = (self.daten.kopie(), self.name)
@@ -100,6 +101,7 @@ class Arbeitskopie:
         return True
 
     def wiederholen(self) -> bool:
+        self.geste_beenden()          # VJ-9: offene Zieh-Geste erst abschliessen
         if not self._redo:
             return False
         undo = (self.daten.kopie(), self.name)

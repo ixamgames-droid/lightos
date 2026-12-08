@@ -279,6 +279,68 @@ class UebergangTest(unittest.TestCase):
             a.rueckgaengig()
         self.assertEqual(a.daten.als_dict(), vorher)
 
+    def test_verwaister_uebergang_wirkt_nicht(self):
+        """Pruefung: Block geloescht/verlaengert -> keine Grenze mehr am
+        Uebergang; ein Weiss-Blitz darf nicht mitten im Block blitzen."""
+        a = Arbeitskopie(_zwei_bloecke(), "V")
+        a.uebergang_setzen(0, 8.0, "weiss_blitz", 2.0)
+        self.assertEqual(_px(a.daten, 8.0), (255, 255, 255))
+        a.block_loeschen(0, 1)
+        self.assertEqual(_px(a.daten, 7.5)[0], 255, "Grenze am Blockende: wirkt")
+        a.block_laenge(0, 0, 16.0)
+        self.assertFalse(a.daten.ebenen[0].hat_grenze(8.0))
+        for beat in (7.0, 7.5, 8.0, 8.5):
+            self.assertEqual(_px(a.daten, beat), (255, 0, 0), beat)
+        a.rueckgaengig()
+        a.rueckgaengig()
+        self.assertEqual(_px(a.daten, 8.0), (255, 255, 255), "nach ↶ wieder da")
+
+    def test_undo_ketten_bitgleich(self):
+        """Pruefung: zufaellige Ketten aus Ziehen/Laenge/Teilen/Duplizieren/
+        Loeschen/Uebergaengen/Gesten — ↶ bis zum Anfang stellt jeden
+        Zwischenstand bitgleich her, ↷ bis zum Ende ebenso."""
+        import json
+        import random
+
+        def stand(a):
+            return json.dumps(a.daten.als_dict(), sort_keys=True)
+        for saat in range(12):
+            rnd = random.Random(saat)
+            a = Arbeitskopie(_zwei_bloecke(), "K")
+            staende = [stand(a)]
+            for _ in range(20):
+                bl = a.daten.ebenen[0].bloecke
+                if not bl:
+                    break
+                k = rnd.randrange(len(bl))
+                op = rnd.choice("vltdxug")
+                if op == "v":
+                    a.block_verschieben(0, k, rnd.uniform(-4, 20))
+                elif op == "l":
+                    a.block_laenge(0, k, rnd.uniform(-2, 20))
+                elif op == "t":
+                    a.block_teilen(0, k, rnd.uniform(0, 16))
+                elif op == "d":
+                    a.block_duplizieren(0, k)
+                elif op == "x":
+                    a.block_loeschen(0, k)
+                elif op == "u":
+                    a.uebergang_setzen(0, rnd.choice([4.0, 8.0, 12.0]), "blende", 2.0)
+                else:
+                    a.geste_beginnen()
+                    for _ in range(4):
+                        a.block_verschieben(0, k, rnd.uniform(0, 16))
+                    a.geste_beenden()
+                if stand(a) != staende[-1]:
+                    staende.append(stand(a))
+            for s in reversed(staende[:-1]):
+                self.assertTrue(a.rueckgaengig())
+                self.assertEqual(stand(a), s, saat)
+            self.assertFalse(a.kann_rueckgaengig())
+            for s in staende[1:]:
+                self.assertTrue(a.wiederholen())
+                self.assertEqual(stand(a), s, saat)
+
 
 # ── Rundreise und Alt-Clips ────────────────────────────────────────────────
 
@@ -393,6 +455,17 @@ class LiedRasterTest(unittest.TestCase):
         self.assertEqual(len(a._undo), 1)
         a.rueckgaengig()
         self.assertEqual(a.daten.als_dict(), vorher)
+
+    def test_kaputte_analyse_faellt_auf_4_4(self):
+        """Pruefung: eine kaputte Analyse im Clip (fremde Zeilen-Form) darf
+        den Editor nicht abstuerzen lassen — 4/4 statt Fehler."""
+        for tl in ({"segments": [{"start_ms": 0, "bpm": 0}]},
+                   {"beats_ms": [{"x": 1}], "sections": [{"a": 1}]},
+                   {"beats_ms": "kaputt"}, {"segments": [1], "downbeats_ms": ["x"]}):
+            c = ClipDaten.aus_dict({"laenge_beats": 16, "ebenen": [],
+                                    "lied": {"titel": "T", "bpm_timeline": tl}})
+            lr = Z.lied_raster(c.lied, 16.0, bpm=120.0)
+            self.assertTrue(lr.takte, tl)
 
     def test_liedgebundene_kachel(self):
         from types import MappingProxyType
@@ -654,6 +727,56 @@ class AnsichtTest(unittest.TestCase):
         self.assertFalse(v._links.isVisible())
         v.gross_knopf.click()
         self.assertTrue(v._links.isVisible())
+
+    def test_kontextmenue_waehrend_zug_schliesst_geste(self):
+        """Pruefung: kommt waehrend eines Zugs das Kontextmenue (Rechtsklick,
+        langes Druecken) und danach kein passendes Loslassen, darf die Geste
+        nicht offen bleiben — sonst landet kein Schritt mehr im Undo."""
+        from PySide6.QtCore import QPoint, Qt, QTimer
+        from PySide6.QtGui import QContextMenuEvent
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication, QMenu
+        v = self._ansicht()
+        zl = v.zeitleiste
+        start = self._mitte(v, 0, 1)
+        dx = int(round(zl.x_von(3.0) - zl.x_von(0.0)))
+        QTest.mousePress(zl, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(zl, start + QPoint(-dx, 0))
+        self.assertIsNotNone(v.arbeit._geste)
+
+        def zu():
+            for w in QApplication.topLevelWidgets():
+                if isinstance(w, QMenu) and w.isVisible():
+                    w.close()
+        QTimer.singleShot(50, zu)
+        QApplication.sendEvent(zl, QContextMenuEvent(
+            QContextMenuEvent.Reason.Mouse, start + QPoint(-dx, 0), zl.mapToGlobal(start)))
+        self.app.processEvents()
+        self.assertIsNone(v.arbeit._geste)
+        self.assertEqual(len(v.arbeit._undo), 1, "der Zug ist ein Schritt")
+        v.arbeit.block_laenge(0, 0, 6.0)
+        self.assertEqual(len(v.arbeit._undo), 2, "spaetere Aenderung im Undo")
+
+    def test_undo_waehrend_zug(self):
+        """Pruefung: ↶ mitten im Zug schliesst die Geste ab und beendet den
+        Zug; ↶ fuehrt danach sauber bis zum Ausgangszustand zurueck."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        v = self._ansicht()
+        v.arbeit.block_laenge(0, 0, 6.0)
+        zl = v.zeitleiste
+        start = self._mitte(v, 0, 1)
+        QTest.mousePress(zl, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(zl, start + QPoint(60, 0))
+        v.rueckgaengig()
+        nach_undo = v.arbeit.daten.als_dict()
+        QTest.mouseMove(zl, start + QPoint(80, 0))
+        QTest.mouseRelease(zl, Qt.MouseButton.LeftButton, pos=start + QPoint(80, 0))
+        self.app.processEvents()
+        self.assertEqual(v.arbeit.daten.als_dict(), nach_undo, "Zug ist vorbei")
+        while v.arbeit.kann_rueckgaengig():
+            v.rueckgaengig()
+        self.assertEqual(v.arbeit.daten.als_dict(), _zwei_bloecke().als_dict())
 
     def test_abbau_still_an_ereignis_overrides(self):
         from src.ui.vj import zeitleiste_view
