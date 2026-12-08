@@ -66,6 +66,10 @@ def test_zaphod_reihenfolge_vertauscht_primaer_bleibt_tabu():
     assert W.ziel(k, gedreht) is Z_ZWEI
     # nur noch der Primaerschirm da: kein Ziel
     assert W.ziel(k, [Z_PRIM]) is None
+    # ... und die Meldung sagt „fehlt“, nicht „ist der Bedienschirm“
+    # (Pruefung VJ-16: der Zweitschirm war nie der Bedienschirm).
+    text = W.status_text(k, [Z_PRIM])
+    assert "fehlt" in text and "Bedienschirm" not in text, text
 
 
 def test_zwei_gleiche_monitore_nach_lage_unterschieden():

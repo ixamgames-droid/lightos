@@ -633,7 +633,9 @@ Menü **Ausgabe → Bildschirme (VJ)…** zeigt je Bildschirm eine Zeile:
   nennt), unterscheidet die Liste sie über ihre Lage (`@ 1920,0`, bei gleicher
   Lage zusätzlich `Nr. 2`). Wechselt danach die Lage eines solchen Monitors,
   steht „neu wählen“ in der Liste, und die Ausgabe bleibt versteckt. Sie
-  springt nicht auf den gleichnamigen Nachbarn.
+  springt nicht auf den gleichnamigen Nachbarn. Ausnahme: Rückt nach dem
+  Abziehen ein gleichnamiger Monitor genau an die alte Stelle, gilt er als
+  derselbe – dann im Dialog prüfen.
   Wählst du für zwei Bildschirme denselben Monitor, zeigt der Dialog eine
   Warnung. Auf dem Monitor erscheint dann nur der zuerst eingeschaltete
   Bildschirm. Der zweite wartet („Monitor belegt“) und erscheint, sobald der

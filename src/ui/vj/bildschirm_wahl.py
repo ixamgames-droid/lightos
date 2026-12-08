@@ -127,8 +127,10 @@ def treffer(wunsch: str, schirme) -> SchirmInfo | None:
         am_ort = [s for s in frei if (s.x, s.y) == lage]
         if len(am_ort) == 1:
             return am_ort[0]
-        if not am_ort and not frei:
-            # nur noch der gleichnamige Primaerschirm (fuer die Meldung)
+        if not am_ort and not frei and nr is None:
+            # nur noch der gleichnamige Primaerschirm (fuer die Meldung).
+            # Mit laufender Nummer (gleiche Lage, Zaphod/Xephyr) ist der
+            # Primaerschirm dort nur die Bedienung — der gemeinte fehlt.
             prim = [s for s in gleich if (s.x, s.y) == lage]
             return prim[0] if prim else None
         return None
