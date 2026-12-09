@@ -17,7 +17,8 @@ from __future__ import annotations
 import json
 
 from . import vorlagen as V
-from .clip import MAX_EBENEN, MISCHMODI, Block, ClipDaten, Ebene
+from .clip import (MAX_EBENEN, MISCHMODI, RASTER_BEATS, UEBERGANG_ARTEN,
+                   UEBERGANG_MAX, UEBERGANG_MIN, Block, ClipDaten, Ebene, Uebergang)
 
 #: Tiefe des Editor-Undo.
 UNDO_MAX = 100
@@ -44,6 +45,8 @@ class Arbeitskopie:
         #: „Remix zurueck“ veraltet (ruht, bis ``↷`` den Remix wiederholt).
         self._remix_eintrag: tuple | None = None
         self._remix_ruhend: tuple | None = None     # (vorher, redo-Eintrag)
+        #: VJ-9: offene Zieh-Geste (Stand davor) — eine Geste = ein Undo-Schritt.
+        self._geste: tuple | None = None
 
     # ── Erzeugen ────────────────────────────────────────────────────────────
     @classmethod
@@ -69,6 +72,8 @@ class Arbeitskopie:
         return _stand(self.daten, self.name) != self._gespeichert
 
     def _merken(self) -> None:
+        if self._geste is not None:
+            return                    # VJ-9: die Geste merkt einmal am Ende
         self._undo.append((self.daten.kopie(), self.name))
         del self._undo[:-UNDO_MAX]
         self._redo.clear()
@@ -81,6 +86,7 @@ class Arbeitskopie:
         return bool(self._redo)
 
     def rueckgaengig(self) -> bool:
+        self.geste_beenden()          # VJ-9: offene Zieh-Geste erst abschliessen
         if not self._undo:
             return False
         redo = (self.daten.kopie(), self.name)
@@ -95,6 +101,7 @@ class Arbeitskopie:
         return True
 
     def wiederholen(self) -> bool:
+        self.geste_beenden()          # VJ-9: offene Zieh-Geste erst abschliessen
         if not self._redo:
             return False
         undo = (self.daten.kopie(), self.name)
@@ -183,28 +190,30 @@ class Arbeitskopie:
                 b.param["farben"] = farben or V._pal("Neon")
             b.modulatoren = [m for m in b.modulatoren if m.param in namen]
 
-    def wert_setzen(self, i: int, feld: str, wert: float) -> None:
+    def wert_setzen(self, i: int, feld: str, wert: float,
+                    block: int | None = None) -> None:
+        """VJ-9: ``block`` (Index) = nur der gewaehlte Block; ohne = alle."""
         e = self.ebene(i)
-        if e is None or abs(V.wert_lesen(e, feld) - float(wert)) < 1e-9:
+        if e is None or abs(V.wert_lesen(e, feld, block) - float(wert)) < 1e-9:
             return
         self._merken()
-        V.wert_setzen(e, feld, wert)
+        V.wert_setzen(e, feld, wert, block)
 
-    def farben_setzen(self, i: int, farben: list) -> None:
+    def farben_setzen(self, i: int, farben: list, block: int | None = None) -> None:
         e = self.ebene(i)
         if e is None:
             return
         self._merken()
-        for b in e.bloecke:
+        for b in V._ziel_bloecke(e, block):
             if V.nutzt_farben(b.erzeuger):
                 b.param["farben"] = [list(c)[:3] for c in farben]
 
-    def medium_setzen(self, i: int, name: str) -> None:
+    def medium_setzen(self, i: int, name: str, block: int | None = None) -> None:
         e = self.ebene(i)
         if e is None:
             return
         self._merken()
-        for b in e.bloecke:
+        for b in V._ziel_bloecke(e, block):
             if V.nutzt_medium(b.erzeuger):
                 b.param["medien"] = str(name or "")
 
@@ -226,13 +235,166 @@ class Arbeitskopie:
                     b.param[k] = v
 
     def beat_setzen(self, i: int, feld: str, form: str | None = "puls",
-                    rate: float = 1.0, tiefe: float = 1.0) -> None:
+                    rate: float = 1.0, tiefe: float = 1.0,
+                    block: int | None = None) -> None:
         """„+ Beat“ an/aendern (``form=None`` = aus)."""
         e = self.ebene(i)
         if e is None:
             return
         self._merken()
-        V.beat_setzen(e, feld, form, rate, tiefe)
+        V.beat_setzen(e, feld, form, rate, tiefe, block)
+
+    # ── Zeitleiste (VJ-9) ───────────────────────────────────────────────────
+    def geste_beginnen(self) -> None:
+        """Zieh-Geste: alle Aenderungen bis :meth:`geste_beenden` sind EIN
+        Undo-Schritt (oder keiner, wenn sich nichts geaendert hat)."""
+        if self._geste is None:
+            self._geste = (self.daten.kopie(), self.name)
+
+    def geste_beenden(self) -> bool:
+        """Gibt True, wenn die Geste etwas geaendert hat."""
+        g, self._geste = self._geste, None
+        if g is None or _stand(g[0], g[1]) == _stand(self.daten, self.name):
+            return False
+        self._undo.append(g)
+        del self._undo[:-UNDO_MAX]
+        self._redo.clear()
+        self._remix_ruhend = None
+        return True
+
+    def block(self, i: int, k: int) -> Block | None:
+        e = self.ebene(i)
+        return e.bloecke[k] if e is not None and 0 <= k < len(e.bloecke) else None
+
+    def block_verschieben(self, i: int, k: int, start: float) -> bool:
+        """Start (Beats, auf 1/16 gerundet) — bleibt im Clip."""
+        b = self.block(i, k)
+        if b is None:
+            return False
+        n = self.daten.laenge_beats
+        start = _r(max(0.0, min(float(start), n - b.laenge_beats)))
+        if abs(start - b.start_beat) < 1e-9:
+            return False
+        self._merken()
+        b.start_beat = start
+        return True
+
+    def block_laenge(self, i: int, k: int, laenge: float) -> bool:
+        """Laenge per Griff: mindestens 1/16, hoechstens bis zum Clip-Ende."""
+        b = self.block(i, k)
+        if b is None:
+            return False
+        n = self.daten.laenge_beats
+        laenge = _r(max(RASTER_BEATS, min(float(laenge), n - b.start_beat)))
+        if abs(laenge - b.laenge_beats) < 1e-9:
+            return False
+        self._merken()
+        b.laenge_beats = laenge
+        return True
+
+    def block_teilen(self, i: int, k: int, beat: float) -> int | None:
+        """Block an ``beat`` (Clip-Position, auf 1/16 gerundet) teilen. Der
+        hintere Teil laeuft ohne Sprung weiter (``versatz``). Gibt den Index
+        des hinteren Teils oder None."""
+        b = self.block(i, k)
+        if b is None:
+            return None
+        s = _r(beat)
+        if not (b.start_beat < s < b.ende_beat):
+            return None
+        self._merken()
+        e = self.daten.ebenen[i]
+        hinten = Block.aus_dict(b.als_dict())
+        hinten.id = _neue_id(e)
+        hinten.start_beat = s
+        hinten.laenge_beats = _r(b.ende_beat - s)
+        hinten.versatz = b.versatz + (s - b.start_beat)
+        b.laenge_beats = _r(s - b.start_beat)
+        e.bloecke.insert(k + 1, hinten)
+        return k + 1
+
+    def block_loeschen(self, i: int, k: int) -> bool:
+        b = self.block(i, k)
+        if b is None:
+            return False
+        self._merken()
+        del self.daten.ebenen[i].bloecke[k]
+        return True
+
+    def block_duplizieren(self, i: int, k: int) -> int | None:
+        """Kopie direkt hinter den Block (passt sie nicht mehr in den Clip:
+        None). Gibt den Index der Kopie."""
+        b = self.block(i, k)
+        if b is None or b.ende_beat + b.laenge_beats > self.daten.laenge_beats + 1e-9:
+            return None
+        self._merken()
+        e = self.daten.ebenen[i]
+        neu = Block.aus_dict(b.als_dict())
+        neu.id = _neue_id(e)
+        neu.start_beat = b.ende_beat
+        e.bloecke.append(neu)
+        return len(e.bloecke) - 1
+
+    def uebergang_setzen(self, i: int, an_beat: float, art: str,
+                         dauer: float = 1.0) -> bool:
+        """Uebergang an der Grenze ``an_beat`` (ersetzt einen vorhandenen
+        an derselben Stelle)."""
+        e = self.ebene(i)
+        if e is None or art not in UEBERGANG_ARTEN:
+            return False
+        an = _r(an_beat)
+        dauer = _r(max(UEBERGANG_MIN, min(UEBERGANG_MAX, float(dauer))))
+        alt = next((u for u in e.uebergaenge if abs(u.an_beat - an) < 1e-9), None)
+        if alt is not None and (alt.art, alt.dauer_beats) == (art, dauer):
+            return False
+        self._merken()
+        if alt is not None:
+            alt.art, alt.dauer_beats = art, dauer
+        else:
+            e.uebergaenge.append(Uebergang(an_beat=an, art=art, dauer_beats=dauer))
+            e.uebergaenge.sort(key=lambda u: u.an_beat)
+        return True
+
+    def uebergang_entfernen(self, i: int, an_beat: float) -> bool:
+        e = self.ebene(i)
+        if e is None:
+            return False
+        rest = [u for u in e.uebergaenge if abs(u.an_beat - _r(an_beat)) >= 1e-9]
+        if len(rest) == len(e.uebergaenge):
+            return False
+        self._merken()
+        e.uebergaenge = rest
+        return True
+
+    def lied_setzen(self, lied: dict | None) -> None:
+        """Clip an ein Lied binden (``zeitleiste.lied_aus_timeline``) bzw.
+        mit None loesen."""
+        lied = dict(lied or {})
+        if lied == self.daten.lied:
+            return
+        self._merken()
+        self.daten.lied = lied
+
+    def auf_abschnitte_schneiden(self, grenzen: list) -> int:
+        """„✂ Auf Abschnitte“: jeden Block an jeder Abschnittsgrenze teilen —
+        EIN Undo-Schritt. Gibt die Zahl der Schnitte."""
+        vorher = (self.daten.kopie(), self.name)
+        eigene = self._geste is None
+        if eigene:
+            self._geste = vorher
+        n = 0
+        try:
+            for i, e in enumerate(self.daten.ebenen):
+                for g in sorted(float(x) for x in grenzen):
+                    for k, b in enumerate(list(e.bloecke)):
+                        if b.start_beat < _r(g) < b.ende_beat:
+                            if self.block_teilen(i, k, g) is not None:
+                                n += 1
+                            break
+        finally:
+            if eigene:
+                self.geste_beenden()
+        return n
 
     def laenge_setzen(self, beats: float) -> None:
         beats = max(1.0, min(256.0, float(beats)))
@@ -241,9 +403,10 @@ class Arbeitskopie:
         self._merken()
         self.daten.laenge_beats = beats
         for e in self.daten.ebenen:
-            for b in e.bloecke:
-                if b.start_beat == 0.0:
-                    b.laenge_beats = beats
+            # VJ-9: nur ein einzelner Block ueber den ganzen Clip waechst mit;
+            # geschnittene Spuren bleiben, wie sie sind.
+            if len(e.bloecke) == 1 and e.bloecke[0].start_beat == 0.0:
+                e.bloecke[0].laenge_beats = beats
 
     def makro_setzen(self, i: int, wert: float) -> None:
         """Makro (Dial-Range) bewegen: mehrere Parameter zugleich."""
@@ -318,6 +481,15 @@ class Arbeitskopie:
     def als_vorlage(self, name: str | None = None, ordner: str | None = None) -> V.Vorlage:
         """„Als Vorlage merken“ (benutzerweit, „Meine“)."""
         return V.meine_speichern(name or self.name, self.daten, ordner=ordner)
+
+
+def _r(beats: float) -> float:
+    """Auf das Clip-Raster (1/16) runden."""
+    return round(float(beats) / RASTER_BEATS) * RASTER_BEATS
+
+
+def _neue_id(e: Ebene) -> int:
+    return max((b.id for b in e.bloecke), default=0) + 1
 
 
 def _platz_von(state, clip_id: int) -> int | None:

@@ -51,6 +51,8 @@ class Kachel:
     trigger: str = "normal"
     gesperrt: bool = False
     laenge_beats: float = 16.0
+    #: VJ-9: Titel des Lieds, wenn der Clip liedgebunden ist ("" = nicht).
+    lied: str = ""
 
     @property
     def art(self) -> str:
@@ -85,7 +87,9 @@ def kacheln_aus_bank(bank) -> list[Kachel]:
         c = bank.clips[p]
         aus.append(Kachel(platz=int(p), name=str(bank.namen.get(p, f"Platz {p}")),
                           spur=c.spur, trigger=c.trigger, gesperrt=bool(c.gesperrt),
-                          laenge_beats=float(c.laenge_beats)))
+                          laenge_beats=float(c.laenge_beats),
+                          lied=str((getattr(c, "lied", None) or {}).get("titel", "")
+                                   if isinstance(getattr(c, "lied", None), dict) else "")))
     return aus
 
 

@@ -3606,7 +3606,24 @@
         "meine"
       ],
       "meine": "app_data_dir()/vj_vorlagen",
-      "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel „Bearbeiten“; Programmer-Reiter Bildschirm ✎"
+      "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel „Bearbeiten“; Programmer-Reiter Bildschirm ✎",
+      "zeitleiste": {
+        "api": "src.core.vj.editor.Arbeitskopie (block_verschieben, block_laenge, block_teilen, block_loeschen, block_duplizieren, uebergang_setzen, lied_setzen, auf_abschnitte_schneiden); src.core.vj.zeitleiste (einrasten, lied_raster)",
+        "raster": [
+          "1/16",
+          "1/8",
+          "1/4",
+          "1/2",
+          "takt"
+        ],
+        "uebergaenge": [
+          "weiss_blitz",
+          "blende",
+          "wischen_links",
+          "wischen_rechts"
+        ],
+        "lied_raster": "BpmTimeline (beats_ms, downbeats_ms, sections); ohne Analyse 4/4"
+      }
     },
     "medien": {
       "api": "src.core.vj.medien (importieren, ImportAuftrag, aufnehmen, fehlende); src.core.vj.video (VideoErzeuger, medienzeit)",
