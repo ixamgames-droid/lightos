@@ -141,12 +141,22 @@ class BildschirmDialog(QDialog):
             combo = QComboBox()
             combo.addItem("(kein Monitor)", "")
             for s in wahl.waehlbare(schirme):
-                combo.addItem(s.anzeige, s.name)
-            if a.monitor and combo.findData(a.monitor) < 0:
-                combo.addItem(f"{a.monitor} (fehlt)", a.monitor)
+                combo.addItem(wahl.beschriftung(s, schirme), wahl.kennung_von(s, schirme))
+            # VJ-16: auch Alt-Angaben (nur Name) auf den getroffenen Eintrag.
+            idx = combo.findData(a.monitor) if a.monitor else 0
+            if a.monitor and idx < 0:
+                t = wahl.ziel(a.monitor, schirme)
+                if t is not None:
+                    idx = combo.findData(wahl.kennung_von(t, schirme))
+            if a.monitor and idx < 0:
+                was = "neu wählen" if wahl.mehrdeutig(a.monitor, schirme) else "fehlt"
+                combo.addItem(f"{a.monitor} ({was})", a.monitor)
+                idx = combo.count() - 1
+            # VJ-17: Ausgabeart Web-Bildschirm steht immer am Ende.
             combo.addItem("Web-Bildschirm (Browser)", WEB_WAHL)
-            combo.setCurrentIndex(max(0, combo.findData(
-                WEB_WAHL if a.ist_web else a.monitor)))
+            if a.ist_web:
+                idx = combo.findData(WEB_WAHL)
+            combo.setCurrentIndex(max(0, idx))
             combo.setToolTip(wahl.status_text(a.monitor, schirme))
             combo.currentIndexChanged.connect(
                 lambda _i, f=fid, c=combo: self._monitor_gewaehlt(f, c.currentData()))
@@ -187,13 +197,19 @@ class BildschirmDialog(QDialog):
 
     def _warnung_auffrischen(self) -> None:
         from src.core.vj.bildschirm_profil import angaben_aus_json, ist_bildschirm
+        schirme = self._schirme()
+
+        def _kennung(monitor: str) -> str:
+            t = wahl.treffer(monitor, schirme)
+            return wahl.kennung_von(t, schirme) if t is not None else monitor
+
         paare = []
         for f in self._state.get_patched_fixtures():
             if not ist_bildschirm(f):
                 continue
             a = angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "")
             # VJ-17: Web-Bildschirme belegen keinen Monitor.
-            paare.append((f.label, "" if a.ist_web else a.monitor))
+            paare.append((f.label, "" if a.ist_web else _kennung(a.monitor)))
         text = wahl.doppelt_warnung(paare)
         self._warnung.setText(text)
         self._warnung.setVisible(bool(text))
