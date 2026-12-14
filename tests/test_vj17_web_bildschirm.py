@@ -343,7 +343,12 @@ class SenderTest(_AusgabeBasis):
         self.a.starten()
         self.s.client_gesehen("langsam")
         self.s.starten()
-        self.assertTrue(_warte(lambda: self.s.neuestes() is not None))
+        # QA-126: Der Sender legt schon vor dem ersten Renderer-Bild ein
+        # Schwarzbild ab (``anzeige_bild`` ohne Bild = schwarz, gewollt: der
+        # Browser zeigt Schwarz statt nichts). Unter Last ist der Sender-Thread
+        # schneller als der Renderer — erst warten, bis beide ein Bild haben.
+        self.assertTrue(_warte(lambda: self.r.letztes() is not None
+                               and self.s.neuestes() is not None))
         erstes = self.s.naechstes(0, "langsam")
         n_r = self.r.letztes().nummer
         # Der Client holt lange nichts ab — der Renderer laeuft weiter.

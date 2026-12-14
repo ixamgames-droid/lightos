@@ -631,18 +631,16 @@ class HauptfensterSicherungenTest(unittest.TestCase):
         self.assertEqual(["Erster Stand"], [s.name for s in self.state.cue_stacks],
                          "der aeltere Stand ist geladen")
         self.assertIsNone(self.win._current_show_path, "neue, ungespeicherte Show")
-        # QA-125: Der Stern fuer „ungespeichert“ (UI-145) kommt per Timer
-        # (300 ms bzw. 3-s-Abfrage). Unter Last feuert er schon vor dieser
-        # Pruefung — dann steht er zu Recht da, denn die geoeffnete Sicherung
-        # ist eine neue, ungespeicherte Show. Geprueft wird der Titel ohne Stern.
-        titel = self.win.windowTitle()
+        # QA-125/QA-126: Die geoeffnete Sicherung ist eine neue, ungespeicherte
+        # Show und traegt den Stern (UI-145) sofort — nicht erst per Timer
+        # (300 ms bzw. 3-s-Abfrage), sonst sprang der Titel kurz danach um.
         stern = self.mw.TITEL_GEAENDERT
-        self.assertEqual(f"LightOS  -  Sommerfest (Sicherung vom {e.zeit_text})",
-                         titel[len(stern):] if titel.startswith(stern) else titel)
+        self.assertEqual(f"{stern}LightOS  -  Sommerfest (Sicherung vom {e.zeit_text})",
+                         self.win.windowTitle())
         self.assertTrue(self.win._has_unsaved_changes())
         self.win._titel_markierung_pruefen()
-        self.assertTrue(self.win.windowTitle().startswith(stern),
-                        "ungespeicherte Sicherungs-Show bekommt den Stern")
+        self.assertEqual(f"{stern}LightOS  -  Sommerfest (Sicherung vom {e.zeit_text})",
+                         self.win.windowTitle(), "der Timer aendert nichts mehr")
         self.assertEqual([], zuletzt, "Sicherung gehoert nicht in die Zuletzt-Liste")
         self.assertEqual("Sommerfest", self.win._sicherungs_name())
 
@@ -805,7 +803,9 @@ class HauptfensterSicherungenTest(unittest.TestCase):
                                lambda dlg: D.QDialog.DialogCode.Accepted):
             self.win._aeltere_version_oeffnen()
         self.app.processEvents()
-        self.assertEqual("LightOS  -  Sommerfest (Sicherung vom 10.10.2026 08:30)",
+        # QA-126: mit Stern (ungespeichert) — sofort, nicht erst per Timer.
+        self.assertEqual(self.mw.TITEL_GEAENDERT
+                         + "LightOS  -  Sommerfest (Sicherung vom 10.10.2026 08:30)",
                          self.win.windowTitle())
         self.assertIsNone(self.win._current_show_path)
 

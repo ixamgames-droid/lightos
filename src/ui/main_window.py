@@ -3283,6 +3283,14 @@ class MainWindow(QMainWindow):
             self._rebuild_recent_menu()
             self._sync_render_toggles()
         if ok:
+            # QA-126: Stern (UI-145) sofort angleichen. Eine geoeffnete
+            # Sicherung ist ungespeichert, der Titel kam aber ohne Stern und
+            # bekam ihn erst mit dem 300-ms-/3-s-Timer — der Titel sprang
+            # kurz nach dem Oeffnen um (unter Last in Tests sichtbar). Ohne
+            # Pfad = Sicherung/Demo/Wiederherstellung; der normale Zweig
+            # gleicht schon in ``_show_stand_merken`` an.
+            if self._current_show_path is None:
+                self._titel_markierung_pruefen()
             # ★★ QA-50: Der Loader ist bewusst tolerant — eine Show mit einem
             # kaputten Block soll sich oeffnen lassen. Falsch war, dass davon
             # NICHTS uebrig blieb: es stand „geladen" da, und das naechste
