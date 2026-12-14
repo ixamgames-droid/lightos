@@ -58,12 +58,14 @@ Doppelklick auf das Pad (im Bearbeiten-Modus) öffnet „Raum-Pad Einstellungen�
 
 | Einstellung | Bedeutung |
 | --- | --- |
-| **Beschriftung** | Titel oben rechts im Pad. |
+| **Beschriftung** | Titel oben rechts im Pad. Passt er nicht ganz hinein, endet er mit „…“ und steht vollständig im Tooltip. |
 | **Ansicht** | „Draufsicht“ (Vorgabe) oder „Aufgeklappt“ (Boden und Wände). |
 | **Flächen** | Boden (immer) und die Haken Rückwand, Wand links, Wand rechts, Wand vorn — nur bei „Aufgeklappt“ wirksam. |
 | **Moving Heads** | Haken an den Geräten, die zielen sollen. Die Liste zeigt nur Geräte mit Pan **und** Tilt. Ein PAR lässt sich also gar nicht zuordnen. Spider, die nur kippen, gelten nicht als Moving Head. Mover-Bars zielen mit jedem Kopf. |
 | **Aktuelle Auswahl übernehmen** | Setzt die Haken auf die gerade gewählten Geräte. |
 | **Gruppen** | Haken an Gruppen. Es fahren deren Moving Heads, auch wenn die Gruppe später andere Geräte bekommt. |
+
+In den Listen zeigt jede Zeile ein Kästchen: leer heißt nicht zugeordnet, blau mit Haken heißt zugeordnet.
 
 Ohne Zuordnung zeigt das Pad „Keine Moving Heads zugeordnet“ und tut nichts. Anders als das XY-Pad greift es dann **nicht** auf die Auswahl oder auf alle Geräte zurück.
 
@@ -71,5 +73,6 @@ Ohne Zuordnung zeigt das Pad „Keine Moving Heads zugeordnet“ und tut nichts.
 
 - **Standort zuerst:** Das Pad ist nur so genau wie die Positionen im Visualizer. Für echte Treffer am Rig die Köpfe einmessen.
 - **Ziele über Kopfhöhe:** Ob ein Kopf über seine Waagerechte hinaus zielen kann, hängt vom Tilt-Bereich des Geräts ab (z. B. 270° ja, 180° nein). Kann er es nicht, ist er rot markiert, siehe oben.
+- **Neu anlegen:** Über die Werkzeugleiste (Bearbeiten-Modus) landet ein neues Pad im gerade sichtbaren Teil der Fläche; ist es dafür zu groß oder ist dort kein Platz frei, rollt die Fläche zu ihm hin.
 - **Mehrere Pads auf dieselben Köpfe:** Das zuletzt bediente Pad gewinnt. Ein AUS gibt nur Werte frei, die noch vom eigenen Pad stammen.
 - **Noch nicht am Handy:** Die Handy-Konsole kann Flächen-Widgets wie das Raum-Pad noch nicht bedienen.

@@ -104,6 +104,7 @@ class Renderer:
         with self._lock:
             if not self._compositor.passt(plan) or (
                     plan.breite, plan.hoehe) != (self._plan.breite, self._plan.hoehe):
+                self._compositor.schliessen()          # VJ-6: Video-Leser beenden
                 self._compositor = Compositor(plan, self.text_masken, self.fps)
             else:
                 self._compositor.plan = plan
@@ -114,6 +115,7 @@ class Renderer:
         """Neue Show: Generation setzen, sofort schwarz, Zustand verwerfen."""
         with self._lock:
             self._generation = int(generation)
+            self._compositor.schliessen()              # VJ-6: Video-Leser beenden
             self._compositor = Compositor(self._plan, self.text_masken, self.fps)
             self._ablegen(_schwarzbild(self._plan), schwarz=True)
         self.wecken()
@@ -175,6 +177,13 @@ class Renderer:
             except Exception:
                 bank = None
         beat = self.takt.position()
+        if plan.vorlauf_s > 0:
+            # VJ-17: Web-Bildschirm rechnet um seine Latenz voraus (nur die
+            # Phase; Werte, Schwarz und Master bleiben die aktuellen).
+            try:
+                beat += plan.vorlauf_s * max(0.0, float(self.takt.bpm)) / 60.0
+            except (TypeError, ValueError):
+                pass
         eingefroren = getattr(self.takt, "modus", "") == "freeze"
         with self._lock:
             alt = self._bild
@@ -194,9 +203,18 @@ class Renderer:
                                     spektrum=spektrum, pegel=pegel,
                                     bank=bank, weiss=weiss)
         with self._lock:
-            if gen != self._generation or comp is not self._compositor:
-                return self._bild          # Show-Wechsel waehrend des Rechnens
-            bild = self._ablegen(pixel, schwarz=bool(schwarz))
+            verwaist = comp is not self._compositor
+            veraltet = gen != self._generation or verwaist
+            # Show-Wechsel waehrend des Rechnens: das abgelegte Bild bleibt.
+            bild = self._bild if veraltet else self._ablegen(pixel, schwarz=bool(schwarz))
+        if verwaist:
+            # Nachbesserung VJ-6: der GUI-Thread hat diesen Compositor schon
+            # geschlossen, waehrend hier noch gerechnet wurde — dabei neu
+            # gestartete Video-Leser (und ein 4K-Platz) wuerden sonst liegen
+            # bleiben. Erneut schliessen ist harmlos.
+            comp.schliessen()
+        if veraltet:
+            return bild
         self.renderzeit = time.perf_counter() - t0
         return bild
 
@@ -221,6 +239,7 @@ class Renderer:
         if t.is_alive():
             return False
         self._thread = None
+        self._compositor.schliessen()                  # VJ-6: Video-Leser beenden
         return True
 
     def _schleife(self) -> None:

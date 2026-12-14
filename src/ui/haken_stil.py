@@ -33,8 +33,11 @@ def haken_qss(touch: bool = False) -> str:
     # Nachbesserung UI-140: TEILWEISE (Tri-State) bekommt einen Strich.
     strich = haken_url("strich.svg")
     qss = (
-        f"QCheckBox::indicator:checked {{ image: url({h}); }}\n"
-        f"QCheckBox::indicator:indeterminate {{ image: url({strich}); }}\n"
+        # UI-150: ankreuzbare Listen-/Tabellenzeilen wie Kontrollkaestchen
+        f"QCheckBox::indicator:checked, QAbstractItemView::indicator:checked "
+        f"{{ image: url({h}); }}\n"
+        f"QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate "
+        f"{{ image: url({strich}); }}\n"
         f"QMenu::indicator:non-exclusive:checked {{ image: url({h}); }}\n"
     )
     if touch:
@@ -44,5 +47,8 @@ def haken_qss(touch: bool = False) -> str:
             f"height: {MENUE_INDIKATOR_TOUCH}px; left: 8px; }}\n"
             f"QMenu::indicator:exclusive:unchecked, QMenu::indicator:exclusive:checked "
             f"{{ border-radius: {r}px; }}\n"
+            # UI-150: Kaestchen in Listenzeilen am Finger ebenso gross
+            f"QAbstractItemView::indicator {{ width: {MENUE_INDIKATOR_TOUCH}px; "
+            f"height: {MENUE_INDIKATOR_TOUCH}px; }}\n"
         )
     return qss

@@ -196,6 +196,7 @@ class VCRaumPad(VCWidget):
         # UI-143: beim letzten Malen gesetzte Texte und Kopf-Kreise (abfragbar)
         self._gesetzte_texte: list = []
         self._kopf_kreise: dict = {}
+        self._titel_gekuerzt = False                      # UI-150
         self._bg_color = QColor("#0d1117")
         self._fg_color = QColor("#58a6ff")
         self.resize(260, 240)
@@ -213,11 +214,17 @@ class VCRaumPad(VCWidget):
         lock_b = 96 if touch_aktiv() else 70
         oben = QRect(r.x(), r.y(), r.width(), h)
         unten = QRect(r.x(), r.bottom() - h + 1, r.width(), h)
+        # UI-150: der Titel steht rechtsbuendig am Rand. Die Auswahl-Marke
+        # (vc_auswahl_marke) malt innen einen Rahmen von rahmen_dicke() + 2 px
+        # — angewaehlt verdeckte sie den letzten Buchstaben („Raum-Pac“).
+        # Darum endet die Titelzone immer davor (gewaehlt oder nicht gleich).
+        from .vc_auswahl_marke import rahmen_dicke
+        titel_x = oben.x() + knopf_b + lock_b + 8
+        titel_rechts = self.width() - (rahmen_dicke() + 2) - 2
         return {
             "an": QRect(oben.x(), oben.y(), knopf_b, h),
             "lock": QRect(oben.x() + knopf_b + 4, oben.y(), lock_b, h),
-            "titel": QRect(oben.x() + knopf_b + lock_b + 8, oben.y(),
-                           max(0, oben.width() - knopf_b - lock_b - 8), h),
+            "titel": QRect(titel_x, oben.y(), max(0, titel_rechts - titel_x), h),
             "hoehe": unten,
             "feld": QRect(r.x(), oben.bottom() + 4, r.width(),
                           max(1, unten.top() - oben.bottom() - 8)),
@@ -1015,9 +1022,12 @@ class VCRaumPad(VCWidget):
                               QColor("#ffffff"), ueber_koepfe=True))
         titel = QRectF(z["titel"])
         rechts_mitte = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
-        fest.append(_Text("titel", titel, [(titel, rechts_mitte, QFontMetricsF(klein).elidedText(
-            self.caption, Qt.TextElideMode.ElideRight, max(0.0, titel.width() - 1)), klein)],
-            self._fg_color, ueber_koepfe=True))
+        titel_text = QFontMetricsF(klein).elidedText(
+            self.caption, Qt.TextElideMode.ElideRight, max(0.0, titel.width() - 1))
+        # UI-150: gekuerzter Titel steht vollstaendig im Tooltip
+        self._titel_gekuerzt = titel_text != self.caption
+        fest.append(_Text("titel", titel, [(titel, rechts_mitte, titel_text, klein)],
+                          self._fg_color, ueber_koepfe=True))
 
         # Zielhoehe — bei einem Wandziel ausgegraut, mit der Wandhoehe
         hz = z["hoehe"]
@@ -1058,6 +1068,8 @@ class VCRaumPad(VCWidget):
 
     def _tooltip_setzen(self, ohne, weg=(), hoehen=()):
         teile = ["Raum-Pad: Ziel antippen – alle zugeordneten Moving Heads zielen darauf."]
+        if getattr(self, "_titel_gekuerzt", False):
+            teile.insert(0, f"„{self.caption}“")
         # UI-143: Hoehen der haengenden Koepfe immer hier — im Bild stehen sie
         # nur, wo Platz ist (gleiche Hoehe einer Reihe nur einmal)
         nach_hoehe: dict[str, list] = {}

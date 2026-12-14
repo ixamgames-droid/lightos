@@ -283,6 +283,17 @@ class Compositor:
         #: (``Renderer.jetzt``), der Render-Thread liest nur.
         self.jetzt_bis = float("-inf")
 
+    def schliessen(self) -> None:
+        """VJ-6: Erzeuger mit eigenen Threads (Video-Leser) beenden."""
+        for z in self._bereiche:
+            z.cache.schliessen()
+            f = getattr(z.erzeuger, "schliessen", None)
+            if f is not None:
+                try:
+                    f()
+                except Exception:
+                    pass
+
     def passt(self, plan: Plan) -> bool:
         """Kann dieser Compositor ``plan`` uebernehmen (gleiches Raster)?"""
         return (plan.fid, plan.zeilen, plan.spalten) == \
@@ -354,6 +365,7 @@ class Compositor:
                 # Der Fang laeuft auch im Dunkeln weiter (Vorwahl bei Dimmer 0).
                 z.haupt.melden(z.clip, beat, z.phase, tf, p.fang_beats, sofort)
                 z.ueber.melden(z.overlay, beat, z.phase, tf, p.fang_beats, sofort)
+                self._vorladen(z, k, bank)
             if schwarz or hell <= 0.0:
                 continue
             if not _strobe.blitz_an(bildnummer, strobe_hz(w.strobe), self.fps):
@@ -447,10 +459,34 @@ class Compositor:
             alt = (self._clip(z, k, "o", us.alt, us.alt_start, b, h, ktx, bank, basis=roh)
                    if us.alt > 0 else roh)
             neu = ebenen.ueberblenden(alt, neu, t)
+        self.meldungen[k] = self.meldungen[k] or z.cache.meldung()
         z.cache.aufraeumen()
         if z.erzeuger is not None and not (hs.aktiv or 0):
             self.meldungen[k] = self.meldungen[k] or getattr(z.erzeuger, "meldung", "")
         return neu
+
+    def _vorladen(self, z: _Bereich, k: int, bank) -> None:
+        """VJ-6: wartet ein Clip auf den Fang, seine Videos schon jetzt
+        dekodieren — beim Wechsel ist das Startbild da (kein schwarzes Bild)."""
+        if bank is None:
+            return
+        p = self.plan
+        r, c = divmod(k, p.spalten)
+        xs = raster_kanten(p.breite, p.spalten)
+        ys = raster_kanten(p.hoehe, p.zeilen)
+        b, h = xs[c + 1] - xs[c], ys[r + 1] - ys[r]
+        if b <= 0 or h <= 0:
+            return
+        for spur, art in ((z.haupt, "c"), (z.ueber, "o")):
+            ziel = spur.ziel or 0
+            if spur.fang_bei is None or ziel <= 0 or ziel == (spur.aktiv or 0):
+                continue
+            clip = bank.clip(ziel)
+            if clip is not None:
+                try:
+                    ebenen.clip_vorladen(clip, b, h, cache=z.cache, schluessel=(art, ziel))
+                except Exception:
+                    pass             # Vorladen ist Komfort, nie ein Absturz
 
     def _text(self, z: _Bereich, p: Plan, b: int, h: int):
         platz = text_platz(z.text)

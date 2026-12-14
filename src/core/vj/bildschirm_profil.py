@@ -88,6 +88,16 @@ KURZNAME = "VJSCREEN"
 RENDER_STANDARD = (640, 360)
 RENDER_MAX = (960, 540)
 
+# VJ-17: Ausgabearten eines Bildschirms und Grenzen der Web-Ausgabe.
+AUSGABE_MONITOR = "monitor"
+AUSGABE_WEB = "web"
+WEB_FPS_STANDARD = 25
+WEB_FPS_MAX = 30          # der Renderer rechnet hoechstens 30 Bilder/s
+WEB_QUALITAET_STANDARD = 70
+WEB_QUALITAET_MIN = 20
+WEB_QUALITAET_MAX = 95
+WEB_VORLAUF_MAX = 1000    # ms
+
 #: Kleinste und groesste Universumsnummer (wie ``patch_tabelle``).
 UNIVERSUM_MIN, UNIVERSUM_MAX = 1, 32
 
@@ -306,6 +316,15 @@ class BildschirmAngaben:
     #: (:data:`PROZESS_STANDARD`), "an" oder "aus". Leer wird nicht
     #: gespeichert (alte Shows und alte Versionen sehen keinen Unterschied).
     prozess: str = ""
+    #: VJ-17: Ausgabeart — "monitor" (Vollbildfenster, VJ-1e) oder "web"
+    #: (Browser-Geraet ueber den Webserver, Seite /bildschirm/<fid>).
+    ausgabe: str = AUSGABE_MONITOR
+    #: VJ-17: hoechste Bildrate (fps) und JPEG-Qualitaet (%) der Web-Ausgabe.
+    web_fps: int = WEB_FPS_STANDARD
+    web_qualitaet: int = WEB_QUALITAET_STANDARD
+    #: VJ-17: Takt-Vorlauf (ms) gegen die Latenz des Browser-Geraets — der
+    #: Inhalt rechnet um so viel voraus (aendert nie Werte, nur die Phase).
+    web_vorlauf_ms: int = 0
 
     def normalisiert(self) -> BildschirmAngaben:
         def zahl(v, d, lo, hi):
@@ -331,7 +350,17 @@ class BildschirmAngaben:
             weiss_grenze=int(round(zahl(self.weiss_grenze, 100, 0, 100))),
             fang=fang_schluessel(self.fang),
             ueberblend_beats=zahl(self.ueberblend_beats, 0.0, 0.0, 32.0),
-            prozess=prozess_schluessel(self.prozess))
+            prozess=prozess_schluessel(self.prozess),
+            ausgabe=(AUSGABE_WEB if str(self.ausgabe or "").strip().lower()
+                     == AUSGABE_WEB else AUSGABE_MONITOR),
+            web_fps=int(round(zahl(self.web_fps, WEB_FPS_STANDARD, 1, WEB_FPS_MAX))),
+            web_qualitaet=int(round(zahl(self.web_qualitaet, WEB_QUALITAET_STANDARD,
+                                         WEB_QUALITAET_MIN, WEB_QUALITAET_MAX))),
+            web_vorlauf_ms=int(round(zahl(self.web_vorlauf_ms, 0, 0, WEB_VORLAUF_MAX))))
+
+    @property
+    def ist_web(self) -> bool:
+        return self.ausgabe == AUSGABE_WEB
 
     def als_json(self) -> str:
         n = self.normalisiert()
@@ -343,10 +372,24 @@ class BildschirmAngaben:
             "fang": n.fang, "ueberblend_beats": n.ueberblend_beats}
         if n.prozess:
             d["prozess"] = n.prozess
+        # VJ-17: die Web-Angaben nur, wenn sie vom Standard abweichen — ein
+        # Monitor-Bildschirm einer alten Show schreibt sich byte-gleich zurueck.
+        if n.ausgabe != AUSGABE_MONITOR:
+            d["ausgabe"] = n.ausgabe
+        if n.web_fps != WEB_FPS_STANDARD:
+            d["web_fps"] = n.web_fps
+        if n.web_qualitaet != WEB_QUALITAET_STANDARD:
+            d["web_qualitaet"] = n.web_qualitaet
+        if n.web_vorlauf_ms:
+            d["web_vorlauf_ms"] = n.web_vorlauf_ms
         return json.dumps(d, ensure_ascii=False, sort_keys=True)
 
     def eigener_prozess(self) -> bool:
-        """VJ-12: laeuft dieser Bildschirm im eigenen Ausgabeprozess?"""
+        """VJ-12: laeuft dieser Bildschirm im eigenen Ausgabeprozess?
+        Ein Web-Bildschirm (VJ-17) nie — er hat kein Fenster, sein Bild
+        rendert der Sender in der App."""
+        if self.ist_web:
+            return False
         p = prozess_schluessel(self.prozess)
         return PROZESS_STANDARD if not p else p == "an"
 
@@ -382,7 +425,8 @@ def angaben_aus_json(text) -> BildschirmAngaben:
     a = BildschirmAngaben()
     for k in ("monitor", "breite_m", "hoehe_m", "render_b", "render_h",
               "texte", "schrift", "textfarbe", "weiss_grenze",
-              "fang", "ueberblend_beats", "prozess"):
+              "fang", "ueberblend_beats", "prozess", "ausgabe", "web_fps",
+              "web_qualitaet", "web_vorlauf_ms"):
         if k in d:
             setattr(a, k, d[k])
     if not isinstance(a.texte, list):

@@ -30,7 +30,8 @@ Alle Anleitungen: [Übersicht](../ANLEITUNGEN.md).
    ![Gerät verschieben](img/a1_04_ziehen.png)
 5. Aus Versehen verschoben? Drück **Strg+Z**. Mit **Strg+Y** kommt die Änderung zurück.
    ![Rückgängig](img/a1_05_rueckgaengig.png)
-6. Mehrere Geräte auf einmal: Zieh auf freier Fläche einen Rahmen. Alles darin ist ausgewählt.
+6. Mehrere Geräte auf einmal: Zieh auf freier Fläche einen Rahmen. Alles darin ist ausgewählt,
+   in der Reihenfolge der Gerätenummern (für Effekte und Fächer, die der Reihe nach laufen).
    ![Rahmen aufziehen](img/a1_06_rahmen.png)
 7. Du findest nichts mehr? Tippe auf **Einpassen** (zwei Pfeile). Dann siehst du alle Geräte.
    Liegt der Rahmen „BÜHNE“ halb im Bild, passt LightOS ihn ganz mit ein.

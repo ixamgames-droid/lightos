@@ -38,7 +38,7 @@ Position lock and on/off work the same in both views. View and visible walls are
 
 ## Settings
 
-Double-click the pad in edit mode: “Raum-Pad Einstellungen”. Tick the **moving heads** (the list only shows fixtures with pan **and** tilt, so a PAR cannot be assigned), use **“Aktuelle Auswahl übernehmen”** to take over the current selection, and tick **groups** if you like. Without an assignment the pad shows “Keine Moving Heads zugeordnet” and does nothing. Unlike the XY pad, it never falls back to the selection or to all fixtures.
+Double-click the pad in edit mode: “Raum-Pad Einstellungen”. Tick the **moving heads** (the list only shows fixtures with pan **and** tilt, so a PAR cannot be assigned), use **“Aktuelle Auswahl übernehmen”** to take over the current selection, and tick **groups** if you like. Every row in these lists shows a box: empty means not assigned, blue with a tick means assigned. A label that does not fit ends with “…” and is shown in full in the tooltip. A pad added from the toolbar lands in the visible part of the canvas; if it does not fit there, the canvas scrolls to it. Without an assignment the pad shows “Keine Moving Heads zugeordnet” and does nothing. Unlike the XY pad, it never falls back to the selection or to all fixtures.
 
 ## Tips
 

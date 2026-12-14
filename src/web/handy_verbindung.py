@@ -170,9 +170,15 @@ def konsole_url(ip: str, port: int, schluessel: str) -> str:
     return f"{basis}?k={quote(str(schluessel), safe='')}" if schluessel else basis
 
 
+def bildschirm_url(ip: str, port: int, schluessel: str, fid: int) -> str:
+    """VJ-17: Link eines Web-Bildschirms (Anzeige-Seite mit Schluessel)."""
+    basis = f"http://{ip}:{int(port)}/bildschirm/{int(fid)}"
+    return f"{basis}?k={quote(str(schluessel), safe='')}" if schluessel else basis
+
+
 def lage(*, laeuft: bool, bind_host: str, konsole_an: bool, schnittstellen,
          schluessel: str, port: int = 5000, gemerkt: str = "",
-         bevorzugt: str = "", erlaubt=None) -> Lage:
+         bevorzugt: str = "", erlaubt=None, url_bauer=None) -> Lage:
     """Der Zustand der Verbindung aus den hereingereichten Fakten.
 
     ``erlaubt``: die Adressen, von denen der laufende Server eine Seite samt
@@ -198,7 +204,8 @@ def lage(*, laeuft: bool, bind_host: str, konsole_an: bool, schnittstellen,
     wahl = waehle(adressen, gemerkt, bevorzugt)
     if wahl is None or not schluessel:
         return Lage(KEIN_NETZ, tuple(adressen))
-    return Lage(BEREIT, tuple(adressen), wahl, konsole_url(wahl.ip, port, schluessel))
+    bauer = url_bauer or konsole_url
+    return Lage(BEREIT, tuple(adressen), wahl, bauer(wahl.ip, port, schluessel))
 
 
 # ── Den Rechner fragen ───────────────────────────────────────────────────────
@@ -280,3 +287,27 @@ def standard_adresse() -> str:
         return str(web_app.get_lan_ip() or "")
     except Exception:
         return ""
+
+
+def bildschirm_lage(fid: int, schnittstellen=None, bevorzugt=None) -> Lage:
+    """VJ-17: wie ``lage_jetzt``, aber fuer den Link eines Web-Bildschirms —
+    mit dem Bildschirm-Schluessel. Dieselben Regeln wie die Fernbedienung:
+    Server laeuft, im Netz erreichbar (nicht „nur dieser PC“), Adresse bekannt.
+    Die Handy-Konsole muss dafuer nicht eingeschaltet sein."""
+    from src.web import app as web_app
+    from src.web import remote_settings
+    if not web_app.is_running():
+        return Lage(SERVER_AUS)
+    if str(web_app.bind_host() or "").startswith("127."):
+        return Lage(NUR_LOKAL)
+    if schnittstellen is None:
+        schnittstellen = lese_schnittstellen()
+    if bevorzugt is None:
+        bevorzugt = standard_adresse()
+    return lage(laeuft=True, bind_host=web_app.bind_host(), konsole_an=True,
+                schnittstellen=schnittstellen,
+                schluessel=remote_settings.get_bildschirm_token(),
+                port=web_app.server_port(),
+                gemerkt=remote_settings.get_handy_ip(), bevorzugt=bevorzugt,
+                erlaubt=web_app.erlaubte_hosts(),
+                url_bauer=lambda ip, port, k: bildschirm_url(ip, port, k, fid))

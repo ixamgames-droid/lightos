@@ -691,6 +691,55 @@ ist nach unter 2 Sekunden wieder da. Eine laufende Ausgabe wechselt sofort.
 Bei **BLACKOUT** zeichnet jedes Ausgabefenster sofort Schwarz – unabhängig
 davon, was der Bildschirm gerade zeigen würde.
 
+### Web-Bildschirm: ein Gerät mit Browser als Bildschirm
+
+Statt eines Monitors am Rechner kann auch ein **Gerät mit Browser** den
+Bildschirm zeigen – ein Tablet, ein Handy, ein Smart-TV oder ein Laptop am
+Beamer. LightOS rechnet das Bild wie für einen Monitor und schickt es über das
+Web-Interface ins eigene Netz. Alles, was beim Beamer wirkt, wirkt hier
+genauso: Clips, Farben, Master, Weiß-Grenze, **Bildschirm schwarz**,
+**BLACKOUT**, Cues und Virtuelle Konsole.
+
+1. Menü **Ausgabe → Bildschirme (VJ)…**: in der Spalte **Monitor** des
+   Bildschirms **Web-Bildschirm (Browser)** wählen.
+2. **Web…** öffnet „Web-Bildschirm koppeln“ mit QR-Code und Adresse. Läuft
+   das Web-Interface noch nicht oder nur „auf diesem PC“, steht dort der
+   nötige Schritt (**Ausgabe → Web-Remote: Verbindung & Token → Handy
+   verbinden**).
+3. Am Gerät den Code scannen (oder bei einem Gerät ohne Kamera **Link mit
+   Schlüssel zeigen** und die Adresse abtippen). Auf die Seite tippen: sie geht
+   ins Vollbild.
+4. Im Dialog **Bildschirme (VJ)** den Haken **an** setzen. In der Spalte
+   **Zustand** steht, wie viele Browser verbunden sind.
+
+Im Dialog „Web-Bildschirm koppeln“ lassen sich einstellen:
+
+- **Bildrate** (1–30 Bilder/s, Standard 25) und **Qualität** (JPEG,
+  Standard 70 %). Weniger schont WLAN und Rechner. Der Renderer und der
+  DMX-Takt laufen davon unberührt weiter: ein langsames Gerät verpasst Bilder,
+  es bekommt immer nur das neueste.
+- **Takt-Vorlauf** (0–1000 ms): das Bild kommt über das Netz etwas später an.
+  Der Vorlauf rechnet den Inhalt um so viel voraus, dass er wieder auf dem Beat
+  sitzt. Er ändert nur die Phase, nie Helligkeit oder Farbe. Gespeichert wird
+  er mit dem Bildschirm in der Show.
+
+Sicherheit:
+
+- Die Seite **zeigt nur an**. Sie kann nichts steuern und öffnet keine
+  Verbindung zur Handy-Konsole.
+- Der Link trägt einen eigenen **Bildschirm-Schlüssel**. Er öffnet nur die
+  Anzeige-Seiten, nicht die Handy-Konsole oder die feste Fernbedienung.
+  **Schlüssel erneuern** im Web-Remote-Dialog macht auch ihn ungültig.
+- Wie die Fernbedienung nur im eigenen Netz; „nur dieser PC“ gibt keinen Code.
+- **Bricht die Verbindung ab** (WLAN weg, Web-Interface aus, Ausgabe aus),
+  wird die Seite nach spätestens einer Sekunde **schwarz** – nie ein stehendes
+  weißes Bild.
+
+> Messwerte am Linux-Rechner über die Loopback-Schnittstelle (ohne WLAN) stehen
+> in `docs/VJ_AUSGABE_RECHERCHE.md`, Abschnitt „Web-Bildschirm“. Für 640 × 360
+> reichen rund 3,3 Mbit/s bei 25 Bildern/s. Eine Messung im echten WLAN steht
+> noch aus.
+
 ### Live spielen: Visual Deck
 
 **Playback → Visual Deck** ist das Live-Raster für Bildschirme im Clip-Modus
@@ -791,9 +840,70 @@ führt **✎ Editor** hin bzw. erst den Party-Modus ausschalten.
 7. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
    auf diesem Rechner. Jede Show bekommt beim Speichern eine eigene Kopie und
    bleibt so auch ohne die Vorlage vollständig.
+8. **Zeitleiste** (unter der Vorschau): je Ebene eine Spur mit ihren
+   Blöcken, oben das Lineal in Takten, ein roter **Abspielkopf** läuft mit der
+   Vorschau. Block **antippen** – der Inspektor bearbeitet genau diesen Block
+   (bei nur einem Block wie bisher die ganze Ebene). Block **ziehen**
+   verschiebt ihn, am **rechten Rand** ziehen ändert die Länge; beides rastet
+   auf das **Raster** ein (1/16, 1/8, 1/4 = 1 Beat, 1/2 Takt, 1 Takt). Am
+   Finger ist der Längengriff 44 px breit, die Zeitleiste scrollt beim Wischen
+   nicht. Ein Zug ist ein Rückgängig-Schritt. **✂ Teilen** teilt den
+   gewählten Block am Abspielkopf (auf das Raster gerundet; der hintere Teil
+   läuft ohne Sprung weiter), **⧉ Duplizieren** legt eine Kopie dahinter,
+   **🗑 Block** löscht. Rechtsklick bzw. langes Drücken auf einen Block bietet
+   dasselbe.
+9. **Übergänge:** Art (**Weiß-Blitz**, **Blende**, **Wischen ←/→**) und
+   Länge wählen, dann **+ Übergang** – er liegt mittig auf dem Anfang des
+   gewählten Blocks (zwischen ihm und dem Block davor) und erscheint als
+   Zeichen in der Zeile „Überg.“. Antippen wählt ihn, **✕ Übergang**
+   entfernt ihn. Der Weiß-Blitz gehört zum Bild: Master, Dimmer und
+   **Bildschirm schwarz** halten ihn wie jedes andere Bild dunkel.
+10. **Lied-Raster:** in der Lied-Auswahl ein im BPM-Generator analysiertes
+   Lied der Playlist wählen – der Clip ist dann **liedgebunden** (♪ auf der
+   Kachel im Visual Deck und in der Galerie). Taktmarken und Abschnitte
+   kommen aus der Analyse, „1 Takt“ rastet auf die Takte des Lieds ein, und
+   **✂ Auf Abschnitte** teilt alle Blöcke an den Abschnittsgrenzen (ein
+   Rückgängig-Schritt). Ohne Lied gilt das 4/4-Raster.
+11. **⤢** blendet Ebenen-Stapel und Makros aus und gibt Vorschau und
+   Zeitleiste mehr Platz.
 
 Die Vorschau im Editor schreibt keine DMX-Werte und rechnet nur, solange der
 Editor zu sehen ist.
+
+### Videos
+
+Videos laufen auf Bildschirmen in voller Bereichsgröße und im Takt.
+
+1. **Importieren:** im VJ-Editor die Vorlage **Bild/Video** öffnen (oder eine
+   Ebene mit dem Inhalt „Bild/GIF/Video“), im Inspektor **🎞 Video wählen …**
+   → **Importieren …**. Der Import läuft im Hintergrund mit Fortschritt und
+   lässt sich abbrechen. Dabei entstehen ein Vorschaubild, ein Sprite (zehn
+   Ausschnitte über die Länge, in der Auswahl als kleine Vorschau) und ein
+   720p-Proxy, in dem jedes Bild für sich steht – damit springt das Video ohne
+   Ruckeln. Dieselbe Datei wird nur einmal abgelegt, auch unter anderem Namen.
+2. **Wählen:** Kachel antippen (rechts läuft die Vorschau), **Übernehmen**. Das
+   Video gehört damit zur Show; die Datei selbst bleibt im Medien-Ordner des
+   Rechners (`vj_media` im Datenordner).
+3. **Zeitmodus** im Inspektor:
+   * **Echtzeit** – das Video läuft in seiner eigenen Geschwindigkeit.
+   * **Strecken** – die Videolänge liegt genau auf N Beats (Standard 16); das
+     Ende trifft auf die Eins, bei jedem Tempo.
+   * **Neustart je N Beats** – Echtzeit, aber alle N Beats (4 = je Takt) von
+     vorn.
+   * **Halten** – Standbild an der gewählten Stelle.
+4. **Live:** Ein Clip mit Video, der auf den Fang wartet, wird schon vor der
+   Eins geladen – der Wechsel kommt ohne schwarzes Zwischenbild.
+
+**Grenzen und Meldungen:**
+
+* Je Bildschirm-Ausgabe läuft höchstens **ein 4K-Video** in voller Auflösung;
+  weitere laufen als 720p-Proxy und melden „backen“ (fertig gerechnete Clips
+  kommen später).
+* Fehlt die Datei (Show auf einem anderen Rechner geöffnet), bleibt die Ebene
+  **schwarz** und meldet „Video fehlt“; beim Laden der Show steht der Hinweis
+  in der Statuszeile. Die Datei dann auf diesem Rechner erneut importieren.
+* Ohne das Zusatzpaket **PyAV** (FFmpeg) zeigt die Auswahl oben einen Hinweis
+  und Importieren ist aus; alles andere läuft normal.
 
 ## Netzwerk-Falle bei Art-Net und sACN
 

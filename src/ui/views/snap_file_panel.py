@@ -1136,7 +1136,13 @@ class SnapFilePanel(QWidget):
         """FM-79: leeren Layered-Effekt fuer die im Programmer gewaehlten Geraete
         anlegen (Ziel wie die Engine es vorgibt, ``new_layered_effect``) und im
         Editor oeffnen — wie „Bearbeiten". Ohne Auswahl: Hinweis, nichts
-        angelegt (ein Effekt ohne Geraete wirkt nicht)."""
+        angelegt (ein Effekt ohne Geraete wirkt nicht).
+
+        FM-86: die Geraete kommen in AUSWAHL-Reihenfolge (``selected_fids``),
+        bewusst nicht sortiert — wie EFX, Faecher und Matrix. Der Effekt
+        verteilt seine Phase ueber den Index je Geraet; wer 4, 3, 2, 1 waehlt,
+        will den Lauf rueckwaerts. Auswahlwege ohne Klick-Reihenfolge (Rahmen
+        auf der 2D-Buehne) liefern Geraetenummer-Reihenfolge."""
         titel = "Layered-Effekt anlegen"
         fids: list[int] = []
         try:

@@ -613,8 +613,12 @@ QCheckBox {
 /* UI-140: AUS = leerer Rahmen (dunkles Feld, heller Rand), AN = blau gefuellt
    mit weissem Haken. Das Haken-Bild (assets/icons/haken.svg) haengt
    src/ui/haken_stil.py mit absolutem Pfad an — ein relativer url() hier
-   wuerde gegen das Arbeitsverzeichnis aufgeloest. */
-QCheckBox::indicator {
+   wuerde gegen das Arbeitsverzeichnis aufgeloest.
+   UI-150: dieselben Regeln gelten fuer ankreuzbare Zeilen in Listen, Tabellen
+   und Baeumen (QAbstractItemView::indicator). Ohne eigene Regel malte der
+   Grundstil dort das AUS-Kaestchen mit den Palettenfarben — dunkler Rand auf
+   dunkler Liste, also praktisch unsichtbar (Raum-Pad-Einstellungen). */
+QCheckBox::indicator, QAbstractItemView::indicator {
     width: 14px;
     height: 14px;
     background: #1a1a1a;
@@ -622,11 +626,11 @@ QCheckBox::indicator {
     border-radius: 2px;
 }
 
-QCheckBox::indicator:hover {
+QCheckBox::indicator:hover, QAbstractItemView::indicator:hover {
     border-color: #0978FF;
 }
 
-QCheckBox::indicator:checked {
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {
     background: #0978FF;
     border-color: #66aaff;
 }
@@ -634,17 +638,17 @@ QCheckBox::indicator:checked {
 /* Nachbesserung UI-140: TEILWEISE (Tri-State, z. B. „Pan invertieren" bei
    gemischter Auswahl) — dunkelblau mit weissem Strich (Bild aus haken_stil.py),
    weder leer wie AUS noch hell wie AN. */
-QCheckBox::indicator:indeterminate {
+QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
     background: #0a3d7a;
     border-color: #66aaff;
 }
 
-QCheckBox::indicator:disabled {
+QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled {
     background: #2a2a2a;
     border-color: #555555;
 }
 
-QCheckBox::indicator:checked:disabled {
+QCheckBox::indicator:checked:disabled, QAbstractItemView::indicator:checked:disabled {
     background: #3a4f6a;
     border-color: #555555;
 }

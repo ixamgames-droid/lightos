@@ -266,6 +266,58 @@ simulierter Uhr, eine Messung gegen die echte Uhr fehlt. Echtes Vollbild im
 Kindprozess an einem zweiten Monitor bzw. Beamer
 (`LIGHTOS_ECHTE_AUSGABE=1` am Geraet) ist noch nicht geprueft.
 
+### Video dekodieren (VJ-6)
+
+Linux x64 (A), 08.12.2026, 4 Kerne, PyAV 18.1, Testvideo 1920 x 1080,
+30 B/s, 120 Bilder, H.264 (libx264, Standard-GOP), Rechner nicht leer (ein
+Testlauf und ein zweiter Agent liefen parallel). Je Bild: dekodieren und in
+die Zielgroesse nach RGB umrechnen (`reformat`, AREA).
+
+| Quelle -> Ziel | ms je Bild | Sprung an beliebige Stelle (Median) |
+|---|---|---|
+| 1080p H.264 -> 1920 x 1080 | 5,5 | 165 ms |
+| 720p-Proxy (MJPEG, alle Bilder Schluesselbilder) -> 1280 x 720 | 3,7 | 3,9 ms |
+| 720p-Proxy -> 1920 x 1080 | 8,4 | – |
+
+Import (Hash, Kopie, Proxy, Sprite, Thumbnail) des 4-s-Videos: 2,9 s.
+Folgerung: Abspielen geht auch aus dem Original fluessig (ein Leser-Thread
+je Ebene, Puffer 12 Bilder, bei 4K-Bereichen nach Speicherbudget kleiner); **Springen** (Neustart je Takt, Strecken mit
+Schleife, Vorladen) ist nur auf dem Proxy billig — darum laeuft jede Ausgabe
+bis 720p Hoehe vom Proxy, groessere vom Original. 4K nicht gemessen.
+
+## 8. Web-Bildschirm (VJ-17)
+
+**Weg:** Variante A — der Rechner rendert (derselbe Renderer wie fuers
+Ausgabefenster), ein Sender-Thread je Web-Bildschirm kodiert das neueste Bild
+als JPEG (Qt `QImage.save` in einen `QBuffer`; Pillow ist nur eine
+Entwickler-Abhaengigkeit) und gibt es per **HTTP-Long-Poll** an die Browser
+(`GET /bildschirm/<fid>/bild?nach=<nr>`). Warum nicht WebSocket/MJPEG: jede
+Anfrage laeuft durch das Gate des Webservers (Schluessel, Auth-Epoche), jeder
+Client hat genau ein Bild unterwegs (keine Warteschlange je Verbindung, wie sie
+Socket.IO puffert), und der Browser erkennt den Abbruch selbst (1 s ohne Bild
+-> schwarz), was mit einem MJPEG-`<img>` nicht geht.
+
+**Messung Linux x64 (A), 08.12.2026,** Loopback (127.0.0.1, ein Client mit
+Keep-Alive, echter Werkzeug-Server), Inhalt Tunnel, Ziel 25 Bilder/s,
+Qualitaet 70. Latenz = Ablage im Sender (vor dem Kodieren) bis Bild beim
+Client. Waehrend der Messung liefen nebenher Tests (Rechner nicht leer).
+
+| Groesse | Bilder/s | Latenz Median / p95 | Bildgroesse | Datenrate | Kodieren | Rendern |
+|---|---|---|---|---|---|---|
+| 640x360 | 25,0 | 5–8 / 12–15 ms | 16 KiB | 3,3 Mbit/s | 3–6 ms | 10–18 ms |
+| 1280x720 | 19–23 | 19–27 / 35–50 ms | 41 KiB | 6–7,7 Mbit/s | 12–27 ms | 32–59 ms |
+
+* 1280 x 720 liegt ueber der Render-Grenze der Bildschirm-Angaben
+  (960 x 540); gemessen mit einem Plan direkt in dieser Groesse. Die
+  Bildrate begrenzt dort der Renderer (Tunnel 32–59 ms je Bild), nicht der
+  Versand.
+* Ein 44-Hz-Probe-Takt (Schlaf-Schleife im selben Prozess) blieb mit
+  laufendem Web-Bildschirm 1280 x 720 bei Median 22,73 ms, p99 25,8 ms,
+  max 26,7 ms (ohne: 22,73 / 25,3 / 28,5 ms) — kein messbarer Einfluss.
+
+**Offen fuer den Betreiber:** Messung im echten WLAN (Bildrate, Latenz,
+Aussetzer) mit Tablet/Smart-TV; Windows (B/D).
+
 ## Werkzeug und Sicherheitsregel
 
 `tools/vj_messung.py` liest und schreibt keine App-Daten und oeffnet keine

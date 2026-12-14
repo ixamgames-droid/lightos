@@ -1,5 +1,6 @@
 """LightOS Web Interface — Flask + SocketIO remote control."""
 from __future__ import annotations
+import re
 import threading
 import os
 from typing import Any
@@ -261,10 +262,12 @@ def create_app(port: int = 5000) -> tuple:
         from src.web import remote_settings
         _flask_app.config["LIGHTOS_REMOTE_TOKEN"] = remote_settings.get_token()
         _flask_app.config["LIGHTOS_FESTE_TOKEN"] = remote_settings.get_feste_token()
+        _flask_app.config["LIGHTOS_BILDSCHIRM_TOKEN"] = remote_settings.get_bildschirm_token()
     except Exception as e:
         print(f"[web] token init error: {type(e).__name__}")
         _flask_app.config["LIGHTOS_REMOTE_TOKEN"] = ""
         _flask_app.config["LIGHTOS_FESTE_TOKEN"] = ""
+        _flask_app.config["LIGHTOS_BILDSCHIRM_TOKEN"] = ""
     _schluessel_aus_dem_log()
     # NET-03: konkrete Origin-Allowlist statt "*" (Drive-by-CSRF/-WebSocket). Die
     # Liste auch in der App-Config ablegen, damit UI/Tests sie einsehen koennen.
@@ -278,6 +281,12 @@ def create_app(port: int = 5000) -> tuple:
     return _flask_app, _socketio
 
 
+#: VJ-17: erfolgreiche Bild-Abfrage eines Web-Bildschirms in der Werkzeug-
+#: Zeile (``"GET /bildschirm/1/bild?nach=3&c=x HTTP/1.1" 200 -``). Nur der
+#: Status nach der Anfragezeile zaehlt — nicht etwa die Uhrzeit „20:15“.
+_BILD_ABFRAGE_OK = re.compile(r'/bildschirm/\d+/bild\?nach=[^ "]* HTTP/[0-9.]+" 20\d\b')
+
+
 class _SchluesselFilter:
     """WEB-12 (QA96-03): schwaerzt ``?k=…`` in den Zeilen, die Werkzeug je
     Anfrage protokolliert (``"GET /konsole?k=… HTTP/1.1" 200``). Sonst stand
@@ -287,6 +296,10 @@ class _SchluesselFilter:
         try:
             from src.core.diagnose_log import schluessel_schwaerzen
             text = record.getMessage()
+            if _BILD_ABFRAGE_OK.search(text):
+                # VJ-17: die Bild-Abfragen der Web-Bildschirme (bis 30/s je
+                # Browser) nicht protokollieren — Fehler bleiben sichtbar.
+                return False
             neu = schluessel_schwaerzen(text)
             if neu != text:
                 record.msg, record.args = neu, ()
@@ -319,6 +332,7 @@ def refresh_token(app) -> None:
         from src.web import remote_settings
         app.config["LIGHTOS_REMOTE_TOKEN"] = remote_settings.get_token()
         app.config["LIGHTOS_FESTE_TOKEN"] = remote_settings.get_feste_token()
+        app.config["LIGHTOS_BILDSCHIRM_TOKEN"] = remote_settings.get_bildschirm_token()
     except Exception as e:
         print(f"[web] refresh_token error: {type(e).__name__}")
 
@@ -394,10 +408,13 @@ def disconnect_all_clients() -> int:
 
 ROLLE_KONSOLE = "konsole"
 ROLLE_FEST = "fest"
+#: VJ-17: Web-Bildschirm — darf nur Bilder abholen, nie steuern.
+ROLLE_BILDSCHIRM = "bildschirm"
 
 RECHT_KONSOLE = "konsole"       # Handy-Konsole
 RECHT_FEST = "fest"             # feste Fernbedienung (eingeschaltet)
 RECHT_ROH_DMX = "roh_dmx"       # feste Fernbedienung + Roh-DMX (eingeschaltet)
+RECHT_BILDSCHIRM = "bildschirm"  # VJ-17: Web-Bildschirm (nur anzeigen)
 
 #: Ohne Anmeldung erreichbar: die Seiten, die den Handshake machen, und was
 #: keine Daten traegt.
@@ -421,6 +438,9 @@ ROUTEN_RECHTE = {
     "/api/vc/widget/<kennung>/aktion": RECHT_KONSOLE,
     "/api/vc/konsole": RECHT_KONSOLE,
     "/api/vc/pult": RECHT_KONSOLE,
+    # VJ-17: Web-Bildschirm — nur lesen (GET), eigene Schluesselart.
+    "/bildschirm/<int:fid>": RECHT_BILDSCHIRM,
+    "/bildschirm/<int:fid>/bild": RECHT_BILDSCHIRM,
 }
 
 #: Socket-Ereignisse und ihr Recht (``connect`` verlangt irgendeine Rolle).
@@ -441,7 +461,7 @@ def _rollen() -> set:
         roh = session.get("rollen")
         if not isinstance(roh, list):
             return set()
-        return {r for r in roh if r in (ROLLE_KONSOLE, ROLLE_FEST)}
+        return {r for r in roh if r in (ROLLE_KONSOLE, ROLLE_FEST, ROLLE_BILDSCHIRM)}
     except Exception as e:
         print(f"[web] rollen error: {type(e).__name__}")
         return set()
@@ -460,6 +480,8 @@ def darf(recht: str, rollen=None) -> bool:
         if recht == RECHT_ROH_DMX:
             return (ROLLE_FEST in rollen and remote_settings.is_feste_seite_enabled()
                     and remote_settings.is_roh_dmx_enabled())
+        if recht == RECHT_BILDSCHIRM:
+            return ROLLE_BILDSCHIRM in rollen
     except Exception as e:
         print(f"[web] recht error: {type(e).__name__}")
     return False
@@ -487,6 +509,10 @@ def _register_auth(app):
             if path in OFFENE_PFADE or path.startswith("/static/"):
                 return None
             regel = request.url_rule.rule if request.url_rule is not None else None
+            if regel == "/bildschirm/<int:fid>" and request.args.get("k"):
+                # VJ-17: die Bildschirm-Seite macht den Handshake selbst —
+                # ohne gueltigen Schluessel bleibt sie gesperrt (403).
+                _handshake(app)
             recht = ROUTEN_RECHTE.get(regel)
             if recht is not None and darf(recht):
                 return None
@@ -568,32 +594,34 @@ def fest_transport(aktion: str) -> tuple[dict, int]:
     return {"ok": True, **_transport_info(aktion)}, 200
 
 
-def _register_routes(app):
+def _handshake(app):
+    # NET-01 + WEB-12: ``?k=<schluessel>`` per constant-time-Vergleich gegen
+    # ALLE Schluesselarten. Jede gibt nur ihre eigene Rolle. Die Sitzung
+    # bekommt die aktuelle Auth-Epoche gestempelt -> „Schluessel erneuern"
+    # (epoch++) entwertet bestehende Sitzungen im Gate.
+    try:
+        k = request.args.get("k")
+        if not k:
+            return
+        import secrets as _secrets
+        from src.web import remote_settings
+        epoche = remote_settings.get_auth_epoch()
+        rollen = set(_rollen())             # leer bei alter Epoche
+        for rolle, schluessel in (
+                (ROLLE_KONSOLE, app.config.get("LIGHTOS_REMOTE_TOKEN") or ""),
+                (ROLLE_FEST, app.config.get("LIGHTOS_FESTE_TOKEN") or ""),
+                (ROLLE_BILDSCHIRM, app.config.get("LIGHTOS_BILDSCHIRM_TOKEN") or "")):
+            if schluessel and _secrets.compare_digest(str(k), str(schluessel)):
+                rollen.add(rolle)
+                session["rollen"] = sorted(rollen)
+                session["epoch"] = epoche
+                if not isinstance(session.get("geraet"), str):
+                    session["geraet"] = _secrets.token_hex(8)
+    except Exception as e:
+        print(f"[web] handshake error: {type(e).__name__}")
 
-    def _handshake():
-        # NET-01 + WEB-12: ``?k=<schluessel>`` per constant-time-Vergleich gegen
-        # BEIDE Schluesselarten. Jede gibt nur ihre eigene Rolle. Die Sitzung
-        # bekommt die aktuelle Auth-Epoche gestempelt -> „Schluessel erneuern"
-        # (epoch++) entwertet bestehende Sitzungen im Gate.
-        try:
-            k = request.args.get("k")
-            if not k:
-                return
-            import secrets as _secrets
-            from src.web import remote_settings
-            epoche = remote_settings.get_auth_epoch()
-            rollen = set(_rollen())             # leer bei alter Epoche
-            for rolle, schluessel in (
-                    (ROLLE_KONSOLE, app.config.get("LIGHTOS_REMOTE_TOKEN") or ""),
-                    (ROLLE_FEST, app.config.get("LIGHTOS_FESTE_TOKEN") or "")):
-                if schluessel and _secrets.compare_digest(str(k), str(schluessel)):
-                    rollen.add(rolle)
-                    session["rollen"] = sorted(rollen)
-                    session["epoch"] = epoche
-                    if not isinstance(session.get("geraet"), str):
-                        session["geraet"] = _secrets.token_hex(8)
-        except Exception as e:
-            print(f"[web] handshake error: {type(e).__name__}")
+
+def _register_routes(app):
 
     def _konsole_an() -> bool:
         try:
@@ -619,7 +647,7 @@ def _register_routes(app):
 
     @app.route("/")
     def index():
-        _handshake()
+        _handshake(app)
         rollen = _rollen()
         if darf(RECHT_FEST, rollen):
             # WEB-09: die feste Seite verlinkt auf die Handy-Konsole, wenn sie
@@ -633,6 +661,10 @@ def _register_routes(app):
             # nicht — er fuehrt zur Konsole.
             return _HINWEIS.format(
                 text="Dieser Link gehört zur <a href=\"/konsole\">Handy-Konsole</a>.")
+        if ROLLE_BILDSCHIRM in rollen:
+            return _HINWEIS.format(
+                text="Dieser Link gehört zu einem Web-Bildschirm; er zeigt nur "
+                     "das Bild und steuert nichts.")
         if ROLLE_FEST in rollen:
             return _HINWEIS.format(
                 text="Die feste Fernbedienung ist ausgeschaltet. Einschalten am Pult: "
@@ -645,7 +677,7 @@ def _register_routes(app):
     def konsole_seite():
         # WEB-09: die Handy-Konsole. Die Seite selbst traegt keine Daten der
         # Show — Seiten und Zustand holt sie ueber /api/vc/konsole und den Socket.
-        _handshake()
+        _handshake(app)
         antwort = app.make_response(render_template(
             "konsole.html", feste_seite=darf(RECHT_FEST)))
         # Nie aus dem Zwischenspeicher: nach einem Update soll das Handy nicht
@@ -768,6 +800,37 @@ def _register_routes(app):
     # zusaetzlich standardmaessig AUS (``remote_settings.vc_remote_enabled``).
     # Die Aktion laeuft im UI-Thread (``VCFernbedienung``), nie hier.
 
+    # ── VJ-17: Web-Bildschirm (nur anzeigen) ─────────────────────────────────
+    @app.route("/bildschirm/<int:fid>")
+    def bildschirm_seite(fid: int):
+        antwort = app.make_response(render_template("bildschirm.html", fid=int(fid)))
+        antwort.headers["Cache-Control"] = "no-store"
+        antwort.headers["Referrer-Policy"] = "no-referrer"
+        return antwort
+
+    @app.route("/bildschirm/<int:fid>/bild")
+    def bildschirm_bild(fid: int):
+        # Ein Bild je Anfrage, immer das neueste nach ``nach`` (Long-Poll):
+        # ein langsamer Browser verpasst Bilder, staut aber nichts auf.
+        from src.web import bildschirm as web_bs
+        sender = web_bs.sender(fid)
+        if sender is None:
+            return ("", 404)
+        try:
+            nach = int(request.args.get("nach", "0"))
+        except (TypeError, ValueError):
+            nach = 0
+        kennung = (request.args.get("c") or geraet() or request.remote_addr or "")[:40]
+        b = sender.naechstes(nach, kennung)
+        if b is None:
+            antwort = app.response_class(status=204)
+        else:
+            antwort = app.response_class(b.jpeg, mimetype="image/jpeg")
+            antwort.headers["X-Bild"] = str(b.nummer)
+            antwort.headers["X-Schwarz"] = "1" if b.schwarz else "0"
+        antwort.headers["Cache-Control"] = "no-store"
+        return antwort
+
     @app.route("/api/vc/widgets")
     def api_vc_widgets():
         from src.web import vc_remote
@@ -836,7 +899,9 @@ def _register_socketio(sio):
         # zugleich der Riegel gegen Drive-by-WebSockets (der CORS-Check greift bei
         # WS nicht zuverlaessig). CDX-24: auch die Epoche (in ``_rollen``).
         try:
-            if not _rollen():
+            # VJ-17: ein Web-Bildschirm braucht keinen Socket (er holt Bilder
+            # per HTTP) — seine Rolle allein oeffnet keine Verbindung.
+            if not (_rollen() & {ROLLE_KONSOLE, ROLLE_FEST}):
                 return False
         except Exception as e:
             print(f"[web] socket connect gate error: {type(e).__name__}")

@@ -62,7 +62,9 @@ tab the quick select **Rot** (red), and in the **Intensity** tab drag the **Dimm
    currently marked in the library.
 
 **Layer +** creates an empty layered effect for the currently selected fixtures and opens
-its editor right away (without selected fixtures you only get a hint).
+its editor right away (without selected fixtures you only get a hint). The fixtures appear
+in the order you selected them — as with effects and fans, the effect runs across the
+fixtures in that order. A frame drawn on the 2D stage selects by fixture number.
 
 ## 2. Choose channels and name the snap
 

@@ -1552,8 +1552,16 @@ class VirtualConsoleView(QWidget):
         step = self._canvas.GRID * 3        # sichtbarer Versatz je Klick
         span = 8                            # nach 8 Stufen wieder von vorn
         i = self._add_cascade % span
-        base_x = self._canvas.width() // 2 - (span * step) // 2
-        base_y = self._canvas.height() // 2 - (span * step) // 2
+        # UI-150: Mitte des SICHTBAREN Teils der Flaeche, nicht der ganzen
+        # Flaeche — die waechst mit dem Inhalt und ist oft groesser als das
+        # Fenster (200 % Skalierung): ein neues Raum-Pad landete sonst
+        # ausserhalb, der Tipp wirkte wie nichts.
+        sicht = self._canvas.visibleRegion().boundingRect()
+        if sicht.isEmpty():
+            sicht = self._canvas.rect()
+        mitte = sicht.center()
+        base_x = mitte.x() - (span * step) // 2
+        base_y = mitte.y() - (span * step) // 2
         pos = QPoint(max(0, base_x + i * step), max(0, base_y + i * step))
         self._add_cascade += 1
         w = self._canvas._add_widget(wtype, pos)
@@ -1568,6 +1576,18 @@ class VirtualConsoleView(QWidget):
         # Neues Widget auswählen → Inspector bindet, sichtbare Bestätigung.
         if w is not None:
             self._canvas._on_widget_selected(w)
+            self._in_sicht_rollen(w)
+
+    def _in_sicht_rollen(self, w) -> None:
+        """UI-150: neues Widget in den sichtbaren Bereich rollen (Haupt- oder
+        Popout-Fenster — je nachdem, wo die Flaeche gerade haengt)."""
+        try:
+            vp = self._canvas.parentWidget()
+            scroll = vp.parentWidget() if vp is not None else None
+            if isinstance(scroll, QScrollArea):
+                scroll.ensureWidgetVisible(w, 8, 8)
+        except RuntimeError:
+            pass
 
     def _verlauf_knopf(self, wiederholen: bool):
         """↶/↷ der Werkzeugleiste. Im Hauptfenster derselbe gemeinsame Verlauf

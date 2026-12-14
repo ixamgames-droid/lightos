@@ -324,10 +324,43 @@ class MedienErzeuger(Erzeuger):
         self.meldung = ""
         self._quelle = None        # zuletzt umgewandelte Pixel-Liste
         self._feld = None
+        self._video = None         # VJ-6: importiertes Video (``vj:<hash>``)
+
+    def _vj_video(self):
+        if self._video is None:
+            from . import video
+            self._video = video.VideoErzeuger()
+        return self._video
+
+    def vorladen(self, b, h, parameter) -> bool:
+        """VJ-6: Startbild eines importierten Videos vor dem Fang dekodieren."""
+        from . import medien
+        hsh = medien.hash_aus(parameter.get("medien"))
+        if hsh is None:
+            return True
+        return self._vj_video().vorladen(hsh, b, h, parameter)
+
+    def schliessen(self) -> None:
+        if self._video is not None:
+            self._video.schliessen()
+            self._video = None
 
     def bild(self, b, h, ktx):
         from src.core.engine import matrix_media
+        from . import medien
         p = ktx.parameter
+        hsh = medien.hash_aus(p.get("medien"))
+        if hsh is not None:
+            # VJ-6: volle Bereichsgroesse, Zeitmodus ueber den Beat.
+            vid = self._vj_video()
+            bild = vid.bild(hsh, b, h, float(ktx.beat), float(ktx.zeit), p)
+            self.meldung = vid.meldung or vid.hinweis
+            if bild is None:
+                return _schwarz(b, h)
+            if bild.shape[:2] != (h, b):     # A-Slot noch in alter Groesse
+                zeilen, spalten = _hochskalierung(bild.shape[1], bild.shape[0], b, h)
+                return np.ascontiguousarray(bild[zeilen][:, spalten])
+            return bild
         rel = str(p.get("medien") or "")
         sp, ze = raster_fuer(b, h, int(p.get("medien_spalten", MEDIEN_SPALTEN)))
         erg = matrix_media.bilder(rel, sp, ze, str(p.get("einpassen", "fill")), 0)

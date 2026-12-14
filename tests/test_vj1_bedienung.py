@@ -246,7 +246,10 @@ class DialogTest(_Basis):
         z = dlg.zeile(fid)
         combo = z["combo"]
         daten = [combo.itemData(i) for i in range(combo.count())]
-        self.assertEqual(daten, ["", "HDMI-1", "HDMI-2"], "Bedienschirm nie Ziel")
+        # VJ-17: am Ende steht die Ausgabeart „Web-Bildschirm“ (kein Monitor).
+        from src.ui.vj.bildschirm_dialog import WEB_WAHL
+        self.assertEqual(daten, ["", "HDMI-1", "HDMI-2", WEB_WAHL],
+                         "Bedienschirm nie Ziel")
         combo.setCurrentIndex(combo.findData("HDMI-2"))
         self.assertEqual(self.steu.monitor_von(fid), "HDMI-2")
         z["grenze"].setValue(30)

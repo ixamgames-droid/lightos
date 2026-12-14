@@ -277,6 +277,8 @@ class BildschirmSteuerung(QObject):
         self._prozess_timer.timeout.connect(self.prozesse_pruefen)
         self._prozess_fehlgeschlagen.connect(
             self._auf_prozess_fehlschlag, Qt.ConnectionType.QueuedConnection)
+        #: VJ-17: Web-Bildschirme, die gerade senden (fid -> WebSender).
+        self._web: dict = {}
         self._versorger = None
         self._versorger_masken = None
         #: () -> [(SchirmInfo, QScreen)] — Tests geben Attrappen-Namen vor.
@@ -351,7 +353,61 @@ class BildschirmSteuerung(QObject):
         return list(self._fenster.values())
 
     def ist_an(self, fid: int) -> bool:
-        return int(fid) in self._fenster or int(fid) in self._prozesse
+        return int(fid) in self._fenster or int(fid) in self._prozesse \
+            or int(fid) in self._web
+
+    # ── VJ-17: Web-Bildschirm ────────────────────────────────────────────────
+    def angaben_von(self, fid: int):
+        from src.core.vj.bildschirm_profil import angaben_aus_json
+        f = self._fixture(fid)
+        if f is None:
+            return None
+        return angaben_aus_json(getattr(f, "bildschirm_angaben", "") or "")
+
+    def ist_web(self, fid: int) -> bool:
+        a = self.angaben_von(fid)
+        return a is not None and a.ist_web
+
+    def web_sender(self, fid: int):
+        return self._web.get(int(fid))
+
+    def web_clients(self, fid: int) -> int:
+        s = self._web.get(int(fid))
+        return s.clients() if s is not None else 0
+
+    def _web_ein(self, fid: int):
+        """Web-Ausgabe starten: kein Fenster, ein Sender, der das Bild des
+        vorhandenen Renderers als JPEG an die Browser gibt."""
+        s = self._web.get(fid)
+        a = self.angaben_von(fid)
+        if s is not None:
+            if a is not None:
+                s.einstellen(a.web_fps, a.web_qualitaet)
+            return s
+        ausgabe = self._ausgabe()
+        if a is None or ausgabe is None or ausgabe.renderer(fid) is None:
+            return None
+        from src.web import bildschirm as web_bs
+        s = web_bs.WebSender(fid, lambda f=fid, aus=ausgabe: aus.anzeige_bild(f),
+                             fps=a.web_fps, qualitaet=a.web_qualitaet)
+        s.vj_ausgabe = ausgabe
+        web_bs.anmelden(s)
+        s.starten()
+        self._web[fid] = s
+        self._laufen_lassen(True)
+        self.geaendert.emit()
+        return s
+
+    def _web_aus(self, fid: int) -> None:
+        s = self._web.pop(int(fid), None)
+        if s is None:
+            return
+        from src.web import bildschirm as web_bs
+        web_bs.abmelden(int(fid), s)
+        s.stoppen()
+        if not self._fenster and not self._web:
+            self._laufen_lassen(False)
+        self.geaendert.emit()
 
     def prozess_gewuenscht(self, fid: int) -> bool:
         """VJ-12: soll ``fid`` im eigenen Ausgabeprozess laufen?"""
@@ -366,9 +422,12 @@ class BildschirmSteuerung(QObject):
 
     def einschalten(self, fid: int, *, nur_fenster: bool = False):
         """Ausgabe fuer ``fid`` einschalten (falls noch nicht an): Fenster in
-        der App oder (VJ-12) eigener Ausgabeprozess. ``nur_fenster`` bzw. ein
-        frueherer Rueckfall erzwingt das Fenster in der App."""
+        der App, (VJ-12) eigener Ausgabeprozess oder (VJ-17) bei einem
+        Web-Bildschirm der Sender. ``nur_fenster`` bzw. ein frueherer
+        Rueckfall erzwingt das Fenster in der App (nie fuer Web)."""
         fid = int(fid)
+        if self.ist_web(fid):
+            return self._web_ein(fid)
         if fid in self._prozesse:
             ausgabe = self._ausgabe()
             return ausgabe.prozess(fid) if ausgabe is not None else None
@@ -474,6 +533,9 @@ class BildschirmSteuerung(QObject):
             self._prozess_aus(int(fid))
             self.geaendert.emit()
             return
+        if int(fid) in self._web:
+            self._web_aus(int(fid))
+            return
         f = self._fenster.get(int(fid))
         if f is not None:
             f.schliessen()               # -> _fenster_zu
@@ -488,12 +550,12 @@ class BildschirmSteuerung(QObject):
         return sum(1 for f in self.bildschirme() if self.einschalten(f.fid) is not None)
 
     def alle_aus(self) -> None:
-        for fid in list(self._fenster) + list(self._prozesse):
+        for fid in list(self._fenster) + list(self._prozesse) + list(self._web):
             self.ausschalten(fid)
 
     def _fenster_zu(self, fid: int) -> None:
         self._fenster.pop(int(fid), None)
-        if not self._fenster:
+        if not self._fenster and not self._web:
             self._laufen_lassen(False)
         self._belegte_nachruecken()
         self.geaendert.emit()
@@ -544,6 +606,19 @@ class BildschirmSteuerung(QObject):
                     "startet": "Eigener Prozess — startet",
                     "fehlgeschlagen": "Eigener Prozess — fehlgeschlagen",
                     }.get(z, "Eigener Prozess — antwortet NICHT (Neustart)")
+        s = self._web.get(int(fid))
+        if s is not None:
+            n = s.clients()
+            try:
+                from src.web import app as web_app
+                server = web_app.is_running()
+            except Exception:
+                server = False
+            if not server:
+                return "Web: Web-Interface aus"
+            if n == 0:
+                return "Web: wartet auf Browser"
+            return f"Web: {n} Browser verbunden"
         f = self._fenster.get(int(fid))
         if f is None:
             return "aus"
@@ -648,12 +723,26 @@ class BildschirmSteuerung(QObject):
             if self._fixture(fid) is None or ausgabe is None or \
                     ausgabe.renderer(fid) is None or f._ausgabe is not ausgabe:
                 f.schliessen()
+            elif self.ist_web(fid):
+                # VJ-17: Ausgabeart auf Web umgestellt: Fenster zu, Sender an.
+                f.schliessen()
+                self._web_ein(fid)
             elif (self.prozess_gewuenscht(fid) and fid not in self._rueckfall
                   and fid not in self._prozesse):
                 f.schliessen()                  # VJ-12: Weg gewechselt
                 self.einschalten(fid)
             elif self.monitor_von(fid) != f.ziel_name:
                 self._platzieren(f)
+        for fid in list(self._web):
+            if self._fixture(fid) is None or ausgabe is None or \
+                    ausgabe.renderer(fid) is None or \
+                    getattr(self._web[fid], "vj_ausgabe", None) is not ausgabe:
+                self._web_aus(fid)
+            elif not self.ist_web(fid):
+                self._web_aus(fid)
+                self.einschalten(fid)
+            else:
+                self._web_ein(fid)          # Bildrate/Qualitaet nachziehen
         self._belegte_nachruecken()
 
     # ── Abbau ────────────────────────────────────────────────────────────────
@@ -666,6 +755,8 @@ class BildschirmSteuerung(QObject):
         for fid in list(self._prozesse):
             self._prozess_aus(fid)
         self._prozess_timer.stop()
+        for fid in list(self._web):
+            self._web_aus(fid)
         self._versorger_aus()
         cb, self._state_cb = self._state_cb, None
         if cb is not None:

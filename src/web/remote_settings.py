@@ -62,6 +62,9 @@ DEFAULTS: dict = {
     "token": "",
     # WEB-12: Schluessel der festen Fernbedienung (eigene Schluesselart).
     "feste_token": "",
+    # VJ-17: Schluessel der Web-Bildschirme (dritte Schluesselart: nur
+    # anzeigen, nie steuern).
+    "bildschirm_token": "",
     # WEB-12 (QA96-36): ab Werk nur dieser PC. „Handy verbinden" schaltet es ein.
     "lan_remote_enabled": False,
     "osc_network_enabled": False,
@@ -184,6 +187,7 @@ def _token_cache_leeren() -> None:
     global _token_cache, _feste_cache
     _token_cache = ""
     _feste_cache = ""      # WEB-12: die zweite Schluesselart mit
+    _bildschirm_cache_leeren()   # VJ-17: die dritte
 
 
 def get_auth_epoch() -> int:
@@ -219,8 +223,10 @@ def regenerate_token() -> str:
     # WEB-12: beide Schluesselarten zugleich — „Schluessel erneuern" soll ALLE
     # bisherigen Links ungueltig machen, auch die der festen Fernbedienung.
     save_settings({"token": tok, "feste_token": _new_token(),
+                   "bildschirm_token": _new_token(),
                    "auth_epoch": get_auth_epoch() + 1})
     _feste_cache_leeren()
+    _bildschirm_cache_leeren()
     # NET-10: den Prozess-Cache VOR der Gegenprobe leeren. Sonst liefert
     # `get_token()` das ALTE Token, die Pruefung unten schlaegt fehl und meldet
     # eine gescheiterte Rotation, obwohl das Speichern geklappt hat — der Cache
@@ -276,6 +282,35 @@ def get_feste_token() -> str:
 def _feste_cache_leeren() -> None:
     global _feste_cache
     _feste_cache = ""
+
+
+_bildschirm_cache: str = ""
+
+
+def get_bildschirm_token() -> str:
+    """VJ-17: Schluessel der Web-Bildschirme (``/bildschirm/<fid>?k=…``) —
+    eine dritte Schluesselart. Sie oeffnet NUR die Anzeige-Seiten der
+    Web-Bildschirme, nie Konsole oder feste Fernbedienung. Wie die anderen mit
+    Prozess-Cache (NET-10); nie gleich einem der anderen Schluessel. „Schluessel
+    erneuern“ (``regenerate_token``) erneuert ihn mit."""
+    global _bildschirm_cache
+    if _bildschirm_cache:
+        return _bildschirm_cache
+    s = load_settings()
+    andere = {s.get("token"), s.get("feste_token")}
+    tok = s.get("bildschirm_token") or ""
+    if not isinstance(tok, str) or not tok or tok in andere:
+        tok = _new_token()
+        while tok in andere:
+            tok = _new_token()
+        save_settings({"bildschirm_token": tok})
+    _bildschirm_cache = tok
+    return tok
+
+
+def _bildschirm_cache_leeren() -> None:
+    global _bildschirm_cache
+    _bildschirm_cache = ""
 
 
 def is_lan_remote_enabled() -> bool:

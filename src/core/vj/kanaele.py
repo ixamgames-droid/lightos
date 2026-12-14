@@ -135,6 +135,8 @@ class Plan:
     #: VJ-5: Fang (Beats, 0 = sofort) und Ueberblendung (Beats) der Clips.
     fang_beats: float = 4.0
     ueberblend_beats: float = 0.0
+    #: VJ-17: Takt-Vorlauf (s) eines Web-Bildschirms (0 bei Monitoren).
+    vorlauf_s: float = 0.0
 
     @property
     def anzahl(self) -> int:
@@ -177,4 +179,5 @@ def plan_fuer(fx, channels=None) -> Plan:
                 hoehe=a.render_h, texte=tuple(a.texte), schrift=a.schrift,
                 textfarbe=_farbe(a.textfarbe),
                 fang_beats=FANG_RASTER.get(a.fang, 4.0),
-                ueberblend_beats=float(a.ueberblend_beats))
+                ueberblend_beats=float(a.ueberblend_beats),
+                vorlauf_s=(a.web_vorlauf_ms / 1000.0) if a.ist_web else 0.0)

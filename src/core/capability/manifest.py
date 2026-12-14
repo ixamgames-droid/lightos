@@ -111,6 +111,7 @@ def _bildschirm() -> dict:
         from src.core.vj import clip as VC
         from src.core.vj import vorlagen as VV
         from src.core.vj import paletten as _VJP
+        from src.core.vj import zeitleiste as _ZL
         from src.core.vj.katalog import INHALTE, dmx_bereich
         from src.core.vj.takt import FANG_RASTER
     except Exception:
@@ -153,7 +154,40 @@ def _bildschirm() -> dict:
                    "arten": [a for a, _n in VV.ARTEN],
                    "meine": "app_data_dir()/" + VV.ORDNER_NAME,
                    "ansicht": "Playback → VJ-Editor; Visual Deck ✎/Kachel "
-                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎"},
+                              "„Bearbeiten“; Programmer-Reiter Bildschirm ✎",
+                   # VJ-9: Beat-Zeitleiste mit Uebergaengen und Lied-Raster.
+                   "zeitleiste": {
+                       "api": "src.core.vj.editor.Arbeitskopie (block_verschieben, "
+                              "block_laenge, block_teilen, block_loeschen, "
+                              "block_duplizieren, uebergang_setzen, lied_setzen, "
+                              "auf_abschnitte_schneiden); src.core.vj.zeitleiste "
+                              "(einrasten, lied_raster)",
+                       "raster": [k for k, _n, _b in _ZL.RASTER],
+                       "uebergaenge": list(VC.UEBERGANG_ARTEN),
+                       "lied_raster": "BpmTimeline (beats_ms, downbeats_ms, "
+                                      "sections); ohne Analyse 4/4"}},
+        # VJ-6: importierte Videos (Hash, Proxy, Sprite) und Zeitmodi.
+        "medien": {"api": "src.core.vj.medien (importieren, ImportAuftrag, aufnehmen, "
+                          "fehlende); src.core.vj.video (VideoErzeuger, medienzeit)",
+                   "tabelle": "vj_media", "show_block": "vj_media",
+                   "ordner": "app_data_dir()/vj_media/<sha256> "
+                             "(LIGHTOS_VJ_MEDIA_DIR)",
+                   "block_param": "medien = \"vj:<sha256>\"",
+                   "zeitmodi": ["echtzeit", "strecken", "neustart", "halten"],
+                   "proxy": "MJPEG 720p, alle Bilder Schluesselbilder",
+                   "grenze_4k_je_ausgabe": 1,
+                   "ansicht": "VJ-Editor Inspektor „Video wählen …“ "
+                              "(src.ui.vj.medien_dialog.MedienDialog)"},
+        # VJ-17: Web-Bildschirm — Browser-Geraet zeigt das Renderer-Bild.
+        "web": {"ausgaben": [BP.AUSGABE_MONITOR, BP.AUSGABE_WEB],
+                "angaben": "bildschirm_angaben.ausgabe/web_fps/web_qualitaet/"
+                           "web_vorlauf_ms",
+                "fps": [1, BP.WEB_FPS_MAX], "fps_standard": BP.WEB_FPS_STANDARD,
+                "seite": "/bildschirm/<fid>?k=<Bildschirm-Schluessel>",
+                "bild": "GET /bildschirm/<fid>/bild?nach=<nr> (JPEG, Long-Poll)",
+                "api": "src.web.bildschirm.WebSender",
+                "ansicht": "Ausgabe → Bildschirme (VJ) → Monitor „Web-Bildschirm "
+                           "(Browser)“, „Web…“"},
         # VJ-12: eigener Ausgabeprozess je Bildschirm (umschaltbar).
         "ausgabeprozess": {
             "api": "src.core.vj.ausgabe.VjAusgabe (prozess_starten, prozess_stoppen, "
@@ -333,6 +367,18 @@ def render_markdown(man: dict | None = None) -> str:
                      f"{ed.get('vorlagen_eingebaut')} eingebaute Vorlagen, Filter "
                      f"{_md_list(ed.get('arten', []))} · „Meine“ in "
                      f"`{ed.get('meine', '')}` · `{ed.get('api', '')}`")
+            zl = ed.get("zeitleiste") or {}
+            if zl:
+                L.append(f"- **VJ-Zeitleiste** (VJ-9): Raster "
+                         f"{_md_list(zl.get('raster', []))}, Übergänge "
+                         f"{_md_list(zl.get('uebergaenge', []))}, Lied-Raster "
+                         f"{zl.get('lied_raster', '')} · `{zl.get('api', '')}`")
+        if bs.get("web"):
+            wb = bs["web"]
+            L.append(f"- **Web-Bildschirm** (VJ-17, {wb.get('ansicht', '')}): "
+                     f"Seite `{wb.get('seite', '')}`, Bild `{wb.get('bild', '')}`, "
+                     f"bis {wb.get('fps', [0, 0])[1]} Bilder/s · nur anzeigen · "
+                     f"`{wb.get('api', '')}`")
         if bs.get("paletten"):
             pa = bs["paletten"]
             L.append(f"- **Bildschirm-Paletten** (VJ-19, {pa.get('ansicht', '')}): "

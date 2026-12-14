@@ -472,3 +472,54 @@ def test_zu_langsamer_start_gibt_auf_ohne_waisen(prozesse):
     assert _warte(lambda: p.fehlgeschlagen, 30.0)
     assert p.letzter_fehler and not p.laeuft()
     assert _warte(lambda: not _kinder(), 5.0), "Kind nach Aufgeben uebrig"
+
+
+def test_web_bildschirm_nie_im_eigenen_prozess():
+    """VJ-12 x VJ-17: „eigener Prozess = an“ gilt nur fuer Monitor-Ausgaben;
+    ein Web-Bildschirm hat kein Fenster und rendert fuer den Sender in der App."""
+    a = BP.BildschirmAngaben(prozess="an", ausgabe=BP.AUSGABE_WEB)
+    assert not a.eigener_prozess()
+    b = BP.angaben_aus_json(a.als_json())
+    assert b.prozess == "an" and b.ist_web and not b.eigener_prozess()
+    b.ausgabe = BP.AUSGABE_MONITOR
+    assert b.eigener_prozess(), "zurueck auf Monitor: die Wahl gilt wieder"
+
+
+def test_steuerung_wechselt_vom_prozess_auf_web(prozesse):
+    from PySide6.QtWidgets import QApplication
+
+    from src.core.vj.ausgabe import VjAusgabe
+    from src.ui.vj import bildschirm_fenster as BF
+    app = QApplication.instance() or QApplication([])
+    plan = _plan()
+    frame = _frame(plan, "vollfarbe")
+    ausgabe = VjAusgabe(om=None, universen={32: SimpleNamespace(get_all=lambda: frame)},
+                        takt=_FesterTakt())
+    ausgabe.aktualisieren([], plaene={1: plan})
+    fx = SimpleNamespace(fid=1, label="Beamer", fixture_type="screen", universe=32,
+                         mode_name="1x1", protocol="dmx",
+                         bildschirm_angaben=BP.BildschirmAngaben(prozess="an").als_json())
+    state = SimpleNamespace(vj_ausgabe=ausgabe, output_manager=None,
+                            get_patched_fixtures=lambda: [fx],
+                            subscribe=lambda cb: None, unsubscribe=lambda cb: None)
+    st = BF.BildschirmSteuerung(state, schirme_quelle=lambda: [])
+    try:
+        p = st.einschalten(1)
+        assert isinstance(p, AP.BildschirmProzess) and st.ist_prozess(1)
+        # Ausgabeart auf Web umgestellt: Prozess aus, Sender an, kein Fenster.
+        fx.bildschirm_angaben = BP.BildschirmAngaben(
+            prozess="an", ausgabe=BP.AUSGABE_WEB).als_json()
+        st.patch_abgleichen()
+        assert not st.ist_prozess(1) and not p.laeuft()
+        assert st.web_sender(1) is not None and st.fenster(1) is None
+        assert st.ist_an(1) and st.status(1).startswith("Web:")
+        # Und zurueck: Sender aus, wieder im eigenen Prozess.
+        fx.bildschirm_angaben = BP.BildschirmAngaben(prozess="an").als_json()
+        st.patch_abgleichen()
+        assert st.web_sender(1) is None and st.ist_prozess(1)
+        st.alle_aus()
+        assert not st.ist_an(1)
+    finally:
+        st.schliessen()
+        ausgabe.beenden()
+        app.processEvents()
