@@ -343,7 +343,12 @@ class SenderTest(_AusgabeBasis):
         self.a.starten()
         self.s.client_gesehen("langsam")
         self.s.starten()
-        self.assertTrue(_warte(lambda: self.s.neuestes() is not None))
+        # QA-126: Der Sender legt schon vor dem ersten Renderer-Bild ein
+        # Schwarzbild ab (``anzeige_bild`` ohne Bild = schwarz, gewollt: der
+        # Browser zeigt Schwarz statt nichts). Unter Last ist der Sender-Thread
+        # schneller als der Renderer — erst warten, bis beide ein Bild haben.
+        self.assertTrue(_warte(lambda: self.r.letztes() is not None
+                               and self.s.neuestes() is not None))
         erstes = self.s.naechstes(0, "langsam")
         n_r = self.r.letztes().nummer
         # Der Client holt lange nichts ab — der Renderer laeuft weiter.
@@ -357,9 +362,13 @@ class SenderTest(_AusgabeBasis):
         th.start()
         self.assertTrue(_warte(lambda: self.r.letztes().nummer >= n_r + 10))
         self.assertTrue(_warte(lambda: self.s.neuestes().nummer >= erstes.nummer + 3))
+        # Nachbesserung QA-126: das Neueste VOR der Abfrage festhalten. Der
+        # Sender-Thread laeuft weiter; las der Test ``neuestes()`` erst danach,
+        # konnte unter Last dazwischen ein weiteres Bild abgelegt sein.
+        neuestes_vorher = self.s.neuestes().nummer
         b = self.s.naechstes(erstes.nummer, "langsam")
-        self.assertEqual(b.nummer, self.s.neuestes().nummer,
-                         "nur das neueste Bild zaehlt, keine Warteschlange")
+        self.assertGreaterEqual(b.nummer, neuestes_vorher,
+                                "nur das neueste Bild zaehlt, keine Warteschlange")
         stopp.set()
         th.join(1.0)
 

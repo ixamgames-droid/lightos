@@ -296,6 +296,18 @@ Das verbindliche Test-Gate des Loop-Modus laeuft ueber `tools/verify_loop.ps1`:
   (`LIGHTOS_VERIFY_SINGLE=1`), Parallelitaet ueber `LIGHTOS_VERIFY_JOBS` (Default 3).
   Segment-Logs landen in `.pytest_segments/`.
 
+  **Verteilung (PROC-28):** die WebEngine-Dateien laufen weiter in EINER eigenen Spur
+  (nie zwei gleichzeitig, rechnerweite Sperre), alle anderen Dateien holen sich die
+  `JOBS` Spuren aus einer gemeinsamen Warteschlange. Ist die WebEngine-Spur durch,
+  reiht sie sich dort ein — es laufen also nie mehr als `JOBS`+1 Segmente. Vorher
+  stand ihr Kern nach ~20 von ~54 min leer (CI-Lauf 48185484090). Die Laufzeiten
+  eines vollen Laufs merkt sich der Runner in `<git-common-dir>/lightos_seg_zeiten.tsv`
+  und verteilt die laengsten Dateien zuerst — aber nur mit
+  `LIGHTOS_SEG_LAENGSTE_ZUERST=1`. Standard ist die alphabetische Liste: am
+  14.12. legte die Sortierung die schwersten Dateien gleichzeitig an den Anfang,
+  und `test_anleitungsbilder` lief in sein Zeitlimit. Gemessen (14.12.): CI ~54
+  -> ~43 min, lokal ~45 -> ~40 min, allein durch die Warteschlange.
+
   > **Gemessen 2026-07-29, nach dem XPLAT-09-Fix:** der Ein-Prozess-Lauf stirbt
   > weiterhin — jetzt bei **83 %** in `test_vc_multi_live_editor.py` statt bei ~69 % in
   > `test_snapshot_teardown_gc`. Der Kipppunkt ist also nur gewandert, weil elf
@@ -307,7 +319,8 @@ Das verbindliche Test-Gate des Loop-Modus laeuft ueber `tools/verify_loop.ps1`:
   > Groessenordnung und laeuft dafuer durch. **Nachgemessen ohne konkurrierende Last:
   > das volle segmentierte Gate brauchte damals mit `-j 3` rund 6,5 Minuten; mit der
   > gewachsenen Suite sind es inzwischen rund 12 Minuten mit `LIGHTOS_VERIFY_JOBS=3`
-  > (Stand 2026-09/10)** — es ist also nicht nur robuster, sondern deutlich schneller
+  > (Stand 2026-09/10; Stand 12/2026 rund 45 Minuten lokal, ~54 Minuten in der CI vor
+  > PROC-28)** — es ist also nicht nur robuster, sondern deutlich schneller
   > als der Sammellauf. Im Hintergrund starten und weiterarbeiten.
   >
   > **Zwei Fallen beim Deuten eines roten Segments:**

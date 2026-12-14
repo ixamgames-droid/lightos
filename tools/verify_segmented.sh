@@ -25,6 +25,8 @@
 #   ./tools/verify_segmented.sh tests/test_x.py    nur diese Dateien
 #
 # Ausgabe je Segment in $LIGHTOS_SEG_OUT (Default: .pytest_segments/ im Repo).
+# Laufzeiten fuer "laengste zuerst" (PROC-28) in $LIGHTOS_SEG_ZEITEN (Default:
+# <git-common-dir>/lightos_seg_zeiten.tsv, geschrieben nur nach einem vollen Lauf).
 # Exit 0 = alles gruen. Sonst Anzahl roter Segmente.
 set -u
 
@@ -184,6 +186,10 @@ run_one() {
         fi
     fi
 
+    # PROC-28: Laufzeit je Datei, damit der naechste volle Lauf die laengsten
+    # Dateien zuerst verteilen kann (s. "Warteschlange" weiter unten).
+    local t0="${EPOCHREALTIME:-$(date +%s)}"
+
     # Im Hintergrund, um die Prozessgruppe des Segments zu erfahren — `timeout`
     # legt dafuer eine eigene an. `8>&-` schliesst den Sperr-Deskriptor im Kind:
     # sonst haelt ein geerbtes Duplikat die Sperre ueber das Segmentende hinaus
@@ -204,6 +210,9 @@ run_one() {
     fi
 
     printf '%s\t%s\n' "$rc" "$f" >> "$OUTDIR/results.tsv"
+    LC_ALL=C awk -v a="$t0" -v b="${EPOCHREALTIME:-$(date +%s)}" -v f="$f" \
+        'BEGIN { gsub(",", ".", a); gsub(",", ".", b); printf "%.2f\t%s\n", b - a, f }' \
+        >> "$OUTDIR/zeiten.tsv" 2>/dev/null
     case $rc in
         0)   printf '  \033[32m ok \033[0m %s\n' "$f" ;;
         124) printf '  \033[33mZEIT\033[0m %s (>%ss abgebrochen)\n' "$f" "${SEG_LIMIT:-300}" ;;
@@ -251,24 +260,127 @@ for f in "${FILES[@]}"; do
     if webengine_pfad "$f"; then WEB+=("$f"); else REST+=("$f"); fi
 done
 
-if [ "$JOBS" -gt 1 ] && command -v xargs >/dev/null 2>&1; then
-    echo "[seg] Spuren: ${#REST[@]} parallel ($JOBS), ${#WEB[@]} WebEngine seriell"
-    web_pid=""
+# ── PROC-28: Warteschlange statt fester xargs-Liste ─────────────────────────
+# GEMESSEN (CI-Lauf 48185484090, Linux, -j 3): die WebEngine-Spur war mit ihren
+# 80 Dateien nach ~20 min fertig, die drei xargs-Spuren mit dem Rest erst nach
+# ~54 min. Danach stand ein Kern ~33 min leer — die serielle Spur war zwar
+# nicht der kritische Pfad (s. o.), ihr Kern aber auch nicht mehr beschaeftigt.
+#
+# Jetzt holen sich alle Spuren ihre gewoehnlichen Dateien aus EINER gemeinsamen
+# Warteschlange, und die WebEngine-Spur reiht sich dort ein, sobald ihre eigenen
+# Dateien durch sind. Daraus folgt, und tests/test_proc28_gate_warteschlange.py
+# haelt es fest:
+#   * nie mehr als JOBS+1 Segmente gleichzeitig (JOBS gewoehnliche Spuren plus
+#     die WebEngine-Spur, die danach eine gewoehnliche ist);
+#   * nie zwei WebEngine-Dateien gleichzeitig — die laufen weiter nur in der
+#     einen Spur, mit der rechnerweiten Sperre wie bisher;
+#   * jede Datei genau einmal.
+#
+# Vergeben wird je Listenplatz per noclobber-Datei (`set -C`, O_EXCL in bash
+# selbst): ein zweiter Versuch auf denselben Platz scheitert. Jede Spur geht die
+# Liste in derselben Reihenfolge durch und nimmt den naechsten Platz, den sie
+# bekommt. Bewusst OHNE flock: der Deskriptor einer Warteschlangen-Sperre waere
+# ein weiterer, der in die pytest-Kinder vererbt werden koennte (PROC-02d), und
+# noclobber gibt es auch in Git-Bash auf Windows. Bewusst OHNE externes
+# `mkdir`: unter uutils-coreutils (ubuntu-26.04) war es nicht exklusiv.
+#
+# Reihenfolge: laengste Dateien zuerst, nach den Laufzeiten des letzten vollen
+# Laufs (`zeiten.tsv` je Segment, beim Ende eines vollen Laufs nach
+# $SEG_ZEITEN gemerkt). Ohne Vorlauf — wie in der CI, die frisch auscheckt —
+# bleibt es bei der alphabetischen Reihenfolge; die Warteschlange allein holt
+# den Leerlauf zurueck. Neue Dateien ohne gemessene Zeit kommen nach vorn: ihre
+# Dauer ist unbekannt, und eine lange Datei am Ende ist genau der Leerlauf, den
+# dieser Block vermeiden soll.
+SEG_ZEITEN="${LIGHTOS_SEG_ZEITEN:-}"
+if [ -z "$SEG_ZEITEN" ]; then
+    _gitdir="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -d "$_gitdir" ] \
+        && SEG_ZEITEN="$(cd "$_gitdir" && pwd)/lightos_seg_zeiten.tsv"
+fi
+
+# Liest Dateinamen auf stdin, gibt sie laengste zuerst wieder aus.
+nach_dauer_sortieren() {
+    # Nur auf ausdruecklichen Wunsch (LIGHTOS_SEG_LAENGSTE_ZUERST=1): im Gate
+    # vom 14.12. legte "laengste zuerst" die schwersten Dateien gleichzeitig an
+    # den Anfang (zeitbomben_gate, fm69, anleitungsbilder) und
+    # test_anleitungsbilder lief in sein Zeitlimit. Die Ersparnis von PROC-28
+    # kommt aus der gemeinsamen Warteschlange (CI ohne gemerkte Zeiten: ~54 ->
+    # ~43 min), nicht aus der Sortierung.
+    if [ "${LIGHTOS_SEG_LAENGSTE_ZUERST:-0}" != "1" ] \
+            || [ -z "$SEG_ZEITEN" ] || [ ! -s "$SEG_ZEITEN" ]; then cat; return; fi
+    LC_ALL=C awk -F'\t' -v OFS='\t' '
+        NR == FNR { d[$2] = $1; next }
+        { print (($0 in d) ? d[$0] : 1e9), FNR, $0 }
+    ' "$SEG_ZEITEN" - | LC_ALL=C sort -t "$(printf '\t')" -k1,1gr -k2,2n | cut -f3-
+}
+
+if [ "$JOBS" -gt 1 ]; then
+    QUEUE_DIR="$OUTDIR/.warteschlange"
+    mkdir -p "$QUEUE_DIR"
+    if [ "${#REST[@]}" -gt 0 ]; then
+        mapfile -t REST < <(printf '%s\n' "${REST[@]}" | nach_dauer_sortieren)
+    fi
     if [ "${#WEB[@]}" -gt 0 ]; then
-        ( for f in "${WEB[@]}"; do run_one "$f" 1; done ) &
-        web_pid=$!
+        mapfile -t WEB < <(printf '%s\n' "${WEB[@]}" | nach_dauer_sortieren)
+    fi
+
+    # Eine Spur arbeitet die gemeinsame Warteschlange ab, bis sie leer ist.
+    warteschlange_abarbeiten() {
+        local i
+        for i in "${!REST[@]}"; do
+            # Belegen per noclobber (`set -C`): bash oeffnet die Datei mit
+            # O_EXCL, das ist atomar und braucht kein externes Programm. Ein
+            # externes `mkdir` reicht NICHT: auf ubuntu-26.04 (uutils-coreutils)
+            # meldeten zwei gleichzeitige `mkdir` auf denselben Platz beide
+            # Erfolg, die erste Datei lief doppelt (CI, PR #1373).
+            ( set -C; : > "$QUEUE_DIR/$i" ) 2>/dev/null || continue
+            run_one "${REST[$i]}" 0
+        done
+    }
+
+    echo "[seg] Spuren: ${#REST[@]} parallel ($JOBS), ${#WEB[@]} WebEngine seriell"
+    [ "${#WEB[@]}" -gt 0 ] && [ "${#REST[@]}" -gt 0 ] && \
+        echo "[seg]   (PROC-28: die WebEngine-Spur uebernimmt danach Dateien aus der Warteschlange)"
+    pids=()
+    if [ "${#WEB[@]}" -gt 0 ]; then
+        ( for f in "${WEB[@]}"; do run_one "$f" 1; done
+          warteschlange_abarbeiten ) &
+        pids+=("$!")
     fi
     if [ "${#REST[@]}" -gt 0 ]; then
-        printf '%s\n' "${REST[@]}" | xargs -P "$JOBS" -I{} bash -c 'run_one "$@"' _ {}
+        for ((s = 0; s < JOBS; s++)); do
+            warteschlange_abarbeiten &
+            pids+=("$!")
+        done
     fi
-    [ -n "$web_pid" ] && wait "$web_pid"
+    for p in "${pids[@]}"; do wait "$p"; done
 else
-    # Serieller Notweg (-j 1 oder kein xargs): die Spur-Trennung entfaellt hier,
+    # Serieller Notweg (-j 1): die Spur-Trennung entfaellt hier,
     # die WebEngine-Absicherung nicht — sie gilt rechnerweit und haengt nicht
     # daran, wie DIESER Lauf seine Segmente verteilt.
     for f in "${FILES[@]}"; do
         if webengine_pfad "$f"; then run_one "$f" 1; else run_one "$f" 0; fi
     done
+fi
+
+# PROC-28: Laufzeiten fuer die Reihenfolge des naechsten Laufs merken — nur nach
+# einem VOLLEN Lauf (oder wenn LIGHTOS_SEG_ZEITEN ausdruecklich gesetzt ist).
+# Ein gezielter Lauf mit Wegwerf-Dateien aus einem Test soll die gemerkten
+# Zeiten des Gates nicht verbiegen. Alte Werte bleiben stehen, solange die Datei
+# noch existiert; geschrieben wird ueber eine Zwischendatei plus `mv`, damit
+# zwei Gates in verschiedenen Worktrees einander nie eine halbe Datei
+# hinterlassen. Scheitert das, aendert es am Ergebnis nichts.
+if [ -n "$SEG_ZEITEN" ] && [ -s "$OUTDIR/zeiten.tsv" ] \
+        && { [ "$#" -eq 0 ] || [ -n "${LIGHTOS_SEG_ZEITEN:-}" ]; }; then
+    _tmp="$SEG_ZEITEN.$$.tmp"
+    if { [ -f "$SEG_ZEITEN" ] && cat "$SEG_ZEITEN"; cat "$OUTDIR/zeiten.tsv"; } 2>/dev/null \
+        | LC_ALL=C awk -F'\t' -v OFS='\t' 'NF >= 2 { d[$2] = $1; if (!($2 in o)) { o[$2] = ++n; k[n] = $2 } }
+              END { for (i = 1; i <= n; i++) print d[k[i]], k[i] }' \
+        | while IFS=$'\t' read -r d f; do [ -f "$f" ] && printf '%s\t%s\n' "$d" "$f"; done \
+        > "$_tmp" 2>/dev/null; then
+        mv -f "$_tmp" "$SEG_ZEITEN" 2>/dev/null || rm -f "$_tmp"
+    else
+        rm -f "$_tmp"
+    fi
 fi
 
 echo

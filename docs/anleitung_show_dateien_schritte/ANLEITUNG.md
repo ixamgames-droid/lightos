@@ -80,7 +80,8 @@ du nur für eine Kopie oder einen neuen Namen.
    Reihenfolge. Unten steht „Wiederholt: …“.
    ![Wiederholen](img/a3_s6_wiederholen.png)
 7. **Ungespeicherte Änderungen** erkennst du am Stern vorn in der Titelleiste („* LightOS …“).
-   Nach dem Speichern ist er wieder weg. **Beim Schließen mit ungespeicherten Änderungen** fragt LightOS nach: **„Speichern“** sichert
+   Nach dem Speichern ist er wieder weg. Eine über „Datei → Ältere Version öffnen…“ geladene
+   Sicherung trägt ihn sofort — sie ist eine neue, ungespeicherte Show. **Beim Schließen mit ungespeicherten Änderungen** fragt LightOS nach: **„Speichern“** sichert
    und beendet, **„Verwerfen“** beendet ohne Sichern, **„Abbrechen“** lässt die App offen.
    ![Frage beim Schließen](img/a3_s7_schliessen_frage.png)
 

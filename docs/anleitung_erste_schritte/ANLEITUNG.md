@@ -276,7 +276,7 @@ eine vorhandene Datei überschreibt, und bevor du ungespeicherte Änderungen ver
 du die Sicherungen der aktuellen Show mit Datum, Uhrzeit auf die Sekunde (fallen mehrere in
 dieselbe Sekunde, mit laufender Nummer), Anlass, Größe und Geräte- und Funktionszahl; mit dem Haken **Sicherungen aller Shows anzeigen** auch die der anderen.
 **Öffnen** lädt die gewählte Version als neue, ungespeicherte Show — im Fenstertitel
-steht dann `Name (Sicherung vom …)`. Deine Show-Datei und die Sicherung bleiben dabei
+steht dann gleich mit Stern `* LightOS - Name (Sicherung vom …)` (ungespeichert). Deine Show-Datei und die Sicherung bleiben dabei
 unverändert; behalten willst du die alte Version erst, wenn du sie mit *Speichern
 unter...* ablegst.
 

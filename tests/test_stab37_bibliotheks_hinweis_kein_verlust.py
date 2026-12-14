@@ -360,6 +360,7 @@ def _fenster():
         _show_stand_merken=lambda **_k: None,
         _rebuild_recent_menu=lambda: None,
         _sync_render_toggles=lambda: None,
+        _titel_markierung_pruefen=lambda: None,     # QA-126
     )
     stub.setWindowTitle = stub.titel.append
     return stub, sb
