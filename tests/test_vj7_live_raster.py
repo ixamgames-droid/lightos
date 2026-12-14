@@ -822,6 +822,25 @@ class LegatoTest(_UhrMixin, _Basis):
         self.assertGreater(e["start_gruen"] - e["start_rot"], 7.0,
                            "Gruen startet auf der Eins (Beat 8) neu")
 
+    def test_legato_aus_leerem_bereich_beginnt_bei_beat_0(self):
+        """Pruefung: aus dem Leeren (Platz 0) gibt es keine Abspielposition —
+        der Clip startet auch mit Legato auf dem Fangpunkt bei Beat 0."""
+        self._bank_fuellen()
+        self.st.legato_setzen([self.fid], True)
+        erg = {}
+
+        def lauf(r, bei):
+            bei(0.01)
+            bei(5.0)
+            self.st.starten(L.Kachel(1, "Rot"), [(self.fid, 0)])
+            bei(5.0)
+            bei(8.0)
+            z = r.clip_zustand(0)
+            erg["aktiv"], erg["start"] = z["clip"], z["clip_start"]
+        self._uhr_lauf(lauf)
+        self.assertEqual(erg["aktiv"], 1)
+        self.assertGreater(erg["start"], 7.0, "Start auf der Eins, nicht beim ersten Bild")
+
     def test_angabe_rundreise_und_alt_angaben(self):
         alt = BP.BildschirmAngaben(monitor="HDMI-1").als_json()
         self.assertNotIn("legato", alt, "aus = alte Angaben byte-gleich")

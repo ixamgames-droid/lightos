@@ -216,7 +216,9 @@ class _Spur:
         if self.fang_bei is not None and beat >= self.fang_bei - FANG_EPS:
             self.alt, self.alt_start = self.aktiv, self.start
             self.aktiv = self.ziel
-            if not legato:
+            # Legato nur von einem laufenden Clip aus: aus dem Leeren (Platz 0)
+            # gibt es keine Abspielposition zu uebernehmen — dann wie ohne.
+            if not (legato and self.alt):
                 # Der Clip beginnt AUF dem Fangpunkt, nicht beim (spaeteren) Bild.
                 self.start = phase - max(0.0, beat - self.fang_bei) * tf
             self.blende_ab = self.fang_bei
