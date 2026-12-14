@@ -934,6 +934,21 @@ class LauncherPalettenZeileTest(LauncherLangdruckTest):
             self.assertGreaterEqual(b.minimumWidth(), 44)
         _bild(la, "launcher_paletten_zeile.png")
 
+    def test_neue_palette_laesst_gehaltenes_gate_nicht_los(self):
+        """Pruefung: eine neue/umbenannte Palette baut nur die Paletten-Zeile
+        neu — ein gerade gehaltenes Gate im Raster bleibt gehalten."""
+        c, la, _m = self._vc(paletten_zeile=True)
+        k = la.kacheln()[3]
+        self.assertEqual(k.kachel.trigger, "gate")
+        la._druck(k, 0, True)
+        self.assertEqual(self._wert(), 4)
+        P.speichern(Palette("Blau", PaletteType.SCREEN, {"color_b": 255}))
+        self.assertTrue(_warte_bis(lambda: len(la.paletten_knoepfe()) == 2))
+        self.assertIn(k, la.kacheln(), "Raster nicht neu gebaut")
+        self.assertEqual(self._wert(), 4, "Gate haelt weiter")
+        la._druck(k, 0, False)
+        self.assertIn(self._wert(), (None, 0))
+
 
 if __name__ == "__main__":
     unittest.main()

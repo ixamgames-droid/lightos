@@ -430,7 +430,16 @@ class VCClipLauncher(VCWidget):
             if not self.isVisible() or self._edit_mode:
                 self._takt.stop()
                 return
-            if self._stand_jetzt() != self._stand:
+            stand = self._stand_jetzt()
+            if (stand != self._stand and self._stand is not None
+                    and stand[:-1] == self._stand[:-1]):
+                # Nur die Paletten-Namen anders (neu/umbenannt/geloescht):
+                # nur die Paletten-Zeile neu — ein gehaltenes Gate im Raster
+                # bleibt gehalten (Pruefung VJ-19).
+                self._stand = stand
+                self._paletten_aufbauen()
+                self.anzeige_auffrischen()
+            elif stand != self._stand:
                 self.neu_aufbauen()
             else:
                 self.anzeige_auffrischen()
