@@ -262,9 +262,14 @@ dabei ohne Luecke weiter (Test: keine Verspaetung > 2 Frames).
 **Offen:** Windows-Messung (B/D) mit demselben Befehl
 (`venv/Scripts/python.exe`); unter Windows ist `perf_counter` die
 gemeinsame Uhr fuer den Beat-Anker — der Drift-Test laeuft dort mit
-simulierter Uhr, eine Messung gegen die echte Uhr fehlt. Echtes Vollbild im
-Kindprozess an einem zweiten Monitor bzw. Beamer
-(`LIGHTOS_ECHTE_AUSGABE=1` am Geraet) ist noch nicht geprueft.
+simulierter Uhr, eine Messung gegen die echte Uhr fehlt.
+
+**Echtes Vollbild (Linux x64, 14.12.2026):** Kindprozess mit `monitor="HDMI-1"`
+an einem zweiten Monitor (1920 x 1080, ueber dem Bedienschirm), Freigabe
+`LIGHTOS_ECHTE_AUSGABE=1` nur fuer diesen Lauf, DMX-Module in beiden Prozessen
+gesperrt: Fenster randlos 1920 x 1080 genau auf dem Zielmonitor, Tunnel
+sichtbar, Prozess antwortet, sauber beendet. Offen: Windows (B/D) und ein
+echter Beamer — bis dahin bleibt `PROZESS_STANDARD` aus.
 
 ### Video dekodieren (VJ-6)
 
