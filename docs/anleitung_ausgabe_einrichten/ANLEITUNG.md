@@ -831,9 +831,70 @@ führt **✎ Editor** hin bzw. erst den Party-Modus ausschalten.
 7. **Als Vorlage merken** legt den Clip unter **Meine** ab – für alle Shows
    auf diesem Rechner. Jede Show bekommt beim Speichern eine eigene Kopie und
    bleibt so auch ohne die Vorlage vollständig.
+8. **Zeitleiste** (unter der Vorschau): je Ebene eine Spur mit ihren
+   Blöcken, oben das Lineal in Takten, ein roter **Abspielkopf** läuft mit der
+   Vorschau. Block **antippen** – der Inspektor bearbeitet genau diesen Block
+   (bei nur einem Block wie bisher die ganze Ebene). Block **ziehen**
+   verschiebt ihn, am **rechten Rand** ziehen ändert die Länge; beides rastet
+   auf das **Raster** ein (1/16, 1/8, 1/4 = 1 Beat, 1/2 Takt, 1 Takt). Am
+   Finger ist der Längengriff 44 px breit, die Zeitleiste scrollt beim Wischen
+   nicht. Ein Zug ist ein Rückgängig-Schritt. **✂ Teilen** teilt den
+   gewählten Block am Abspielkopf (auf das Raster gerundet; der hintere Teil
+   läuft ohne Sprung weiter), **⧉ Duplizieren** legt eine Kopie dahinter,
+   **🗑 Block** löscht. Rechtsklick bzw. langes Drücken auf einen Block bietet
+   dasselbe.
+9. **Übergänge:** Art (**Weiß-Blitz**, **Blende**, **Wischen ←/→**) und
+   Länge wählen, dann **+ Übergang** – er liegt mittig auf dem Anfang des
+   gewählten Blocks (zwischen ihm und dem Block davor) und erscheint als
+   Zeichen in der Zeile „Überg.“. Antippen wählt ihn, **✕ Übergang**
+   entfernt ihn. Der Weiß-Blitz gehört zum Bild: Master, Dimmer und
+   **Bildschirm schwarz** halten ihn wie jedes andere Bild dunkel.
+10. **Lied-Raster:** in der Lied-Auswahl ein im BPM-Generator analysiertes
+   Lied der Playlist wählen – der Clip ist dann **liedgebunden** (♪ auf der
+   Kachel im Visual Deck und in der Galerie). Taktmarken und Abschnitte
+   kommen aus der Analyse, „1 Takt“ rastet auf die Takte des Lieds ein, und
+   **✂ Auf Abschnitte** teilt alle Blöcke an den Abschnittsgrenzen (ein
+   Rückgängig-Schritt). Ohne Lied gilt das 4/4-Raster.
+11. **⤢** blendet Ebenen-Stapel und Makros aus und gibt Vorschau und
+   Zeitleiste mehr Platz.
 
 Die Vorschau im Editor schreibt keine DMX-Werte und rechnet nur, solange der
 Editor zu sehen ist.
+
+### Videos
+
+Videos laufen auf Bildschirmen in voller Bereichsgröße und im Takt.
+
+1. **Importieren:** im VJ-Editor die Vorlage **Bild/Video** öffnen (oder eine
+   Ebene mit dem Inhalt „Bild/GIF/Video“), im Inspektor **🎞 Video wählen …**
+   → **Importieren …**. Der Import läuft im Hintergrund mit Fortschritt und
+   lässt sich abbrechen. Dabei entstehen ein Vorschaubild, ein Sprite (zehn
+   Ausschnitte über die Länge, in der Auswahl als kleine Vorschau) und ein
+   720p-Proxy, in dem jedes Bild für sich steht – damit springt das Video ohne
+   Ruckeln. Dieselbe Datei wird nur einmal abgelegt, auch unter anderem Namen.
+2. **Wählen:** Kachel antippen (rechts läuft die Vorschau), **Übernehmen**. Das
+   Video gehört damit zur Show; die Datei selbst bleibt im Medien-Ordner des
+   Rechners (`vj_media` im Datenordner).
+3. **Zeitmodus** im Inspektor:
+   * **Echtzeit** – das Video läuft in seiner eigenen Geschwindigkeit.
+   * **Strecken** – die Videolänge liegt genau auf N Beats (Standard 16); das
+     Ende trifft auf die Eins, bei jedem Tempo.
+   * **Neustart je N Beats** – Echtzeit, aber alle N Beats (4 = je Takt) von
+     vorn.
+   * **Halten** – Standbild an der gewählten Stelle.
+4. **Live:** Ein Clip mit Video, der auf den Fang wartet, wird schon vor der
+   Eins geladen – der Wechsel kommt ohne schwarzes Zwischenbild.
+
+**Grenzen und Meldungen:**
+
+* Je Bildschirm-Ausgabe läuft höchstens **ein 4K-Video** in voller Auflösung;
+  weitere laufen als 720p-Proxy und melden „backen“ (fertig gerechnete Clips
+  kommen später).
+* Fehlt die Datei (Show auf einem anderen Rechner geöffnet), bleibt die Ebene
+  **schwarz** und meldet „Video fehlt“; beim Laden der Show steht der Hinweis
+  in der Statuszeile. Die Datei dann auf diesem Rechner erneut importieren.
+* Ohne das Zusatzpaket **PyAV** (FFmpeg) zeigt die Auswahl oben einen Hinweis
+  und Importieren ist aus; alles andere läuft normal.
 
 ## Netzwerk-Falle bei Art-Net und sACN
 
