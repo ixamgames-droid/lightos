@@ -332,7 +332,8 @@ class AktionsartTabelleTest(_Basis):
                     "GRANDMASTER": True, "PROGRAMMER": True, "BPM": False,
                     "SPEED": False, "TEMPO_BUS": False, "EFFECT_INTENSITY": True,
                     "EFFECT_SPEED": True, "EFFECT_PARAM": True,
-                    "GROUP_DIMMER": True, "FEATURE_DIMMER": True}
+                    "GROUP_DIMMER": True, "FEATURE_DIMMER": True,
+                    "VJ_MASTER": False}
         self.assertEqual(set(modi), set(erwartet))
         for n, m in modi.items():
             with self.subTest(n):

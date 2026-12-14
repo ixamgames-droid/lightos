@@ -34,7 +34,11 @@ Doppelklick im Bearbeiten-Modus öffnet „Clip-Launcher“:
 
 Für einzelne Pads (z. B. am APC) gibt es VJ-Aktionen am **Button**: *Clip starten (VJ)* (Platz, Bildschirm, Bereiche, wahlweise *sofort*), *Look starten (VJ)* (Spalte und Seite wie ▶ im Visual Deck), *⚡ Jetzt (VJ)*, *Bildschirm weiß (gehalten, VJ)*, *Stotter (gehalten, VJ)* und *Bildschirm-Palette (VJ)* (eine gespeicherte Bildschirm-Palette auf Bildschirm/Bereiche). MIDI und Tastenkürzel lernt die Taste wie jede andere (Kontextmenü „MIDI lernen“ / „Taste zuweisen“).
 
-**Master und Bereichs-Dimmer** als Fader: Modus *Programmer-Attribut*, Reichweite **Gruppe** (eine Gruppe mit dem Bildschirm), Attribut `intensity` für den Master bzw. `intensity#2` für Bereich B2. Ein Bereichs-Dimmer zieht den Master nicht mit.
+**Master aller Bildschirme** als Fader: Modus *Bildschirm-Master (alle Bildschirme)* – keine Gruppe nötig, wirkt auf den Master-Dimmer jedes gepatchten Bildschirms; Farbe und Bereichs-Dimmer bleiben unberührt.
+
+**Master eines einzelnen Bildschirms und Bereichs-Dimmer** als Fader: Modus *Programmer-Attribut*, Reichweite **Gruppe** (eine Gruppe mit dem Bildschirm), Attribut `intensity` für den Master bzw. `intensity#2` für Bereich B2. Ein Bereichs-Dimmer zieht den Master nicht mit.
+
+Visual Deck, Programmer-Reiter „Bildschirm“ und die VJ-Tasten der Konsole teilen sich eine Halte-Liste: hältst du *Weiß* in der Konsole und ein Gate im Visual Deck, kommt nach dem Loslassen – egal in welcher Reihenfolge – genau der Stand von vorher zurück.
 
 ## Speichern
 

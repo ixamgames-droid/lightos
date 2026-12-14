@@ -23,7 +23,7 @@ Double-click in edit mode: caption, **screen** (all or one), **areas** (e.g. `1,
 
 ## VJ buttons, faders, MIDI
 
-Button actions: *Start clip (VJ)*, *Start look (VJ)*, *⚡ Now (VJ)*, *Screen white (held, VJ)*, *Stutter (held, VJ)*, *Bildschirm-Palette (VJ)* (screen palette: recalls a stored screen look on screens/areas, never the master). MIDI and keyboard shortcuts are learned like for any other button. Master and area dimmer faders: mode *Programmer attribute*, scope **group** (a group containing the screen), attribute `intensity` (master) or `intensity#2` (area B2).
+Button actions: *Start clip (VJ)*, *Start look (VJ)*, *⚡ Now (VJ)*, *Screen white (held, VJ)*, *Stutter (held, VJ)*, *Bildschirm-Palette (VJ)* (screen palette: recalls a stored screen look on screens/areas, never the master). MIDI and keyboard shortcuts are learned like for any other button. Master of all screens: fader mode *Bildschirm-Master (alle Bildschirme)* – no group needed, colour and area dimmers stay untouched. Master of one screen and area dimmer faders: mode *Programmer attribute*, scope **group** (a group containing the screen), attribute `intensity` (master) or `intensity#2` (area B2). Visual Deck, the programmer tab and the console's VJ buttons share one hold list: holding *white* on the console and a gate in the Visual Deck restores exactly the previous state on release, in any order.
 
 ## Saving
 

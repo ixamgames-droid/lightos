@@ -360,9 +360,10 @@ class RasterTest(_Basis):
         self.addCleanup(v.deleteLater)
         v.neu_aufbauen()
         v._weiss.pressed.emit()
-        self.assertTrue(v.steuerung.haelt("weiss"))
+        self.assertTrue(v.steuerung.haelt(f"weiss:{v._halter}"))
         get_sync().emit(SyncEvent.SHOW_LOADED, None)
-        self.assertFalse(v.steuerung.haelt("weiss"), "alte Show: Vorwerte verworfen")
+        self.assertFalse(v.steuerung.haelt(f"weiss:{v._halter}"),
+                         "alte Show: Vorwerte verworfen")
         self.state.clear_programmer()
         v._weiss.released.emit()
         self.assertEqual(self.state.programmer, {}, "nichts in die neue Show geschrieben")

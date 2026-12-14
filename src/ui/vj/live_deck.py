@@ -331,13 +331,21 @@ class _Basis(QWidget):
     """Gemeinsames von Live-Ansicht und Programmer-Reiter: Steuerung, Bank,
     Vorschaubilder, Anzeige-Takt."""
 
+    _halter_zaehler = 0
+
     def __init__(self, state=None, parent=None):
         super().__init__(parent)
         if state is None:
             from src.core.app_state import get_state
             state = get_state()
         self._state = state
-        self.steuerung = L.LiveSteuerung(state)
+        # VJ-11: EINE Steuerung je AppState (mit der VC geteilt) — sonst
+        # haelt jede Flaeche eine eigene Halte-Liste und schreibt beim
+        # Loslassen den Halte-Wert der anderen zurueck. Eigene Tasten halten
+        # unter eigenem Halter (``deckN``), Schliessen laesst nur diese los.
+        self.steuerung = L.steuerung_fuer(state)
+        _Basis._halter_zaehler += 1
+        self._halter = f"deck{_Basis._halter_zaehler}"
         self._bank_version = None
         self._bilder: dict[int, QImage | None] = {}
         self._patch_stand = None
@@ -393,7 +401,7 @@ class _Basis(QWidget):
         super().hideEvent(ev)
         self._takt.stop()
         self._gates.clear()
-        self.steuerung.alles_loslassen()
+        self.steuerung.alles_loslassen(self._halter)
 
     def _ticken(self) -> None:
         try:
@@ -451,23 +459,29 @@ class _Basis(QWidget):
                 melde_still("vj.live.bearbeiten", e)
         editor_view.oeffnen(cid, self._state)
 
+    def _gate_name(self, k) -> str:
+        return f"gate:{self._halter}:{int(k.platz)}"
+
     def _kachel_druck(self, knopf: KachelKnopf) -> None:
         k = knopf.kachel
         if k is not None and k.trigger == "gate":
             self._gates[id(knopf)] = (k, knopf.spur)
-            self.steuerung.gate(k, self.ziele(), True, knopf.spur)
+            self.steuerung.gate(k, self.ziele(), True, knopf.spur,
+                                name=self._gate_name(k))
 
     def _kachel_los(self, knopf: KachelKnopf) -> None:
         gehalten = self._gates.pop(id(knopf), None)
         if gehalten is not None:
             k, spur = gehalten
-            self.steuerung.gate(k, self.ziele(), False, spur)
+            self.steuerung.gate(k, self.ziele(), False, spur,
+                                name=self._gate_name(k))
 
     def _gates_loslassen(self) -> None:
         """Alle gedrueckten Gate-Kacheln zuruecknehmen (Knoepfe werden neu
         gebaut — ein geloeschter Knopf meldet kein ``released`` mehr)."""
         for k, spur in list(self._gates.values()):
-            self.steuerung.gate(k, self.ziele(), False, spur)
+            self.steuerung.gate(k, self.ziele(), False, spur,
+                                name=self._gate_name(k))
         self._gates.clear()
 
     def _kachel_tipp(self, knopf: KachelKnopf) -> None:
@@ -776,10 +790,10 @@ class LiveDeckView(_Basis):
         self.steuerung.dimmer_setzen(self.ziele(), wert)
 
     def _weiss_halten(self, an: bool) -> None:
-        self.steuerung.weiss(self.ziele(), an)
+        self.steuerung.weiss(self.ziele(), an, name=f"weiss:{self._halter}")
 
     def _stotter_halten(self, an: bool) -> None:
-        self.steuerung.stotter(self.ziele(), an)
+        self.steuerung.stotter(self.ziele(), an, name=f"stotter:{self._halter}")
 
     def _schwarz_umschalten(self, an: bool) -> None:
         self.steuerung.schwarz(self.fids(), an)

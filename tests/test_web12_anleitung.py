@@ -224,6 +224,7 @@ class LaserSeiteTest(unittest.TestCase):
             M.GROUP_DIMMER: "Gruppen-Dimmer",
             M.FEATURE_DIMMER: "Gruppen-Dimmer",
             M.BPM: None, M.SPEED: None, M.TEMPO_BUS: None,
+            M.VJ_MASTER: "Bildschirm-Master",
         }
         alle = {v for k, v in vars(M).items() if k.isupper() and isinstance(v, str)}
         self.assertEqual(alle, set(arten), "neue Fader-Art: Laser-Pruefung und "

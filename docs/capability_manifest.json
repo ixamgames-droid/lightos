@@ -81,7 +81,8 @@
     "Programmer",
     "Speed",
     "Submaster",
-    "TempoBus"
+    "TempoBus",
+    "VjMaster"
   ],
   "speed_targets": [
     "Executor",

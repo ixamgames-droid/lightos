@@ -181,7 +181,7 @@ _LESBARE_TYPEN = frozenset({"Scene", "Chaser", "Sequence", "RGBMatrix", "EFX"})
 # Regler-Betriebsarten, die einen Kanal von 0 HOCHziehen koennen. GrandMaster,
 # GroupDimmer und FeatureDimmer skalieren nur (multiplikativ) — sie machen aus
 # einem dunklen Geraet kein helles und unterdruecken die Warnung deshalb nicht.
-_HEBENDE_REGLER = frozenset({"Level", "Submaster", "Programmer"})
+_HEBENDE_REGLER = frozenset({"Level", "Submaster", "Programmer", "VjMaster"})
 
 
 def _funktionen(show: dict) -> list[dict]:

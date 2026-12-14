@@ -26,6 +26,14 @@ untere, je Seite sechs in Platz-Reihenfolge.
 **Ziele:** ``(fid, k)`` = Bereich k (0-basiert) eines Bildschirms im Clip-
 Modus. Mehrere Bildschirme werden einzeln oder gemeinsam bedient
 (Entscheidung 06.12.2026).
+
+**Eine Steuerung je AppState (VJ-11):** Visual Deck, Programmer-Reiter und
+Virtuelle Konsole teilen sich :func:`steuerung_fuer` — gehaltene Tasten
+(Gate, Weiss, Stotter) aller Flaechen liegen in EINER Halte-Liste, damit
+ueberlappend gehaltene Werte ihre Vorwerte in jeder Loslass-Reihenfolge
+richtig weiterreichen. Jede Flaeche haelt unter eigenen Halter-Namen
+(``<art>:<halter>[:…]``) und laesst beim Schliessen nur ihre eigenen los
+(:meth:`LiveSteuerung.alles_loslassen` mit ``halter``).
 """
 from __future__ import annotations
 
@@ -109,6 +117,24 @@ def deck_aus_bank(bank, seite: int = 0) -> Deck:
         for i, k in enumerate(teil):
             reihe[i] = k.platz
     return d
+
+
+def steuerung_fuer(state) -> "LiveSteuerung":
+    """Die EINE ``LiveSteuerung`` fuer ``state`` (Deck, Reiter und VC teilen
+    sie; sonst haelt jede Flaeche eine eigene Halte-Liste und schreibt beim
+    Loslassen den Halte-Wert der anderen als „Vorwert“ zurueck)."""
+    st = getattr(state, "_vj_vc_steuerung", None)
+    if st is None or st.state is not state:
+        st = LiveSteuerung(state)
+        state._vj_vc_steuerung = st
+    return st
+
+
+def halter_von(name: str) -> str:
+    """Halter-Teil eines Halte-Namens: ``"gate:deck1:4"`` -> ``"deck1"``,
+    ``"weiss:vc:7"`` -> ``"vc"``; alte Namen ohne Halter -> ``""``."""
+    teile = str(name).split(":")
+    return teile[1] if len(teile) > 1 and not teile[1].isdigit() else ""
 
 
 def stotter_wert(bpm: float) -> int:
@@ -451,10 +477,13 @@ class LiveSteuerung:
         self._gehalten.clear()
         self._bank_ohne_ausgabe = None
 
-    def alles_loslassen(self) -> None:
-        """Alle gehaltenen Tasten zuruecknehmen (Ansicht schliesst, Show-Wechsel)."""
+    def alles_loslassen(self, halter: str | None = None) -> None:
+        """Gehaltene Tasten zuruecknehmen (Ansicht schliesst). ``halter`` =
+        nur die Tasten dieser Flaeche (:func:`halter_von`) — die Steuerung
+        ist geteilt, eine schliessende Ansicht laesst nie die VC los."""
         for name in reversed(list(self._gehalten)):
-            self._zurueck(name)
+            if halter is None or halter_von(name) == halter:
+                self._zurueck(name)
 
     # ── Fang und Zustand ────────────────────────────────────────────────────
     def fang(self, fid: int) -> str:

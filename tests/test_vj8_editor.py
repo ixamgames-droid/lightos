@@ -549,8 +549,10 @@ class EditorTest(_Basis):
         self.assertFalse(zs.lang_druck_menue_moeglich(k))
         gates = []
         echt = live.steuerung.gate
-        live.steuerung.gate = lambda kachel, ziele, an, spur=None: (
-            gates.append(an), echt(kachel, ziele, an, spur))[1]
+        live.steuerung.gate = lambda kachel, ziele, an, spur=None, name=None: (
+            gates.append(an), echt(kachel, ziele, an, spur, name=name))[1]
+        # Die Steuerung ist je AppState geteilt (VJ-11): Attrappe wieder weg.
+        self.addCleanup(vars(live.steuerung).pop, "gate", None)
         unten = self._finger(k, zs.LANG_MENUE_S + 0.4)
         self.assertEqual(menues, [], "Gate: Halten ist Bedienung, kein Menue")
         self.assertTrue(all(unten), "Gate bleibt die ganze Zeit gedrueckt")

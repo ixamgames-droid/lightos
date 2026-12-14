@@ -345,6 +345,10 @@ def _fader_laser(widget, state) -> bool:
     m = getattr(widget, "mode", None)
     if m in (M.BPM, M.SPEED, M.TEMPO_BUS):
         return False                    # nur Tempo
+    if m == M.VJ_MASTER:
+        # VJ-11: nur die Master-Dimmer der Bildschirme.
+        from src.core.vj.vc_anbindung import bildschirm_fids
+        return ff.fids_treffen_laser(state, bildschirm_fids(state))
     if m == M.LEVEL:
         return ff.adresse_ist_laser(state, widget.dmx_universe, widget.dmx_channel)
     if m == M.PLAYBACK:

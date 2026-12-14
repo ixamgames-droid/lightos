@@ -70,6 +70,10 @@ class SliderMode(str):
     # Tempo-Sync Phase 5: steuert die BPM EINES benannten Tempo-Bus (A/B/C/D),
     # unabhaengig vom globalen Leader (tempo_bus_id, "" = aktiver/Default-Bus).
     TEMPO_BUS        = "TempoBus"
+    # VJ-11: Master-Dimmer (Kanal 1) ALLER gepatchten Bildschirme, ohne Gruppe.
+    # Nur der Master-Kanal als Programmer-Wert — keine Bereichs-Dimmer, keine
+    # Farbe (Farbe und Dimmer bleiben getrennt).
+    VJ_MASTER        = "VjMaster"
 
 
 # Benutzerfreundliche deutsche Labels für die Modus-Auswahl (statt roher Codes).
@@ -82,6 +86,7 @@ SLIDER_MODE_LABELS: list[tuple[str, str]] = [
     (SliderMode.FEATURE_DIMMER,   "Feature-Dimmer (Gruppe)"),
     (SliderMode.SUBMASTER,        "Submaster"),
     (SliderMode.GRANDMASTER,      "Grand Master"),
+    (SliderMode.VJ_MASTER,        "Bildschirm-Master (alle Bildschirme)"),
     (SliderMode.SPEED,            "Speed (alle Effekte)"),
     (SliderMode.BPM,              "Tempo (BPM)"),
     (SliderMode.TEMPO_BUS,        "Tempo-Bus (BPM)"),
@@ -536,6 +541,13 @@ class VCSlider(VCWidget):
                         self._andere_koepfe_verankern(state, fid, attr)
                     for _a in attrs:
                         state.set_programmer_value(fid, _a, pv)
+            except Exception:
+                pass
+        elif self.mode == SliderMode.VJ_MASTER:
+            # VJ-11: Master-Dimmer aller Bildschirme (ohne Gruppe).
+            try:
+                from src.core.vj.vc_anbindung import master_fader
+                master_fader(state, v)
             except Exception:
                 pass
         elif self.mode == SliderMode.LEVEL:

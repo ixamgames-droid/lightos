@@ -28,6 +28,8 @@ Gesperrt ist ein Element der Handy-Konsole, wenn es einen Laser ansteuern kann:
   mit Laser-Cues, ein **Submaster** oder **Gruppen-Dimmer** über einen Laser, ein
   **Programmer-Fader** für alle, die Auswahl oder eine Gruppe mit Laser, und ein
   **Grand-Master-Fader**,
+- (kein Laser-Inhalt: der Fader **Bildschirm-Master** – er regelt nur die Master-Dimmer
+  der Bildschirme),
 - eine **Cueliste**, deren Cues einen Laser enthalten.
 
 „Laser" erkennt LightOS genauso wie beim **Laser-NOT-AUS**: dieselben Geräte,

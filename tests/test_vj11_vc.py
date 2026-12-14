@@ -523,3 +523,223 @@ class TouchLockTest(_Basis):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GemeinsameSteuerungTest(_Basis):
+    """VJ-11 Rest: genau EINE ``LiveSteuerung`` je AppState — Visual Deck,
+    Programmer-Reiter und VC halten in derselben Halte-Liste. Vorher legte
+    das Deck eine eigene an: Deck-Gate und VC-Weiss gleichzeitig gehalten,
+    in anderer Reihenfolge losgelassen, schrieb die eine Seite den Halte-Wert
+    der anderen als „Vorwert“ zurueck (Gate klemmte)."""
+
+    def _deck(self):
+        from src.ui.vj.live_deck import LiveDeckView
+        v = LiveDeckView(self.state)
+        self.addCleanup(destroy_widget, v)
+        v.neu_aufbauen()
+        return v
+
+    def _ausgang(self):
+        # Ausgangsstand: Rot laeuft in allen Bereichen, Strobe offen, eine Farbe.
+        for k in range(4):
+            self.state.set_programmer_value(self.fid, "vj_clip", 1, head=k)
+            self.state.set_programmer_value(self.fid, "strobe", 0, head=k)
+        self.state.set_programmer_value(self.fid, "color_r", 40, head=0)
+        import copy
+        return copy.deepcopy(self.state.programmer)
+
+    def test_ein_objekt_je_state(self):
+        from src.core.vj import live as L
+        from src.ui.vj.live_deck import BildschirmReiter
+        v = self._deck()
+        r = BildschirmReiter(self.state)
+        self.addCleanup(destroy_widget, r)
+        self.assertIs(v.steuerung, VA.steuerung(self.state))
+        self.assertIs(r.steuerung, v.steuerung)
+        self.assertIs(L.steuerung_fuer(self.state), v.steuerung)
+        self.assertNotEqual(v._halter, r._halter, "jede Flaeche haelt unter eigenem Namen")
+
+    def _gate_knopf(self, v):
+        return next(k for k in v._kacheln if k.kachel and k.kachel.platz == 4)
+
+    def _durchlauf(self, reihenfolge):
+        vorher = self._ausgang()
+        v = self._deck()
+        gate = self._gate_knopf(v)
+        weiss = self._taste(A.VJ_WEISS)
+        gate.pressed.emit()
+        self.assertEqual(self._wert("vj_clip", 0), 4, "Deck-Gate laeuft")
+        weiss._trigger(True)
+        self.assertEqual(self._wert("color_r", 0), 255, "VC-Weiss haelt")
+        self.assertEqual(self._wert("vj_clip", 0), 0, "Weiss nimmt den Clip weg")
+        for wer in reihenfolge:
+            if wer == "deck":
+                gate.released.emit()
+            else:
+                weiss._trigger(False)
+        self.assertEqual(self.state.programmer, vorher,
+                         f"Loslassen {reihenfolge}: exakt der Ursprungsstand")
+        self.assertFalse(v.steuerung._gehalten, "nichts bleibt gehalten")
+
+    def test_deck_gate_vc_weiss_deck_zuerst_los(self):
+        self._durchlauf(("deck", "vc"))
+
+    def test_deck_gate_vc_weiss_vc_zuerst_los(self):
+        self._durchlauf(("vc", "deck"))
+
+    def test_vc_weiss_dann_deck_stotter(self):
+        vorher = self._ausgang()
+        v = self._deck()
+        weiss = self._taste(A.VJ_WEISS)
+        weiss._trigger(True)
+        v._stotter.pressed.emit()
+        self.assertGreater(self._wert("strobe", 0), 0)
+        weiss._trigger(False)
+        self.assertGreater(self._wert("strobe", 0), 0, "Stotter haelt noch")
+        v._stotter.released.emit()
+        self.assertEqual(self.state.programmer, vorher)
+
+    def test_deck_schliessen_laesst_vc_nicht_los(self):
+        v = self._deck()
+        v.show()
+        weiss = self._taste(A.VJ_WEISS)
+        weiss._trigger(True)
+        v._weiss.pressed.emit()
+        v.hide()
+        self.assertTrue(weiss._aktionszustand(), "VC-Taste haelt weiter")
+        self.assertEqual(self._wert("color_r", 0), 255)
+        self.assertFalse(v.steuerung.haelt(f"weiss:{v._halter}"),
+                         "nur die eigenen Tasten des Decks losgelassen")
+        weiss._trigger(False)
+        self.assertIsNone(self._wert("color_r", 0))
+
+    def test_zwei_decks_halten_weiss_unabhaengig(self):
+        from src.ui.vj.live_deck import BildschirmReiter
+        a = self._deck()
+        b = self._deck()
+        a._weiss.pressed.emit()
+        b._weiss.pressed.emit()
+        self.assertTrue(a.steuerung.haelt(f"weiss:{a._halter}"))
+        self.assertTrue(b.steuerung.haelt(f"weiss:{b._halter}"))
+        a._weiss.released.emit()
+        self.assertEqual(self._wert("color_r", 0), 255, "das andere Deck haelt noch")
+        b._weiss.released.emit()
+        self.assertIsNone(self._wert("color_r", 0))
+        self.assertTrue(BildschirmReiter)  # Import geprueft
+
+
+class BildschirmMasterFaderTest(_Basis):
+    """VJ-11 Rest: Fader-Modus „Bildschirm-Master (alle Bildschirme)“ ohne
+    Gruppe — nur der Master-Dimmer jedes Bildschirms, nie Farbe oder
+    Bereichs-Dimmer, nie andere Geraete."""
+
+    def _zweiter_bildschirm_und_par(self):
+        fid2 = BP.bildschirm_patchen(self.state, 1, 1, engine=self.eng, clip=False)
+        par = next((f for f in self.state.get_patched_fixtures()
+                    if not BP.ist_bildschirm(f)), None)
+        return fid2, par
+
+    def _fader(self):
+        from src.ui.virtualconsole.vc_slider import SliderMode, VCSlider
+        f = VCSlider("Bildschirme")
+        f.mode = SliderMode.VJ_MASTER
+        self.addCleanup(destroy_widget, f)
+        return f
+
+    def test_wirkt_auf_alle_bildschirme_nur_master(self):
+        fid2, _par = self._zweiter_bildschirm_und_par()
+        self.assertEqual(sorted(VA.bildschirm_fids(self.state)), sorted([self.fid, fid2]))
+        f = self._fader()
+        f.value = 180
+        for fid in (self.fid, fid2):
+            self.assertEqual(self.state.programmer[fid].get("intensity"), 180)
+        p = self.state.programmer[self.fid]
+        for schl in ("intensity#2", "intensity#3", "color_r", "color_g", "color_b",
+                     "vj_clip", "strobe"):
+            self.assertNotIn(schl, p, f"{schl} bleibt unberuehrt")
+        self.assertEqual(set(self.state.programmer[fid2]), {"intensity"})
+
+    def test_andere_geraete_unberuehrt(self):
+        from src.core.app_state import PatchedFixture
+        par = max(f.fid for f in self.state.get_patched_fixtures()) + 1
+        self.state.add_fixture(PatchedFixture(
+            fid=par, label="PAR", fixture_profile_id=self.fx.fixture_profile_id,
+            mode_name=self.fx.mode_name, universe=2, address=1,
+            channel_count=self.fx.channel_count, fixture_type="par"),
+            undoable=False)
+        self.assertNotIn(par, VA.bildschirm_fids(self.state))
+        f = self._fader()
+        f.value = 90
+        self.assertEqual(self.state.programmer[self.fid].get("intensity"), 90)
+        self.assertNotIn(par, self.state.programmer, "nur Bildschirme bekommen einen Wert")
+
+    def test_farbe_zieht_den_master_nicht_und_umgekehrt(self):
+        f = self._fader()
+        f.value = 100
+        self.state.set_programmer_value(self.fid, "color_r", 255, head=0)
+        self.state.set_programmer_value(self.fid, "color_g", 10, head=0)
+        self.assertEqual(self.state.programmer[self.fid].get("intensity"), 100)
+        f.value = 30
+        self.assertEqual(self._wert("color_r", 0), 255)
+        self.assertEqual(self._wert("color_g", 0), 10)
+
+    def test_ohne_bildschirm_nichts(self):
+        self.state.clear_programmer()
+        for fx in list(self.state.get_patched_fixtures()):
+            self.state.remove_fixture(fx.fid, undoable=False)
+        self.assertEqual(VA.bildschirm_fids(self.state), [])
+        self.assertEqual(VA.master_fader(self.state, 200), 0)
+        self.assertEqual(self.state.programmer, {})
+
+    def test_layout_rundreise_und_alt_layout(self):
+        from src.ui.virtualconsole.vc_slider import SliderMode, VCSlider
+        f = self._fader()
+        f._value = 77
+        d = f.to_dict()
+        self.assertEqual(d["mode"], "VjMaster")
+        g = VCSlider("x")
+        self.addCleanup(destroy_widget, g)
+        g.apply_dict(d)
+        self.assertEqual(g.mode, SliderMode.VJ_MASTER)
+        self.assertEqual(self.state.programmer.get(self.fid, {}).get("intensity"), None,
+                         "Laden schreibt nichts (wie Programmer-Fader)")
+        # Alt-Layout (vor VJ-11) mit Programmer-Fader laedt unveraendert.
+        alt = {"type": "VCSlider", "caption": "Alt", "mode": "Programmer",
+               "programmer_attr": "intensity", "programmer_scope": "all"}
+        h = VCSlider("y")
+        self.addCleanup(destroy_widget, h)
+        h.apply_dict(alt)
+        self.assertEqual(h.mode, SliderMode.PROGRAMMER)
+        self.assertNotIn("VjMaster", str(h.to_dict()))
+
+    def test_blackout_gewinnt(self):
+        from src.core.app_state import get_channels_for_patched  # noqa: F401
+        self.state.output_manager.set_blackout(True)
+        self.addCleanup(self.state.output_manager.set_blackout, False)
+        f = self._fader()
+        f.value = 255
+        self.state._render_frame(0.02)
+        bild = self.state.vj_ausgabe.renderer(self.fid).bild_rechnen()
+        self.assertFalse(bild.pixel.any(), "Blackout bleibt schwarz")
+
+    def test_dimmer_pruefung_kennt_den_modus(self):
+        from src.core.capability import dimmer_check
+        self.assertIn("VjMaster", dimmer_check._HEBENDE_REGLER)
+
+
+class MakroFaderTest(unittest.TestCase):
+    """Makros als Fader: bewusst NICHT gebaut. Das Makro-Modell (VJ-8) ist
+    ein Editor-Regler, der die gespeicherten Clip-Parameter umschreibt
+    (``vorlagen.makro_setzen`` aendert ``ClipDaten``) — kein Programmer-Wert,
+    kein Kanal. Ein Live-Fader darauf aenderte die Show-Datei bei jeder
+    Bewegung und braeuchte den Renderer. Offene Frage im Backlog VJ-11."""
+
+    def test_makro_ist_clip_daten_kein_kanal(self):
+        from src.core.vj import vorlagen as V
+        c = einfacher_clip("vollfarbe", laenge_beats=16.0)
+        vorher = dict(c.rest)
+        V.makro_setzen(c, 3, 0.5)
+        self.assertNotEqual(c.rest, vorher, "Makro schreibt in den Clip selbst")
+        self.assertFalse(any(m == "VjMakro" for m in __import__(
+            "src.ui.virtualconsole.vc_slider", fromlist=["x"]).SliderMode.__dict__.values()
+            if isinstance(m, str)))

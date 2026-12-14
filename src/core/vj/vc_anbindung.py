@@ -9,8 +9,9 @@ Blackout, Grand-Master und Bildschirm-Schwarz sitzen hinter dem Programmer
 und gewinnen damit immer.
 
 Die VC teilt sich EINE ``LiveSteuerung`` je ``AppState``
-(:func:`steuerung`) — gehaltene Tasten (Gate, Weiss, Stotter) verschiedener
-VC-Elemente reichen ihre Vorwerte so richtig aneinander weiter
+(:func:`steuerung` = ``live.steuerung_fuer``) — dieselbe wie Visual Deck
+und Programmer-Reiter. Gehaltene Tasten (Gate, Weiss, Stotter) verschiedener
+VC-Elemente und des Decks reichen ihre Vorwerte so richtig aneinander weiter
 (``LiveSteuerung._zurueck``), auch wenn sie in anderer Reihenfolge
 losgelassen werden. Jede Taste haelt unter ihrem eigenen Halter-Namen
 (``<art>:<halter>``). Ein Show-Wechsel verwirft gehaltene Vorwerte ohne
@@ -21,6 +22,7 @@ alle Bereiche (0-basiert, Anzeige B1 …).
 """
 from __future__ import annotations
 
+from . import bildschirm_profil as BP
 from . import live as L
 
 #: Arten gehaltener Tasten (Praefix des Halter-Namens).
@@ -28,12 +30,8 @@ HALTE_ARTEN = ("gate", "weiss", "stotter")
 
 
 def steuerung(state) -> L.LiveSteuerung:
-    """Die gemeinsame ``LiveSteuerung`` der VC fuer ``state``."""
-    st = getattr(state, "_vj_vc_steuerung", None)
-    if st is None or st.state is not state:
-        st = L.LiveSteuerung(state)
-        state._vj_vc_steuerung = st
-    return st
+    """Die gemeinsame ``LiveSteuerung`` fuer ``state`` (VC, Deck, Reiter)."""
+    return L.steuerung_fuer(state)
 
 
 def zahlen(werte) -> list[int]:
@@ -191,6 +189,28 @@ def show_wechsel(state) -> None:
     st = getattr(state, "_vj_vc_steuerung", None)
     if st is not None:
         st.vergessen()
+
+
+def bildschirm_fids(state) -> list[int]:
+    """fids ALLER gepatchten Bildschirme (jeder Modus, nicht nur Clip)."""
+    try:
+        return [int(fx.fid) for fx in state.get_patched_fixtures()
+                if BP.ist_bildschirm(fx)]
+    except Exception:
+        return []
+
+
+def master_fader(state, wert: int) -> int:
+    """Fader „Bildschirm-Master (alle Bildschirme)“: Master-Dimmer (Kanal 1,
+    Attribut ``intensity``) aller gepatchten Bildschirme — ohne Gruppe. Nur
+    dieser eine Programmer-Wert je Bildschirm: Bereichs-Dimmer und Farbe
+    bleiben unberuehrt (Farbe zieht nie den Dimmer mit und umgekehrt).
+    Blackout und Grand-Master gewinnen weiter. Gibt die Zahl der
+    Bildschirme zurueck."""
+    fids = bildschirm_fids(state)
+    if fids:
+        steuerung(state).master_setzen(fids, wert)
+    return len(fids)
 
 
 def paletten_taste(state, name: str, fids=(), bereiche=(), sofort: bool = False):
