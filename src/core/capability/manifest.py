@@ -111,6 +111,7 @@ def _bildschirm() -> dict:
         from src.core.vj import clip as VC
         from src.core.vj import vorlagen as VV
         from src.core.vj import paletten as _VJP
+        from src.core.vj import drehung as _VJD
         from src.core.vj import zeitleiste as _ZL
         from src.core.vj.katalog import INHALTE, dmx_bereich
         from src.core.vj.takt import FANG_RASTER
@@ -209,6 +210,13 @@ def _bildschirm() -> dict:
         "kanal_1": "intensity (Master, Default 0)",
         "kanaele_je_bereich": list(BP.BEREICH_ATTRS),
         "textarten": [n for n, _t in BP.TEXTARTEN],
+        # VJ-20: Schrift drehen — Textarten „dreh_*“ (Voreinstellungen).
+        "schrift_drehen": {"api": "src.core.vj.drehung (Drehung, winkel, abbilden)",
+                           "achsen": list(_VJD.ACHSEN),
+                           "modi": list(_VJD.MODI),
+                           "textarten": list(_VJD.VOREINSTELLUNGEN),
+                           "tempo": "vj_tempo (128 = Takt, 192 = 2x, 64 = ½x); "
+                                    "frei = U/min x vj_tempo"},
         "inhalte": [{"id": i.id, "key": i.schluessel, "name": i.name,
                      "dmx": list(dmx_bereich(i.id))} for i in INHALTE],
     }
@@ -339,6 +347,11 @@ def render_markdown(man: dict | None = None) -> str:
                  f"{bs.get('kanal_1', '')}")
         L.append(f"- **Kanäle je Bereich**: {_md_list(bs.get('kanaele_je_bereich', []))}")
         L.append(f"- **Textarten** (`vj_textart`, je 8): {_md_list(bs.get('textarten', []))}")
+        if bs.get("schrift_drehen"):
+            dr = bs["schrift_drehen"]
+            L.append(f"- **Schrift drehen** (VJ-20, `{dr.get('api', '')}`): Achsen "
+                     f"{_md_list(dr.get('achsen', []))}, Kurven {_md_list(dr.get('modi', []))}; "
+                     f"Tempo {dr.get('tempo', '')}")
         if bs.get("clip_modes"):
             cl = bs.get("clip") or {}
             L.append(f"- **Clip-Modi** (VJ-5, `clip=True`): {_md_list(bs['clip_modes'])} · "
