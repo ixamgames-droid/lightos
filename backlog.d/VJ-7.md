@@ -46,4 +46,6 @@ Titel: Live-Raster (Visual Deck) und Programmer-Reiter
 - Reaktivitaet (Audio -> Clip-Parameter live).
 - ⚡ Jetzt/Weiss wirken weiter je Bildschirm, nicht je Bereich: Weiss halten zieht wartende Starts anderer Bereiche desselben Bildschirms vor (der Renderer kennt nur ein Jetzt-Fenster je Bildschirm; feiner erst mit Renderer-Aenderung, VJ-12).
 - Autopilot laeuft nur, solange das Visual Deck sichtbar ist (Anzeige-Takt); die Folge bezieht sich auf die Deck-Seite beim Start (Bank-Aenderung waehrend des Laufs aendert die Folge nicht).
+- Frage: Autopilot und ▶-Spaltenstart nehmen einen Gate-Clip in der Clip-Zeile wie einen normalen Clip (er bleibt dann stehen und schaltet ohne Fang). Gate-Spalten auslassen oder so lassen?
+- Nachbesserung nach Pruefung (2026-12-14): Legato aus einem leeren Bereich (Platz 0) startet den Clip jetzt auf dem Fangpunkt bei Beat 0 (vorher lief er ab dem ersten Bild der Spur).
 - Kachel-Ansicht liest den Compositor-Zustand ohne Sperre aus dem GUI-Thread (nur Zahlen/Tupel, schlimmstenfalls ein Takt alt).
