@@ -18,6 +18,16 @@ import uuid
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+# QtWebEngine 6.12 + offscreen-QPA auf Linux mit echter GPU (GBM verfuegbar):
+# der "Native"-Compositor findet unter offscreen keinen nativen Puffer
+# (keine XCB/GLX-Verbindung: "GLX: No XCB Connection.") und stirbt beim ersten
+# gerasterten Frame eines GEZEIGTEN Views an einem Chromium-CHECK (SIGTRAP,
+# rc 133). 6.11 fiel dort still auf Software-Compositing zurueck. Ohne GBM
+# waehlt Qt den Software-Compositor gleich selbst; WebGL bleibt unberuehrt.
+# setdefault: eine eigene Wahl (z. B. CI-Job-Env) hat Vorrang.
+if sys.platform.startswith("linux") and os.environ["QT_QPA_PLATFORM"] == "offscreen":
+    os.environ.setdefault("QTWEBENGINE_FORCE_USE_GBM", "0")
+
 
 # QA-99/QA-114/CDX-69: fester Qt-Schriftordner fuer Windows-Offscreen — Regel
 # und Begruendung in tests/_qt_schriftordner.py (eigenes Modul, damit parallele
