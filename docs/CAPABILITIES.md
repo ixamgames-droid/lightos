@@ -59,7 +59,8 @@
 - **fixture_type** `screen` · Patchen: `src.core.vj.bildschirm_profil.bildschirm_patchen(state, zeilen, spalten, clip=False)`
 - **Modi**: `1x1`, `1x2`, `2x1`, `2x2`, `2x3`, `3x3`, `4x4` · Kanal 1: intensity (Master, Default 0)
 - **Kanäle je Bereich**: `color_r`, `color_g`, `color_b`, `intensity`, `strobe`, `vj_inhalt`, `vj_text`, `vj_textart`, `vj_tempo`
-- **Textarten** (`vj_textart`, je 8): `mitte`, `lauf`, `puls`, `blinken`
+- **Textarten** (`vj_textart`, je 8): `mitte`, `lauf`, `puls`, `blinken`, `dreh_z`, `dreh_z_rueck`, `dreh_z_bounce`, `dreh_z_schritt`, `dreh_z_pendel`, `dreh_x`, `dreh_x_bounce`, `dreh_x_pendel`, `dreh_y`, `dreh_y_rueck`, `dreh_y_bounce`, `dreh_y_schritt`, `dreh_y_pendel`, `dreh_xy`, `dreh_xy_bounce`, `dreh_xy_pendel`, `dreh_z_frei`, `dreh_y_frei`, `dreh_xyz_frei`, `dreh_z_beat`
+- **Schrift drehen** (VJ-20, `src.core.vj.drehung (Drehung, winkel, abbilden)`): Achsen `z`, `x`, `y`, `xy`, `xyz`, Kurven `gleich`, `bounce`, `schritt`, `pendel`, `frei`; Tempo vj_tempo (128 = Takt, 192 = 2x, 64 = ½x); frei = U/min x vj_tempo
 - **Clip-Modi** (VJ-5, `clip=True`): `1x1 Clip`, `1x2 Clip`, `2x1 Clip`, `2x2 Clip`, `2x3 Clip`, `3x3 Clip`, `4x4 Clip` · je Bereich angehängt: `vj_clip`, `vj_overlay` (Wert = Platz der Clip-Bank, 0 = aus)
 - **Clip** (EFX + is_vj_clip (src.core.engine.vj_clip.VjClip)): bis 3 Ebenen, Mischmodi `normal`, `addieren`, `multiplizieren`, `bildschirm`, Modulator-Quellen `puls`, `sinus`, `dreieck`, `saege`, `zufall_beat`, `schritte`, `bass`, `mid`, `high`
 - **Fang** (Beats): `aus` 0, `1/16` 0.25, `beat` 1, `takt` 4, `4takte` 16, `phrase` 32

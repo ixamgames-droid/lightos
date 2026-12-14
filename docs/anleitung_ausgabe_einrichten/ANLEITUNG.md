@@ -649,7 +649,8 @@ Menü **Ausgabe → Bildschirme (VJ)…** zeigt je Bildschirm eine Zeile:
   kann so gedrosselt mitleuchten. Eine geänderte Grenze wirkt sofort, auch
   während **Alles Weiß** gerade an ist.
 - **Texte…** bearbeitet die 16 Textplätze, die der Kanal „Text“ eines
-  Bereichs auswählt.
+  Bereichs auswählt (Darstellung und Drehen: siehe
+  [Bildschirm-Texte](#bildschirm-texte-textart-und-drehen)).
 
 Im **Patch** hat ein Bildschirm im Kontextmenü (Rechtsklick, am Finger lange
 drücken) **Bildschirm-Ausgabe an/aus** und **Bildschirm einstellen…**.
@@ -668,6 +669,54 @@ und auch bei ausgeschalteter Ausgabe (siehe
 > Ohne echte Ausgabe (Probelauf, z. B. aus einer Entwickler-Shell gestartet)
 > geht kein Fenster ins Vollbild. Es erscheint ein kleines Fenster mit
 > „PROBELAUF“ im Titel auf dem Bedienschirm.
+
+#### Eigener Prozess je Bildschirm
+
+Rechts in der Zeile schaltet **eigener Prozess** die Ausgabe dieses
+Bildschirms in einen eigenen Programmteil (Prozess). Dort wird das Bild
+gerechnet und im Vollbild gezeigt. Hängt dieser Teil oder stürzt er ab, läuft
+das Licht ungestört weiter. LightOS startet ihn von selbst neu, und das Bild
+ist nach unter 2 Sekunden wieder da. Eine laufende Ausgabe wechselt sofort.
+
+- **Zustand** zeigt „Eigener Prozess – antwortet“. Antwortet er nicht, steht
+  dort „antwortet NICHT (Neustart)“, und die Statusleiste meldet es.
+- Startet der Prozess dreimal hintereinander nicht, zeigt LightOS die Ausgabe
+  wie bisher im Fenster der App und meldet das in der Statusleiste.
+- Schwarz, **BLACKOUT**, Master und Weiß-Grenze wirken genauso wie ohne
+  eigenen Prozess.
+- Ab Werk ist der Schalter **aus**. Er wird erst eingeschaltet, wenn der Weg an
+  einem echten Beamer und unter Windows geprüft ist. Vor dem ersten echten
+  Einsatz am Beamer einschalten und einmal ausprobieren.
+
+### Bildschirm-Texte: Textart und Drehen
+
+Je Bereich wählt der Kanal **Text** einen der 16 Textplätze (0 = aus), der
+Kanal **Textart** die Darstellung. Bisher: *Fest in der Mitte*,
+*Laufschrift*, *Pulsierend im Takt*, *Blinken im Takt*. Dazu kommen die
+**Drehungen** – im Programmer als benannte Stufen, in Szenen, Cues,
+Bildschirm-Paletten und der VC wie jeder andere Wert:
+
+| Achse | Wirkung | Stufen |
+|---|---|---|
+| **Z** | dreht in der Bildebene | 1 U je 4 Beats (auch rückwärts), 1 U je Beat, Bounce ¼ U je Beat, ruckartig ¼ U je Beat, Pendeln ±30°, frei 20 U/min |
+| **X** | kippt nach vorn/hinten (mit Perspektive) | 1 U je 4 Beats, Bounce ½ U je Beat, Pendeln ±45° |
+| **Y** | dreht wie eine Drehtür (mit Perspektive) | 1 U je 4 Beats (auch rückwärts), Bounce ½ U je Beat, ruckartig ½ U je Beat, Pendeln ±45°, frei 20 U/min |
+| **X+Y** | taumelt bzw. wackelt im Kreis | 1 U je 8 Beats, Bounce ¼ U je Beat, Wackeln ±25° |
+| **X+Y+Z** | Kreisel | frei 12 U/min |
+
+- **Bounce:** Jeder Drehschritt beginnt genau auf dem Beat, schwingt etwas
+  über und rastet vor dem nächsten Beat ein.
+- **Ruckartig:** Der Text springt auf jedem Beat ein Stück weiter.
+- **Pendeln:** hin und her; die Umkehrpunkte liegen auf den Beats.
+- **Tempo:** Die Drehungen im Takt folgen dem BPM. Der Kanal **Tempo** des
+  Bereichs (128 = im Takt) macht sie mit 192 doppelt, mit 64 halb so schnell –
+  aus „1 U je 4 Beats“ wird so 1 U je 2 bzw. 8 Beats. Bei *frei* rechnet die
+  Drehung in Umdrehungen pro Minute, unabhängig vom BPM; Tempo skaliert sie.
+- Der Text bleibt in jeder Stellung ganz im Bereich; er wird dafür etwas
+  kleiner gezeichnet als bei *Fest in der Mitte*. Die Rückseite erscheint
+  gespiegelt wie bei einem echten Schild.
+- Master, Bereichs-Dimmer, Weiß-Grenze, **BLACKOUT** und **Bildschirm
+  schwarz** wirken wie bei jedem anderen Text.
 
 ### Bildschirm schwarz
 
