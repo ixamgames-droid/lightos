@@ -193,7 +193,8 @@ open when the selection changes, as long as it still exists.
 ![Palettes tab with a recorded colour](img/06_paletten.png)
 
 **Paletten (1)** (palettes) are stored values for quick recall, separated into
-**Farben** (colours), **Position**, **Beam**, **Effekte** (effects) and **Laser**. To
+**Farben** (colours), **Position**, **Beam**, **Effekte** (effects), **Laser** and
+**Bildschirm** (screen looks for projectors/video walls, see the output setup guide). To
 create one:
 
 1. Select fixtures and set the colour you want (here pink on the PARs).

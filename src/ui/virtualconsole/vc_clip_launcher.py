@@ -21,6 +21,13 @@ Clip) und startet nichts. Gate-Kacheln bleiben Halte-Tasten (kein Menue).
 Bei Touch-Sperre kein Menue (Finger und Rechtsklick), im Bearbeiten-Modus
 unveraendert: das Widget wird gezogen.
 
+VJ-19: optional eine **Paletten-Zeile** unter dem Raster (Eigenschaft
+„Paletten-Zeile“, Standard aus): je Bildschirm-Palette eine Taste; Tipp ruft
+sie ueber ``vc_anbindung.paletten_taste`` auf die Bildschirme/Bereiche des
+Launchers ab (Clip/Overlay auf dem Fangpunkt, „⚡ Jetzt“ zieht vor). Nie der
+Master, Farbe zieht nie den Dimmer mit. Alte Layouts ohne den Schluessel
+laden ohne Zeile.
+
 **Nur Programmer-Werte** (``vj_clip#k``/``vj_overlay#k``) — Blackout, Grand-
 Master und Bildschirm-Schwarz gewinnen immer. Die Kacheln sind die
 ``KachelKnopf`` des Visual Deck (gleiche Zeichnung, Ring, Tooltips); im
@@ -76,6 +83,8 @@ class VCClipLauncher(VCWidget):
         self.plaetze: int = 4               # Spalten je Seite
         self.seite: int = 0
         self.je_bereich: bool = True        # eine Zeile je Bereich
+        self.paletten_zeile: bool = False   # VJ-19: Zeile „Paletten:“
+        self._pal_knoepfe: list[QPushButton] = []
         self._knoepfe: list[tuple[KachelKnopf, int]] = []   # (Kachel, Zeile)
         self._zeilen: list[list[int]] = []  # Bereiche je Zeile
         self._halter: set[str] = set()
@@ -113,6 +122,23 @@ class VCClipLauncher(VCWidget):
         self._raster = QGridLayout()
         self._raster.setSpacing(4)
         lay.addLayout(self._raster, 1)
+        # VJ-19: Paletten-Zeile (nur wenn eingeschaltet sichtbar).
+        self._pal_lay = QHBoxLayout()
+        self._pal_lay.setSpacing(4)
+        self._pal_titel = QLabel("Paletten:")
+        self._pal_titel.setStyleSheet("color:#9aa4ad;")
+        self._pal_titel.setToolTip(
+            "Bildschirm-Paletten: Tippen ruft den gespeicherten Look auf die "
+            "Bildschirme/Bereiche dieses Launchers ab (nie den Master).")
+        self._pal_leer = QLabel("keine Bildschirm-Paletten")
+        self._pal_leer.setStyleSheet("color:#6e7681;")
+        self._pal_lay.addWidget(self._pal_titel)
+        self._pal_lay.addWidget(self._pal_leer)
+        self._pal_kacheln = QHBoxLayout()
+        self._pal_kacheln.setSpacing(4)
+        self._pal_lay.addLayout(self._pal_kacheln)
+        self._pal_lay.addStretch(1)
+        lay.addLayout(self._pal_lay)
         self._leer = QLabel("Kein Bildschirm im Clip-Modus — erst einen "
                             "Bildschirm mit „Clip“-Modus patchen.")
         self._leer.setWordWrap(True)
@@ -170,7 +196,17 @@ class VCClipLauncher(VCWidget):
         return (version, tuple((int(f.fid), str(getattr(f, "mode_name", "")))
                                for f in self._bildschirme()),
                 tuple(self.vj_fids), tuple(self.vj_bereiche), self.spur,
-                self.plaetze, self.seite, self.je_bereich)
+                self.plaetze, self.seite, self.je_bereich,
+                self.paletten_zeile, self._paletten_namen())
+
+    def _paletten_namen(self) -> tuple:
+        if not self.paletten_zeile:
+            return ()
+        try:
+            from src.core.vj import paletten as P
+            return tuple(p.name for p in P.liste())
+        except Exception:
+            return ()
 
     # ── Aufbau ──────────────────────────────────────────────────────────────
     def _alles_loslassen(self) -> None:
@@ -235,12 +271,50 @@ class VCClipLauncher(VCWidget):
                                    bool(self._edit_mode))
                 self._raster.addWidget(knopf, z, sp + 1)
                 self._knoepfe.append((knopf, z))
+        self._paletten_aufbauen()
         for w in (self._zurueck, self._vor, self._jetzt):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
                            bool(self._edit_mode))
         self._zurueck.setEnabled(self.seite > 0)
         self._vor.setEnabled(self.seite < self.seiten() - 1)
         self.anzeige_auffrischen()
+
+    def _paletten_aufbauen(self) -> None:
+        """VJ-19: Tasten der Paletten-Zeile neu (je Bildschirm-Palette eine)."""
+        for b in self._pal_knoepfe:
+            self._pal_kacheln.removeWidget(b)
+            b.setParent(None)
+            b.deleteLater()
+        self._pal_knoepfe = []
+        namen = self._paletten_namen()
+        for name in namen:
+            b = QPushButton(name)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            b.setStyleSheet(_KNOPF_QSS)
+            b.setToolTip(f"Bildschirm-Palette „{name}“ auf die Bereiche dieses "
+                         "Launchers abrufen (Clip/Overlay auf dem Fangpunkt).")
+            b.setAccessibleName(f"Bildschirm-Palette {name}")
+            b.clicked.connect(weak_slot(self.palette_abrufen, name))
+            b.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                           bool(self._edit_mode))
+            touch_ziel(b)
+            self._pal_kacheln.addWidget(b)
+            self._pal_knoepfe.append(b)
+        self._pal_titel.setVisible(self.paletten_zeile)
+        self._pal_leer.setVisible(self.paletten_zeile and not namen)
+
+    def paletten_knoepfe(self) -> list[QPushButton]:
+        return list(self._pal_knoepfe)
+
+    def palette_abrufen(self, name: str):
+        """Tipp in der Paletten-Zeile: Palette ``name`` auf die Bildschirme/
+        Bereiche des Launchers (``vc_anbindung.paletten_taste``). Gesperrt im
+        Bearbeiten-Modus und bei Touch-Sperre. Gibt den Bericht zurueck."""
+        if self._edit_mode or self._run_input_blocked():
+            return None
+        b = VA.paletten_taste(self._state(), name, self.vj_fids, self.vj_bereiche)
+        self.anzeige_auffrischen()
+        return b
 
     def kacheln(self) -> list[KachelKnopf]:
         return [k for k, _z in self._knoepfe]
@@ -381,7 +455,8 @@ class VCClipLauncher(VCWidget):
             self._takt.stop()
         elif self.isVisible():
             self._takt.start()
-        for w in self.kacheln() + [self._zurueck, self._vor, self._jetzt]:
+        for w in (self.kacheln() + self._pal_knoepfe
+                  + [self._zurueck, self._vor, self._jetzt]):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, bool(enabled))
 
     # ── Maus: Ziehen im Bearbeiten-Modus (VCWidget) ─────────────────────────
@@ -423,19 +498,25 @@ class VCClipLauncher(VCWidget):
         je = QCheckBox("eine Zeile je Bereich")
         je.setChecked(self.je_bereich)
         je.setToolTip("Aus: eine Zeile startet in allen gewählten Bereichen gemeinsam.")
+        pal = QCheckBox("Paletten-Zeile (Bildschirm-Paletten)")
+        pal.setChecked(self.paletten_zeile)
+        pal.setToolTip("Unter dem Raster je Bildschirm-Palette eine Taste; "
+                       "Tippen ruft sie auf diese Bildschirme/Bereiche ab.")
         form.addRow("Beschriftung:", cap)
         form.addRow("Bildschirm:", ziel)
         form.addRow("Bereiche:", bereiche)
         form.addRow("Spur:", spur)
         form.addRow("Plätze je Seite:", plaetze)
         form.addRow("", je)
+        form.addRow("", pal)
         btns = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                 | QDialogButtonBox.StandardButton.Cancel)
         btns.accepted.connect(dlg.accept)
         btns.rejected.connect(dlg.reject)
         form.addRow(btns)
         self._dialog = {"dlg": dlg, "caption": cap, "ziel": ziel, "bereiche": bereiche,
-                        "spur": spur, "plaetze": plaetze, "je_bereich": je}
+                        "spur": spur, "plaetze": plaetze, "je_bereich": je,
+                        "paletten_zeile": pal}
         if dlg.exec() == QDialog.DialogCode.Accepted:
             self._dialog_uebernehmen()
         self._dialog = None
@@ -449,6 +530,7 @@ class VCClipLauncher(VCWidget):
         self.spur = d["spur"].currentData() or "clip"
         self.plaetze = int(d["plaetze"].value())
         self.je_bereich = bool(d["je_bereich"].isChecked())
+        self.paletten_zeile = bool(d["paletten_zeile"].isChecked())
         self.seite = 0
         self.neu_aufbauen()
 
@@ -458,6 +540,9 @@ class VCClipLauncher(VCWidget):
         d.update({"vj_fids": list(self.vj_fids), "vj_bereiche": list(self.vj_bereiche),
                   "spur": self.spur, "plaetze": int(self.plaetze),
                   "seite": int(self.seite), "je_bereich": bool(self.je_bereich)})
+        if self.paletten_zeile:
+            # VJ-19: nur wenn an — Layouts ohne Zeile bleiben byte-gleich.
+            d["paletten_zeile"] = True
         return d
 
     def apply_dict(self, d: dict):
@@ -475,4 +560,5 @@ class VCClipLauncher(VCWidget):
         self.plaetze = _int("plaetze", 4, 1, 12)
         self.seite = _int("seite", 0, 0, 999)
         self.je_bereich = d.get("je_bereich", True) is not False
+        self.paletten_zeile = d.get("paletten_zeile", False) is True
         self.neu_aufbauen()

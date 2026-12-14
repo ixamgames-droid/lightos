@@ -181,7 +181,8 @@ Der offene Reiter bleibt beim Wechsel der Auswahl stehen, solange es ihn noch gi
 ![Reiter Paletten mit einer aufgezeichneten Farbe](img/06_paletten.png)
 
 **Paletten (1)** sind gespeicherte Werte zum schnellen Abrufen, getrennt nach
-**Farben**, **Position**, **Beam**, **Effekte** und **Laser**. So legst du eine an:
+**Farben**, **Position**, **Beam**, **Effekte**, **Laser** und **Bildschirm**
+(Bildschirm-Looks für Beamer/Video-Wand, siehe Anleitung „Ausgabe einrichten“). So legst du eine an:
 
 1. Geräte wählen und die gewünschte Farbe einstellen (hier Pink auf den PARs).
 2. Im Unterreiter **Farben** auf **+ Neu aufzeichnen (2)** klicken und einen Namen

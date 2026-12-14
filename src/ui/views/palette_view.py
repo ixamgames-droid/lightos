@@ -13,6 +13,12 @@ from src.ui.weak_slots import weak_slot
 #: UI-139 (Klick-Test 16.11.2026, Fund 16): Leerzustand eines Paletten-Reiters.
 LEER_TEXT = ("Noch keine Paletten.\n"
              "Gerät wählen, Wert einstellen, dann „+ Neu aufzeichnen“.")
+#: VJ-19: Leerzustand des Reiters „Bildschirm“ (Bildschirm-Paletten).
+LEER_TEXT_BILDSCHIRM = (
+    "Noch keine Bildschirm-Paletten.\n"
+    "Bildschirm wählen, im Programmer Clip/Farbe/Text einstellen, dann "
+    "„+ Neu aufzeichnen“ – oder im Programmer-Reiter „Bildschirm“ "
+    "„Als Palette speichern“.")
 #: UI-139: „+ Neu aufzeichnen“ am Finger.
 NEU_KNOPF_TOUCH = 44
 
@@ -68,6 +74,9 @@ class PaletteButton(QPushButton):
         elif p.type == PaletteType.LASER:
             bg = "#2a0a3a"
             text_color = "#e879f9"
+        elif p.type == PaletteType.SCREEN:
+            bg = "#0f2f3a"
+            text_color = "#5fd4e8"
         else:
             bg = "#2a1a4a"
             text_color = "#bc8cff"
@@ -210,6 +219,8 @@ class PalettePage(QWidget):
         if not palettes:
             if q:
                 text = (f"Keine Palette passt zu „{self._search.text().strip()}“.")
+            elif self.ptype == PaletteType.SCREEN:
+                text = LEER_TEXT_BILDSCHIRM
             else:
                 text = LEER_TEXT
             lbl = QLabel(text)
@@ -292,6 +303,11 @@ class PalettePage(QWidget):
             return
         name = self._name_pruefen(name)
         pal = Palette(name=name, type=self.ptype)
+        if self.ptype == PaletteType.SCREEN:
+            # VJ-19: gleicher Ordner wie aus Programmer-Reiter/Visual Deck.
+            from src.core.vj.paletten import ORDNER
+            pal.folder = ORDNER
+            pal.tags = ["bildschirm"]
         # aus der Auswahl aufzeichnen (None = gesamter Programmer, falls nichts gewaehlt)
         pal.record_from_programmer(self._target_fids())
         self.manager.add(pal)
@@ -312,9 +328,16 @@ class PalettePage(QWidget):
         )
         menu.addSeparator()
         menu.addAction("Löschen").triggered.connect(
-            lambda: (self.manager.remove(pal), self._refresh())
+            lambda: self._loeschen(pal)
         )
         menu.exec(btn.mapToGlobal(btn.rect().center()))
+
+    def _loeschen(self, pal: Palette):
+        """Palette aus dem Manager nehmen (Kontextmenue „Löschen“). VC-Tasten,
+        die per Namen auf sie zeigen, tun danach nichts mehr (VJ-19)."""
+        if pal in self.manager.get_by_type(PaletteType.ALL):
+            self.manager.remove(pal)      # meldet PALETTE_CHANGED selbst
+        self._refresh()
 
     def _name_pruefen(self, name: str, ausser=None) -> str:
         """UI-146 (7): doppelten Namen mit Zusatz eindeutig machen und das
@@ -401,6 +424,8 @@ class PaletteView(QWidget):
             (PaletteType.BEAM,     "Beam"),
             (PaletteType.EFFECT,   "Effekte"),
             (PaletteType.LASER,    "Laser"),
+            # VJ-19: Bildschirm-Paletten (Umbenennen/Loeschen/Anwenden).
+            (PaletteType.SCREEN,   "Bildschirm"),
         ]:
             page = PalettePage(ptype, self._manager)
             tabs.addTab(page, label)

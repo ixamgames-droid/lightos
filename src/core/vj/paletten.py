@@ -62,6 +62,10 @@ STANDARD: tuple[str, ...] = ("clip", "overlay", "inhalt", "farbe", "text", "temp
 ATTRIBUTE: frozenset = frozenset(a for t in GRUPPEN.values() for a in t)
 #: Ordner neuer Bildschirm-Paletten im ``PaletteManager``.
 ORDNER = "Bildschirm"
+#: Zusatz-Schluessel einer Mehr-Bereich-Palette: Zahl der gespeicherten
+#: Bereiche (auch leere am Ende). Kein Kanal, wird nie geschrieben. Alte
+#: Paletten ohne ihn: Zahl = hoechster ``@i`` + 1 (wie bisher).
+BEREICHE_SCHLUESSEL = "vj_bereiche"
 
 
 @dataclass
@@ -152,7 +156,14 @@ def attribute_von(gruppen) -> list[str]:
 
 
 def werte_als_palette(bereichs_werte: list[dict]) -> dict[str, int]:
-    """Bereichs-Werte -> ``Palette.values`` (gleich -> einfache Schluessel)."""
+    """Bereichs-Werte -> ``Palette.values``.
+
+    Tragen alle belegten Bereiche dieselben Werte, ist es ein Ein-Bereich-
+    Look mit einfachen Schluesseln (leere Bereiche zaehlen dann nicht — der
+    Look passt so auf jeden Bildschirm). Sonst ``attr@i`` je Bereich und
+    :data:`BEREICHE_SCHLUESSEL` = Zahl der Bereiche: ein leerer Bereich bleibt
+    ein leerer Bereich — auch am Ende der Liste — und laesst beim Anwenden
+    sein Ziel unveraendert (nie genullt)."""
     teile = [{a: int(v) for a, v in w.items() if a in ATTRIBUTE}
              for w in bereichs_werte]
     voll = [t for t in teile if t]
@@ -160,15 +171,23 @@ def werte_als_palette(bereichs_werte: list[dict]) -> dict[str, int]:
         return {}
     if all(t == voll[0] for t in voll):
         return dict(voll[0])
-    # Leere Bereiche behalten ihren Index (sonst rutschte B3 auf B2).
-    return {f"{a}@{i}": v for i, t in enumerate(teile) for a, v in t.items()}
+    # Leere Bereiche behalten ihren Index (sonst rutschte B3 auf B2) und
+    # zaehlen mit (sonst bekam ein leerer B4 beim Anwenden B1 = 4 mod 3).
+    aus = {f"{a}@{i}": v for i, t in enumerate(teile) for a, v in t.items()}
+    aus[BEREICHE_SCHLUESSEL] = len(teile)
+    return aus
 
 
 def bereichs_werte(palette) -> list[dict[str, int]]:
     """``Palette.values`` -> Werte je gespeichertem Bereich (``[{attr: v}]``)."""
     einfach: dict[str, int] = {}
     je: dict[int, dict[str, int]] = {}
-    for schl, v in (getattr(palette, "values", None) or {}).items():
+    werte = getattr(palette, "values", None) or {}
+    try:
+        anzahl = max(0, min(64, int(werte.get(BEREICHE_SCHLUESSEL, 0) or 0)))
+    except (TypeError, ValueError, AttributeError):
+        anzahl = 0
+    for schl, v in werte.items():
         attr, at, idx = str(schl).partition("@")
         if attr not in ATTRIBUTE:
             continue
@@ -180,9 +199,11 @@ def bereichs_werte(palette) -> list[dict[str, int]]:
             einfach[attr] = wert
         elif idx.isdigit():
             je.setdefault(int(idx), {})[attr] = wert
-    if je:
-        # Luecken (Bereich ohne Werte) bleiben als leerer Bereich stehen.
-        return [dict(einfach, **je.get(i, {})) for i in range(max(je) + 1)]
+    if je or anzahl > 1:
+        # Luecken (Bereich ohne Werte) bleiben als leerer Bereich stehen —
+        # mit ``vj_bereiche`` auch leere Bereiche am Ende.
+        n = max(anzahl, (max(je) + 1) if je else 0)
+        return [dict(einfach, **je.get(i, {})) for i in range(n)]
     return [einfach] if einfach else []
 
 
@@ -245,7 +266,7 @@ def anwenden(state, palette, ziele_liste=None, sofort: bool = False) -> Bericht:
     teile = bereichs_werte(palette)
     zl = list(ziele(state) if ziele_liste is None else ziele_liste)
     bericht.ziele = len(zl)
-    if not teile or not zl:
+    if not any(teile) or not zl:
         return bericht
     from src.core.programmer_verlauf import schritt
     vorhanden: dict[int, set] = {}
@@ -254,6 +275,7 @@ def anwenden(state, palette, ziele_liste=None, sofort: bool = False) -> Bericht:
             fid = int(fid)
             if fid not in vorhanden:
                 vorhanden[fid] = _schluessel_von(state, fid)
+            # Leerer gespeicherter Bereich: Ziel bleibt unveraendert.
             for attr, wert in teile[j % len(teile)].items():
                 schl = bereich_schluessel(attr, int(k))
                 # Nie der Master: ``intensity`` ist hier stets der Bereichs-

@@ -774,11 +774,19 @@ erscheint auch im Preset-Browser.
   Standard ist **ohne Dimmer**: Farbe zieht den Dimmer nie mit, der
   **Master** kommt nie in eine Palette. Gespeichert wird, was für die
   gewählten Bereiche im Programmer steht. Haben die Bereiche verschiedene
-  Werte, merkt sich die Palette jeden Bereich einzeln.
+  Werte, merkt sich die Palette jeden Bereich einzeln – auch Bereiche ohne
+  Werte: ein solcher Bereich bleibt beim Abrufen unverändert (er wird nicht
+  auf 0 gesetzt). Haben alle belegten Bereiche dieselben Werte, ist es ein
+  einfacher Look, der auf jeden Bereich passt.
 - **Abrufen:** im Reiter **Bildschirm** die Kacheln hinter **Paletten:**
   antippen – sie wirken auf die gewählten Bildschirme und Bereiche (auch auf
   einen anderen Bildschirm als beim Speichern). In der Virtuellen Konsole die
-  Tasten-Aktion **Bildschirm-Palette (VJ)**.
+  Tasten-Aktion **Bildschirm-Palette (VJ)** oder die **Paletten-Zeile** des
+  Clip-Launchers.
+- **Umbenennen und Löschen:** in der Paletten-Ansicht (Programmer → Reiter
+  **Paletten**) im Unterreiter **Bildschirm** – Rechtsklick (am Finger lange
+  drücken) auf die Kachel. Umbenennen zieht die VC-Tasten mit, nach dem
+  Löschen tun sie nichts mehr.
 - Clip und Overlay wechseln wie beim Clip-Start auf dem nächsten **Fang**
   (oder *sofort*), Farbe, Text und Tempo gelten sofort. Hat ein Bildschirm
   einen Kanal nicht (z. B. kein Clip-Modus), bleibt dieser Wert aus – die

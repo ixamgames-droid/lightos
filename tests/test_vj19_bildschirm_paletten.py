@@ -162,7 +162,7 @@ class SpeichernTest(_Basis):
         self.state.set_programmer_value(self.fid, "vj_clip", 1)
         self.state.set_programmer_value(self.fid, "vj_clip#1", 2)
         p = P.aus_programmer(self.state, "Zwei", [(self.fid, 0), (self.fid, 1)], ["clip"])
-        self.assertEqual(p.values, {"vj_clip@0": 1, "vj_clip@1": 2})
+        self.assertEqual(p.values, {"vj_clip@0": 1, "vj_clip@1": 2, "vj_bereiche": 2})
         self.assertEqual(P.bereichs_werte(p), [{"vj_clip": 1}, {"vj_clip": 2}])
         self.state.clear_programmer()
         P.anwenden(self.state, p, P.ziele(self.state, [self.fid]))
@@ -177,7 +177,7 @@ class SpeichernTest(_Basis):
         self.state.set_programmer_value(self.fid, "vj_clip#2", 2)
         z = P.ziele(self.state, [self.fid])
         p = P.aus_programmer(self.state, "Luecke", z, ["clip"])
-        self.assertEqual(p.values, {"vj_clip@0": 1, "vj_clip@2": 2})
+        self.assertEqual(p.values, {"vj_clip@0": 1, "vj_clip@2": 2, "vj_bereiche": 4})
         self.state.clear_programmer()
         P.anwenden(self.state, p, z)
         pr = self._prog()
@@ -511,7 +511,7 @@ class AnsichtTest(_Basis):
 class LauncherLangdruckTest(_Basis):
     """VJ-18-Folgearbeit: Kacheln des VC-Clip-Launchers mit echtem Finger."""
 
-    def _vc(self, plaetze=4):
+    def _vc(self, plaetze=4, **extra):
         from PySide6.QtWidgets import QMenu
         from src.ui import ziehen_scrollen as zs
         from src.ui.virtualconsole.vc_canvas import VCCanvas
@@ -527,7 +527,8 @@ class LauncherLangdruckTest(_Basis):
         self.addCleanup(destroy_widget, c)
         c.from_dict({"widgets": [
             {"type": "VCClipLauncher", "caption": "Clips", "x": 10, "y": 10,
-             "w": 560, "h": 300, "vj_bereiche": [0], "plaetze": plaetze}]})
+             "w": 560, "h": 300, "vj_bereiche": [0], "plaetze": plaetze,
+             **extra}]})
         if getattr(c, "_edit_mode", False):
             c.set_edit_mode(False)
         c.resize(800, 500)
@@ -668,6 +669,270 @@ class LauncherLangdruckTest(_Basis):
             QContextMenuEvent.Reason.Mouse, QPoint(5, 5), k.mapToGlobal(QPoint(5, 5))))
         self.assertEqual(len(menues), 1, "gesperrt: kein Menue")
         _bild(la, "launcher.png")
+
+
+class MehrBereichRestTest(_Basis):
+    """VJ-19 Rest: leere Bereiche einer Mehr-Bereich-Palette bleiben leer —
+    auch am Ende und wenn nur ein Bereich Werte hat. Leer = unveraendert
+    lassen, nie nullen."""
+
+    def _vorbelegen(self, wert=5):
+        for k in range(4):
+            self.state.set_programmer_value(
+                self.fid, "vj_clip" if k == 0 else f"vj_clip#{k}", wert)
+
+    def test_ein_belegter_bereich_bleibt_ein_look(self):
+        """Wie bisher (Programmer-Reiter): nur B1 belegt = Ein-Bereich-Look,
+        der auf jeden Bildschirm/Bereich passt."""
+        self.state.set_programmer_value(self.fid, "vj_clip", 1)
+        z = P.ziele(self.state, [self.fid])
+        p = P.aus_programmer(self.state, "NurB1", z, ["clip"])
+        self.assertEqual(p.values, {"vj_clip": 1})
+
+    def test_leerer_bereich_dazwischen_bleibt_unveraendert(self):
+        self.state.set_programmer_value(self.fid, "vj_clip", 1)
+        self.state.set_programmer_value(self.fid, "vj_clip#3", 3)
+        z = P.ziele(self.state, [self.fid])
+        p = P.aus_programmer(self.state, "B1B4", z, ["clip"])
+        self.assertEqual(P.bereichs_werte(p), [{"vj_clip": 1}, {}, {}, {"vj_clip": 3}])
+        self.state.clear_programmer()
+        self._vorbelegen(5)
+        b = P.anwenden(self.state, p, z)
+        pr = self._prog()
+        self.assertEqual((pr["vj_clip"], pr["vj_clip#1"], pr["vj_clip#2"],
+                          pr["vj_clip#3"]), (1, 5, 5, 3), "leer = unveraendert")
+        self.assertEqual((b.gesetzt, b.ausgelassen), (2, 0))
+
+    def test_leere_bereiche_am_ende(self):
+        self.state.set_programmer_value(self.fid, "vj_clip", 1)
+        self.state.set_programmer_value(self.fid, "vj_clip#1", 2)
+        z = P.ziele(self.state, [self.fid])
+        p = P.aus_programmer(self.state, "B1B2", z, ["clip"])
+        self.assertEqual(P.bereichs_werte(p), [{"vj_clip": 1}, {"vj_clip": 2}, {}, {}])
+        self.state.clear_programmer()
+        self._vorbelegen(9)
+        P.anwenden(self.state, p, z)
+        pr = self._prog()
+        self.assertEqual((pr["vj_clip"], pr["vj_clip#1"], pr["vj_clip#2"],
+                          pr["vj_clip#3"]), (1, 2, 9, 9),
+                         "B3/B4 bekamen frueher B1/B2 (j mod 2)")
+        self.state.clear_programmer()
+        P.anwenden(self.state, p, z)
+        self.assertNotIn("vj_clip#2", self._prog(), "nie genullt")
+        self.assertNotIn("vj_clip#3", self._prog())
+
+    def test_zaehler_nie_im_programmer(self):
+        p = Palette("Z", PaletteType.SCREEN,
+                    {"color_r@0": 7, "vj_bereiche": 3})
+        P.anwenden(self.state, p, P.ziele(self.state, [self.fid]))
+        pr = self._prog()
+        self.assertFalse([k for k in pr if k.startswith("vj_bereiche")], pr)
+        self.assertEqual(pr.get("color_r"), 7)
+        self.assertNotIn("color_r#1", pr)
+        self.assertEqual(pr.get("color_r#3"), 7, "Ziel 4 = Bereich 4 mod 3 = B1")
+        self.assertFalse([k for k in pr if k.startswith("intensity")],
+                         "Farbe zieht nie den Dimmer")
+
+    def test_alte_palette_ohne_zaehler(self):
+        alt = Palette("Alt", PaletteType.SCREEN, {"vj_clip@0": 1, "vj_clip@1": 2})
+        self.assertEqual(P.bereichs_werte(alt), [{"vj_clip": 1}, {"vj_clip": 2}])
+        kaputt = Palette("K", PaletteType.SCREEN, {"vj_clip": 3, "vj_bereiche": "x"})
+        self.assertEqual(P.bereichs_werte(kaputt), [{"vj_clip": 3}])
+        gleich = P.werte_als_palette([{"vj_clip": 1}, {"vj_clip": 1}])
+        self.assertEqual(gleich, {"vj_clip": 1}, "gleiche Bereiche bleiben einfach")
+
+    def test_alt_show_und_rundreise_mit_zaehler(self):
+        import tempfile
+        from src.core.show.show_file import load_show, save_show
+        with tempfile.TemporaryDirectory(prefix="lightos_vj19r_") as tmp:
+            # Alt-Show: Mehr-Bereich-Palette im alten Format (ohne Zaehler).
+            P.speichern(Palette("Alt", PaletteType.SCREEN,
+                                {"vj_clip@0": 1, "vj_clip@1": 2}))
+            alt = os.path.join(tmp, "alt.lshow")
+            save_show(alt)
+            get_palette_manager().from_dict({})
+            ok, msg = load_show(alt)
+            self.assertTrue(ok, msg)
+            self.assertEqual(P.finden("Alt").values, {"vj_clip@0": 1, "vj_clip@1": 2})
+            self.state.clear_programmer()
+            P.anwenden(self.state, P.finden("Alt"), P.ziele(self.state, [self.fid]))
+            pr = self._prog()
+            self.assertEqual((pr["vj_clip"], pr["vj_clip#1"], pr["vj_clip#2"],
+                              pr["vj_clip#3"]), (1, 2, 1, 2), "alt wie bisher")
+            # Neu: Zaehler reist mit.
+            P.speichern(Palette("Neu", PaletteType.SCREEN,
+                                {"vj_clip@0": 1, "vj_bereiche": 4}))
+            neu = os.path.join(tmp, "neu.lshow")
+            save_show(neu)
+            get_palette_manager().from_dict({})
+            ok, msg = load_show(neu)
+            self.assertTrue(ok, msg)
+            self.assertEqual(P.finden("Neu").values, {"vj_clip@0": 1, "vj_bereiche": 4})
+
+
+class PalettenReiterTest(_Basis):
+    """VJ-19 Rest: Reiter „Bildschirm“ in der Paletten-Ansicht."""
+
+    def _seite(self):
+        from src.ui.views.palette_view import PaletteView
+        v = PaletteView()
+        self.addCleanup(destroy_widget, v)
+        seite = next(s for s in v._pages if s.ptype == PaletteType.SCREEN)
+        return v, seite
+
+    def _namen(self, seite):
+        from src.ui.views.palette_view import PaletteButton
+        QApplication.processEvents()
+        return sorted(b.palette.name
+                      for b in seite._grid_widget.findChildren(PaletteButton))
+
+    def test_reiter_vorhanden_mit_leerzustand(self):
+        from PySide6.QtWidgets import QTabWidget
+        from src.ui.views.palette_view import LEER_TEXT_BILDSCHIRM
+        v, seite = self._seite()
+        tabs = v.findChild(QTabWidget)
+        namen = [tabs.tabText(i) for i in range(tabs.count())]
+        self.assertIn("Bildschirm", namen)
+        self.assertEqual(namen[:5], ["Farben", "Position", "Beam", "Effekte", "Laser"],
+                         "bestehende Reiter unveraendert")
+        self.assertEqual(seite._leer_hinweis.text(), LEER_TEXT_BILDSCHIRM)
+
+    def test_umbenennen_und_loeschen(self):
+        from PySide6.QtWidgets import QInputDialog
+        pal = P.speichern(Palette("Logo", PaletteType.SCREEN, {"vj_clip": 2},
+                                  folder=P.ORDNER))
+        laser = Palette("L", PaletteType.LASER, {"laser_pattern": 1})
+        get_palette_manager().add(laser)
+        taste = self._taste(A.VJ_PALETTE, vj_palette="Logo")
+        v, seite = self._seite()
+        self.assertEqual(self._namen(seite), ["Logo"], "nur Bildschirm-Paletten")
+        with mock.patch.object(QInputDialog, "getText", return_value=("Logo 2", True)):
+            seite._rename(pal)
+        self.assertIsNone(P.finden("Logo"))
+        self.assertIs(P.finden("Logo 2"), pal)
+        self.assertEqual(taste.vj_palette, "Logo 2", "VC-Taste zieht mit")
+        # Doppelter Name wird eindeutig gemacht.
+        P.speichern(Palette("Blau", PaletteType.SCREEN, {"color_b": 255}))
+        with mock.patch.object(QInputDialog, "getText", return_value=("Blau", True)):
+            seite._rename(pal)
+        self.assertEqual(pal.name, "Blau (2)")
+        # Loeschen: weg aus Manager und Reiter, Laser-Palette bleibt.
+        seite._loeschen(pal)
+        self.assertEqual([p.name for p in P.liste()], ["Blau"])
+        from PySide6.QtCore import QCoreApplication, QEvent
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertEqual(self._namen(seite), ["Blau"])
+        self.assertIn(laser, get_palette_manager().get_all())
+        seite._loeschen(pal)                     # zweimal: kein Fehler
+        taste._trigger(True)
+        taste._trigger(False)
+        self.assertNotIn("vj_clip", self._prog(), "Taste ohne Palette tut nichts")
+
+    def test_kachel_wendet_auf_gewaehlten_bildschirm_an(self):
+        from src.ui.views.palette_view import PaletteButton
+        P.speichern(Palette("Gruen", PaletteType.SCREEN, {"color_g": 200}))
+        v, seite = self._seite()
+        knopf = next(b for b in seite._grid_widget.findChildren(PaletteButton)
+                     if b.palette.name == "Gruen")
+        from src.ui import ziehen_scrollen as zs
+        self.assertTrue(zs.lang_druck_menue_moeglich(knopf),
+                        "am Finger: Langdruck oeffnet Umbenennen/Loeschen")
+        with mock.patch.object(seite, "_target_fids", return_value=[self.fid]):
+            seite._apply(knopf.palette)
+        pr = self._prog()
+        self.assertEqual((pr.get("color_g"), pr.get("color_g#3")), (200, 200))
+        self.assertFalse([k for k in pr if k.startswith("intensity")])
+
+    def test_neu_aufzeichnen_im_bildschirm_ordner(self):
+        from PySide6.QtWidgets import QInputDialog
+        self._look_b1()
+        v, seite = self._seite()
+        with mock.patch.object(QInputDialog, "getText", return_value=("Neu", True)), \
+                mock.patch.object(seite, "_target_fids", return_value=[self.fid]), \
+                mock.patch.object(seite, "_nur_weiss", return_value=False):
+            seite._record_new()
+        p = P.finden("Neu")
+        self.assertIsNotNone(p)
+        self.assertEqual(p.folder, P.ORDNER)
+        self.assertNotIn("intensity", p.values, "nie Master, Standard ohne Dimmer")
+
+
+class LauncherPalettenZeileTest(LauncherLangdruckTest):
+    """VJ-19 Rest: Paletten-Zeile im VC-Clip-Launcher."""
+
+    # Die geerbten Langdruck-Tests laufen hier nicht doppelt.
+    test_langdruck_oeffnet_bearbeiten_ohne_start = None
+    test_kurzer_tipp_startet = None
+    test_gate_halten_bleibt_gate = None
+    test_touch_sperre_und_bearbeiten_modus_ohne_menue = None
+    test_kiosk_ohne_menue = None
+    test_rechtsklick_maus = None
+
+    def setUp(self):
+        super().setUp()
+        P.speichern(Palette("Rotstich", PaletteType.SCREEN,
+                            {"color_r": 7, "vj_clip": 2}))
+
+    def test_aus_per_standard_und_alte_layouts(self):
+        c, la, _m = self._vc()
+        self.assertFalse(la.paletten_zeile)
+        self.assertEqual(la.paletten_knoepfe(), [])
+        self.assertNotIn("paletten_zeile", la.to_dict(), "byte-gleich ohne Zeile")
+        la.paletten_zeile = True
+        self.assertTrue(la.to_dict()["paletten_zeile"])
+
+    def test_finger_tipp_ruft_anwenden(self):
+        c, la, _m = self._vc(paletten_zeile=True)
+        knoepfe = la.paletten_knoepfe()
+        self.assertEqual([b.text() for b in knoepfe], ["Rotstich"])
+        aufrufe = []
+        orig = P.anwenden
+
+        def zaehlen(*a, **kw):
+            aufrufe.append(a)
+            return orig(*a, **kw)
+        with mock.patch.object(P, "anwenden", side_effect=zaehlen):
+            self._finger(knoepfe[0], 0.05)
+            self.assertTrue(_warte_bis(lambda: bool(aufrufe)))
+        self.assertEqual(aufrufe[0][1].name, "Rotstich")
+        self.assertEqual(aufrufe[0][2], [(self.fid, 0)], "nur Bereiche des Launchers")
+        pr = self._prog()
+        self.assertEqual((pr.get("color_r"), pr.get("vj_clip")), (7, 2))
+        self.assertNotIn("color_r#1", pr)
+        self.assertFalse([k for k in pr if k.startswith("intensity")])
+
+    def test_maus_klick_und_sperren(self):
+        from PySide6.QtCore import Qt
+        from src.ui.virtualconsole.vc_widget import VCWidget
+        c, la, _m = self._vc(paletten_zeile=True)
+        b = la.paletten_knoepfe()[0]
+        QTest.mouseClick(b, Qt.MouseButton.LeftButton)
+        self.assertEqual(self._prog().get("color_r"), 7)
+        self.state.clear_programmer()
+        alt = VCWidget.input_locked
+        VCWidget.input_locked = True
+        try:
+            self.assertIsNone(la.palette_abrufen("Rotstich"))
+        finally:
+            VCWidget.input_locked = alt
+        la.set_edit_mode(True)
+        self.assertIsNone(la.palette_abrufen("Rotstich"))
+        self.assertTrue(b.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        la.set_edit_mode(False)
+        self.assertNotIn("color_r", self._prog())
+        self.assertIsNone(la.palette_abrufen("gibt es nicht"))
+
+    def test_neue_palette_erscheint_und_touch_groesse(self):
+        from src.ui.vj import live_deck
+        c, la, _m = self._vc(paletten_zeile=True)
+        P.speichern(Palette("Blau", PaletteType.SCREEN, {"color_b": 255}))
+        self.assertTrue(_warte_bis(lambda: len(la.paletten_knoepfe()) == 2))
+        with mock.patch.object(live_deck, "_touch", return_value=True):
+            la.neu_aufbauen()
+        for b in la.paletten_knoepfe():
+            self.assertGreaterEqual(b.minimumHeight(), 44)
+            self.assertGreaterEqual(b.minimumWidth(), 44)
+        _bild(la, "launcher_paletten_zeile.png")
 
 
 if __name__ == "__main__":

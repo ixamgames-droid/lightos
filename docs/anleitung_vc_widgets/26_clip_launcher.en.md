@@ -19,7 +19,9 @@ In **edit mode** nothing starts; dragging moves and resizes the element. **Touch
 
 ## Settings
 
-Double-click in edit mode: caption, **screen** (all or one), **areas** (e.g. `1, 3`, empty = all), **track** (clip or overlay), **slots per page** (1–12), **one row per area** (off: one shared row for all chosen areas).
+Double-click in edit mode: caption, **screen** (all or one), **areas** (e.g. `1, 3`, empty = all), **track** (clip or overlay), **slots per page** (1–12), **one row per area** (off: one shared row for all chosen areas), **Paletten-Zeile** (palette row, default off).
+
+**Palette row:** below the grid a row **Paletten:** with one button per screen palette. Tapping recalls the palette on this launcher's screens and areas – clip and overlay change on the next snap point (**⚡ Now** pulls it forward), the other values apply immediately. Programmer values only, never the master; colour never pulls the dimmer. New or renamed palettes appear by themselves. In edit mode and with touch lock the row does nothing.
 
 ## VJ buttons, faders, MIDI
 
@@ -27,4 +29,4 @@ Button actions: *Start clip (VJ)*, *Start look (VJ)*, *⚡ Now (VJ)*, *Screen wh
 
 ## Saving
 
-Screen, areas, track, slots, page and row mode are stored in the show layout. Older shows without a clip launcher load unchanged.
+Screen, areas, track, slots, page, row mode and the palette row are stored in the show layout. Older shows without a clip launcher load unchanged.

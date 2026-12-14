@@ -142,7 +142,7 @@ def _bildschirm() -> dict:
         "vc": {"api": "src.core.vj.vc_anbindung (clip_taste, look_taste, "
                       "jetzt_taste, weiss_taste, stotter_taste, loslassen)",
                "widget": "VCClipLauncher (Bereiche × Plaetze, Countdown-Ring, "
-                         "Toggle/Gate, Seiten)",
+                         "Toggle/Gate, Seiten, Paletten-Zeile VJ-19)",
                "tasten": ["VjClip", "VjLook", "VjJetzt", "VjWeiss", "VjStotter",
                           "VjPalette"],
                "fader": "VCSlider Programmer + Gruppe: intensity (Master), "

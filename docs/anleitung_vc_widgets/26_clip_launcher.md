@@ -29,6 +29,9 @@ Doppelklick im Bearbeiten-Modus öffnet „Clip-Launcher“:
 | **Spur** | Clip oder Overlay (welche Clips der Bank als Kacheln erscheinen) |
 | **Plätze je Seite** | Spalten des Rasters (1–12) |
 | **eine Zeile je Bereich** | aus: eine einzige Zeile startet in allen gewählten Bereichen gemeinsam |
+| **Paletten-Zeile** | an: unter dem Raster eine Zeile **Paletten:** mit je einer Taste pro Bildschirm-Palette (Standard aus) |
+
+**Paletten-Zeile:** Antippen einer Taste ruft die Bildschirm-Palette auf die Bildschirme und Bereiche dieses Launchers ab – Clip und Overlay wechseln auf dem nächsten Fang (**⚡ Jetzt** zieht vor), die übrigen Werte gelten sofort. Nur Programmer-Werte, nie der Master; Farbe zieht den Dimmer nicht mit. Neue oder umbenannte Paletten erscheinen von selbst. Im Bearbeiten-Modus und bei Touch-Sperre wirkt die Zeile nicht.
 
 ## VJ-Tasten, Fader, MIDI
 
