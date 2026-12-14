@@ -5,8 +5,8 @@
 # (instabil, kein 3D) - x64-Python nehmen (XPLAT-51).
 
 # ── GUI ─────────────────────────────────────────────────────────────────────
-PySide6>=6.7.0           # Qt6 - ARM64 wheels ab 6.6
-PySide6-Addons>=6.7.0    # WebEngine fuer 3D-Visualizer
+PySide6==6.12.1          # Qt6 - ARM64 wheels ab 6.6; PROC-29: fest, wie CI und lokal
+PySide6-Addons==6.12.1   # WebEngine fuer 3D-Visualizer (PROC-29: fest)
 
 # ── DMX-Ausgabe ─────────────────────────────────────────────────────────────
 pyserial>=3.5            # Enttec Pro USB (pure Python)
@@ -26,7 +26,7 @@ libusb-package>=1.0.26 ; sys_platform == "win32" and platform_machine != "ARM64"
 #    Linux: Paket libusb-1.0-0). Siehe INSTALL.md.
 
 # ── Datenbank ───────────────────────────────────────────────────────────────
-SQLAlchemy>=2.0.0        # Fixture-DB (pure Python)
+SQLAlchemy==2.1.10       # Fixture-DB (pure Python; PROC-29: fest)
 
 # ── Numerik / Audio-Analyse ─────────────────────────────────────────────────
 numpy>=1.26.0            # DMX-Fade, Beat-Detection FFT

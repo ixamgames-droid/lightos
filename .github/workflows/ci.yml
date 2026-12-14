@@ -26,7 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     # PROC-26: 45 -> 60 min. Die Suite brauchte im Oktober 26-45 min; am 27.10.
     # wurde ein komplett gruener Lauf (1124/1124 Segmente) nach 45 min abgebrochen.
-    timeout-minutes: 60
+    # PROC-29: 60 -> 90 min. Im Dezember ~54 min Suite; am 08.12. zwei Laeufe
+    # (1371/1372 Segmente gruen) am 60-min-Limit abgebrochen. Kuerzer machen:
+    # PROC-28 (WebEngine-Spur uebernimmt nach Ende normale Dateien).
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
