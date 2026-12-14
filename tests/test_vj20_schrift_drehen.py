@@ -411,5 +411,44 @@ class LeistungTest(unittest.TestCase):
         self.assertLess((time.perf_counter() - t) / 10, 0.025)
 
 
+class FreezeTest(unittest.TestCase):
+    """Nachbesserung nach Pruefung: Im Freeze ruft der Renderer den
+    Compositor nicht. „frei“ drehende Schrift darf danach nicht um die
+    verpasste Zeit (bis 1 s = 120° bei 20 U/min) springen."""
+
+    def test_frei_haelt_im_freeze(self):
+        from tests.test_vj1_renderer import _hell, _Om, _Takt, _Uhr, _Universum
+        from tests.test_vj1_renderer import _plan as _rplan
+        from src.core.vj.ausgabe import VjAusgabe
+        from src.core.vj.kanaele import bereich_schluessel
+        om, uni, uhr, takt = _Om(), _Universum(), _Uhr(), _Takt()
+        a = VjAusgabe(om=om, universen={32: uni}, takt=takt, uhr=uhr)
+        self.addCleanup(a.beenden)
+        plan = _rplan(z=1, s=1)
+        a.aktualisieren([], plaene={1: plan})
+        _hell(uni, plan)
+        idx = dict(plan.layout)
+        uni.puffer[plan.lo + idx[bereich_schluessel("vj_textart", 0)]] = \
+            _art("dreh_z_frei")
+        uni.puffer[plan.lo + idx[bereich_schluessel("vj_tempo", 0)]] = 128
+        r = a.renderer(1)
+        r.bild_rechnen()
+        uhr.t += 0.1
+        r.bild_rechnen()
+        z = r._compositor._bereiche[0]
+        vorher = z.uhr
+        self.assertAlmostEqual(vorher, 0.1, places=6)
+        takt.modus = "freeze"
+        for _ in range(5):
+            uhr.t += 0.5
+            r.bild_rechnen()
+        takt.modus = "bus"
+        r.bild_rechnen()                          # erstes Bild danach: kein Sprung
+        self.assertAlmostEqual(z.uhr, vorher, places=6)
+        uhr.t += 0.1
+        r.bild_rechnen()
+        self.assertAlmostEqual(z.uhr, vorher + 0.1, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()

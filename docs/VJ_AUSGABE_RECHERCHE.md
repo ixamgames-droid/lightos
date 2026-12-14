@@ -264,6 +264,17 @@ selben Lauf bei 640 x 360 im Median bei 9,5 ms (fest) bzw. 10,7–14,6 ms
 Nicht gemessen: Windows (B/D) und der 44-Hz-Takt mit drehendem Text in der
 echten App.
 
+**Nachpruefung 14.12.2026 (A, Load ~6):** nur `text_gedreht`, Median / Max
+in ms, Maske 400 x 60: 960 x 540 Drehen Z 4,3 / 14,9, Kippen X 3,3 / 8,6,
+Drehtuer Y 3,1 / 6,5, Taumeln 0,35 / 1,2; ein 240 x 135-Bereich (4x4) je
+0,2–0,3. Compositor 960 x 540 4x4, alle 16 Bereiche drehen, ungebremst in
+einem Thread: Z 45 Bilder/s, Y 53, X+Y 63 (fest 79). Ein 44-Hz-Takt im
+Haupt-Thread daneben: Verspaetung p99 1,1–2,7 ms, Max 5,6 ms (fest 2,1) —
+der Takt bleibt im Raster. Seit der Nachpruefung rechnet `passung` fuer
+X und Y die drehende Ausdehnung genau (hoechstens 1/sqrt(1-1/16) ≈ 1,03
+statt 4/3): langer Text in der Drehtuer Y wird rund 29 % groesser, ohne
+den Rand zu beruehren. Freeze haelt auch „frei“ (kein Sprung danach).
+
 ### Video dekodieren (VJ-6)
 
 Linux x64 (A), 08.12.2026, 4 Kerne, PyAV 18.1, Testvideo 1920 x 1080,

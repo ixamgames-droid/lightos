@@ -345,6 +345,12 @@ class Compositor:
                 "overlay_wartet": (u_ziel, u_fang) if u_fang is not None else None,
                 "clip_start": z.haupt.start}
 
+    def uhr_anhalten(self) -> None:
+        """VJ-20: das naechste Bild zaehlt keine Uhr-Zeit (Freeze haelt das
+        Bild, ohne den Compositor zu rufen; „frei“ soll danach nicht springen).
+        Nur aus dem Render-Thread rufen."""
+        self._zeit = None
+
     def _merken(self, z: _Bereich, w: BereichWerte, dunkel: bool) -> None:
         for name, wert in (("inhalt", w.inhalt), ("tempo", w.tempo),
                            ("text", w.text), ("textart", w.textart),

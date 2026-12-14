@@ -207,10 +207,14 @@ def passung(achsen: str, tb: float, th: float, b: int, h: int) -> float:
         r = math.hypot(w2, h2)
         return min(1.0, rb / r, rh / r)
     k = KAMERA / (KAMERA - 1.0)               # groesste Vergroesserung
-    if achsen == "x":                          # Breite waechst vorne, Hoehe <= h2*k
-        return min(1.0, rb / (w2 * k), rh / (h2 * k))
-    if achsen == "y":
-        return min(1.0, rb / (w2 * k), rh / (h2 * k))
+    # Die drehende Ausdehnung selbst waechst nur um cos/(1 - sin/K), hoechstens
+    # 1/sqrt(1 - 1/K^2) (bei sin = 1/K) — ~3 % statt 33 % (Nachbesserung:
+    # die Drehtuer Y zeigt langen Text so rund 29 % groesser).
+    q = 1.0 / math.sqrt(1.0 - 1.0 / (KAMERA * KAMERA))
+    if achsen == "x":                          # Breite waechst vorne, Hoehe <= h2*q
+        return min(1.0, rb / (w2 * k), rh / (h2 * q))
+    if achsen == "y":                          # Hoehe waechst vorne, Breite <= w2*q
+        return min(1.0, rb / (w2 * q), rh / (h2 * k))
     r = math.hypot(w2, h2) * k
     return min(1.0, rb / r, rh / r)
 
