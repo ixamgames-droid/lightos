@@ -375,6 +375,10 @@ class BildschirmAngaben:
     #: Standard „Takt“ = naechste Eins) und Ueberblendung in Beats (0 = hart).
     fang: str = "takt"
     ueberblend_beats: float = 0.0
+    #: VJ-12: eigener Ausgabeprozess — "" = Standard
+    #: (:data:`PROZESS_STANDARD`), "an" oder "aus". Leer wird nicht
+    #: gespeichert (alte Shows und alte Versionen sehen keinen Unterschied).
+    prozess: str = ""
     #: VJ-17: Ausgabeart — "monitor" (Vollbildfenster, VJ-1e) oder "web"
     #: (Browser-Geraet ueber den Webserver, Seite /bildschirm/<fid>).
     ausgabe: str = AUSGABE_MONITOR
@@ -409,6 +413,7 @@ class BildschirmAngaben:
             weiss_grenze=int(round(zahl(self.weiss_grenze, 100, 0, 100))),
             fang=fang_schluessel(self.fang),
             ueberblend_beats=zahl(self.ueberblend_beats, 0.0, 0.0, 32.0),
+            prozess=prozess_schluessel(self.prozess),
             ausgabe=(AUSGABE_WEB if str(self.ausgabe or "").strip().lower()
                      == AUSGABE_WEB else AUSGABE_MONITOR),
             web_fps=int(round(zahl(self.web_fps, WEB_FPS_STANDARD, 1, WEB_FPS_MAX))),
@@ -428,6 +433,8 @@ class BildschirmAngaben:
             "render_h": n.render_h, "texte": n.texte, "schrift": n.schrift,
             "textfarbe": n.textfarbe, "weiss_grenze": n.weiss_grenze,
             "fang": n.fang, "ueberblend_beats": n.ueberblend_beats}
+        if n.prozess:
+            d["prozess"] = n.prozess
         # VJ-17: die Web-Angaben nur, wenn sie vom Standard abweichen — ein
         # Monitor-Bildschirm einer alten Show schreibt sich byte-gleich zurueck.
         if n.ausgabe != AUSGABE_MONITOR:
@@ -439,6 +446,27 @@ class BildschirmAngaben:
         if n.web_vorlauf_ms:
             d["web_vorlauf_ms"] = n.web_vorlauf_ms
         return json.dumps(d, ensure_ascii=False, sort_keys=True)
+
+    def eigener_prozess(self) -> bool:
+        """VJ-12: laeuft dieser Bildschirm im eigenen Ausgabeprozess?
+        Ein Web-Bildschirm (VJ-17) nie — er hat kein Fenster, sein Bild
+        rendert der Sender in der App."""
+        if self.ist_web:
+            return False
+        p = prozess_schluessel(self.prozess)
+        return PROZESS_STANDARD if not p else p == "an"
+
+
+#: VJ-12: Standard fuer „eigener Ausgabeprozess“ (Angabe leer). Bewusst AUS,
+#: bis das Vollbild im Kindprozess an einem echten Beamer und unter Windows
+#: geprueft ist (Backlog VJ-12, „Offen“). Je Bildschirm umschaltbar.
+PROZESS_STANDARD = False
+
+
+def prozess_schluessel(wert) -> str:
+    """"an" | "aus" | "" (Standard)."""
+    s = str(wert or "").strip().lower()
+    return s if s in ("an", "aus") else ""
 
 
 def fang_schluessel(wert) -> str:
@@ -460,7 +488,7 @@ def angaben_aus_json(text) -> BildschirmAngaben:
     a = BildschirmAngaben()
     for k in ("monitor", "breite_m", "hoehe_m", "render_b", "render_h",
               "texte", "schrift", "textfarbe", "weiss_grenze",
-              "fang", "ueberblend_beats", "ausgabe", "web_fps",
+              "fang", "ueberblend_beats", "prozess", "ausgabe", "web_fps",
               "web_qualitaet", "web_vorlauf_ms"):
         if k in d:
             setattr(a, k, d[k])

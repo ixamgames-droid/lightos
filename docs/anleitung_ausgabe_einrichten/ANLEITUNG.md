@@ -700,6 +700,24 @@ Bildschirm-Paletten und der VC wie jeder andere Wert:
 - Master, Bereichs-Dimmer, Weiß-Grenze, **BLACKOUT** und **Bildschirm
   schwarz** wirken wie bei jedem anderen Text.
 
+#### Eigener Prozess je Bildschirm
+
+Rechts in der Zeile schaltet **eigener Prozess** die Ausgabe dieses
+Bildschirms in einen eigenen Programmteil (Prozess). Dort wird das Bild
+gerechnet und im Vollbild gezeigt. Hängt dieser Teil oder stürzt er ab, läuft
+das Licht ungestört weiter. LightOS startet ihn von selbst neu, und das Bild
+ist nach unter 2 Sekunden wieder da. Eine laufende Ausgabe wechselt sofort.
+
+- **Zustand** zeigt „Eigener Prozess – antwortet“. Antwortet er nicht, steht
+  dort „antwortet NICHT (Neustart)“, und die Statusleiste meldet es.
+- Startet der Prozess dreimal hintereinander nicht, zeigt LightOS die Ausgabe
+  wie bisher im Fenster der App und meldet das in der Statusleiste.
+- Schwarz, **BLACKOUT**, Master und Weiß-Grenze wirken genauso wie ohne
+  eigenen Prozess.
+- Ab Werk ist der Schalter **aus**. Er wird erst eingeschaltet, wenn der Weg an
+  einem echten Beamer und unter Windows geprüft ist. Vor dem ersten echten
+  Einsatz am Beamer einschalten und einmal ausprobieren.
+
 ### Bildschirm schwarz
 
 - **BLACKOUT** macht auch alle Bildschirme schwarz.
