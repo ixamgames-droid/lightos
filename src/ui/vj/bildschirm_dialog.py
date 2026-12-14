@@ -177,15 +177,26 @@ class BildschirmDialog(QDialog):
             texte = QPushButton("Texte…")
             texte.setToolTip("Die 16 Textplätze dieses Bildschirms bearbeiten.")
             texte.clicked.connect(lambda _=False, f=fid: self._texte(f))
+            prozess = QCheckBox("eigener Prozess")
+            prozess.setChecked(a.eigener_prozess())
+            prozess.setToolTip(
+                "Rendern und Vollbild dieses Bildschirms in einem eigenen "
+                "Programmteil (Prozess): hängt oder stürzt er ab, läuft das "
+                "Licht ungestört weiter und das Bild ist nach unter 2 s "
+                "zurück. Aus = wie bisher im Fenster der App.")
+            # VJ-17: ein Web-Bildschirm laeuft nie im eigenen Prozess.
+            prozess.setEnabled(not a.ist_web)
+            prozess.toggled.connect(lambda ein, f=fid: self._prozess_gesetzt(f, ein))
             web = QPushButton("Web…")
             web.setToolTip("Web-Bildschirm koppeln (QR-Code, Adresse), Bildrate, "
                            "Qualität und Takt-Vorlauf einstellen.")
             web.setEnabled(a.ist_web)
             web.clicked.connect(lambda _=False, f=fid: self._web(f))
-            for spalte, w in enumerate((name, combo, an, grenze, zustand, texte, web)):
+            for spalte, w in enumerate((name, combo, an, grenze, zustand, texte, prozess, web)):
                 self._raster.addWidget(w, zeile, spalte)
             self._zeilen[fid] = {"combo": combo, "an": an, "grenze": grenze,
-                                 "zustand": zustand, "texte": texte, "web": web}
+                                 "zustand": zustand, "texte": texte,
+                                 "prozess": prozess, "web": web}
         self._warnung_auffrischen()
         self._touch_groessen(self)
         if self._fokus_fid in self._zeilen:
@@ -265,10 +276,20 @@ class BildschirmDialog(QDialog):
         z = self._zeilen.get(int(fid))
         if z is not None:
             z["web"].setEnabled(name == WEB_WAHL)
+            # VJ-12/VJ-17: der eigene Prozess gilt nur fuer Monitor-Ausgaben.
+            z["prozess"].setEnabled(name != WEB_WAHL)
         if self._steuerung is not None:
             self._steuerung.patch_abgleichen()
         self._status_auffrischen()
         self._warnung_auffrischen()
+
+    def _prozess_gesetzt(self, fid: int, ein: bool) -> None:
+        """VJ-12: eigener Ausgabeprozess an/aus; eine laufende Ausgabe
+        wechselt sofort den Weg."""
+        self._speichern(fid, prozess="an" if ein else "aus")
+        if self._steuerung is not None:
+            self._steuerung.patch_abgleichen()
+        self._status_auffrischen()
 
     def _grenze_gesetzt(self, fid: int, wert: int) -> None:
         self._speichern(fid, weiss_grenze=int(wert))

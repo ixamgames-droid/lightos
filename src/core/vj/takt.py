@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 import threading
+from dataclasses import dataclass
 from typing import Callable
 
 from src.core.engine import show_zeit
@@ -69,6 +70,69 @@ def naechster_fang(beat: float, raster_beats: float) -> float:
         return b
     n = math.ceil(b / r - FANG_EPS)
     return n * r
+
+
+def hochrechnen(beat: float, t: float, bpm: float, jetzt: float) -> float:
+    """VJ-12: Beat-Position ab dem Anker ``(beat, t)`` mit ``bpm`` bis
+    ``jetzt`` hochrechnen — die EINE Formel fuer den Hauptprozess
+    (:class:`Takt`) und den Ausgabeprozess (:class:`AnkerTakt`)."""
+    return float(beat) + max(0.0, float(jetzt) - float(t)) * float(bpm) / 60.0
+
+
+@dataclass(frozen=True)
+class Anker:
+    """VJ-12: Beat-Anker fuer den Ausgabeprozess — Position ``beat`` zur Zeit
+    ``t`` (Show-Uhr, in der App ``time.perf_counter``: prozessuebergreifend
+    dieselbe Uhr), Tempo ``bpm`` (0 im Freeze) und ``modus`` des Takts."""
+    beat: float
+    t: float
+    bpm: float
+    modus: str = "bus"
+
+
+class AnkerTakt:
+    """VJ-12: Takt im Ausgabeprozess. Bekommt je Paket einen :class:`Anker`
+    und rechnet dazwischen mit :func:`hochrechnen` selbst hoch. Wie
+    :class:`Takt`: nie rueckwaerts, im Freeze steht er."""
+
+    def __init__(self, uhr: Callable[[], float] | None = None):
+        import time as _time
+        self._uhr = uhr or _time.perf_counter
+        self._lock = threading.Lock()
+        self._anker: Anker | None = None
+        self._pos: float | None = None
+
+    def setzen(self, anker: Anker | None) -> None:
+        if anker is None:
+            return
+        with self._lock:
+            self._anker = anker
+
+    @property
+    def modus(self) -> str:
+        a = self._anker
+        return a.modus if a is not None else "start"
+
+    @property
+    def bpm(self) -> float:
+        a = self._anker
+        return float(a.bpm) if a is not None else 0.0
+
+    def position(self) -> float:
+        jetzt = self._uhr()
+        with self._lock:
+            a = self._anker
+            if a is None:
+                return self._pos or 0.0
+            p = hochrechnen(a.beat, a.t, a.bpm, jetzt)
+            if self._pos is not None:
+                p = max(self._pos, p)
+            self._pos = p
+            return p
+
+    def phase(self) -> float:
+        p = self.position()
+        return p - math.floor(p)
 
 
 def tempo_faktor(wert) -> float:
@@ -146,10 +210,10 @@ class Takt:
             if bpm > 0 and t_adv is not None:
                 seit = jetzt - t_adv
                 if -1e-9 <= seit <= FREILAUF_NACH:
-                    ziel = bus.position() + max(0.0, seit) * bpm / 60.0
+                    ziel = hochrechnen(bus.position(), t_adv, bpm, jetzt)
         if ziel is None:                                   # Freilauf
             fb = bpm if bpm > 0 else self.freilauf_bpm
-            pos = (letzte or 0.0) + dt * fb / 60.0
+            pos = hochrechnen(letzte or 0.0, jetzt - dt, fb, jetzt)
             self._pos, self._t, self._bpm, self.modus = pos, jetzt, fb, "freilauf"
             return pos
         if letzte is None:
@@ -165,6 +229,14 @@ class Takt:
             pos = max(letzte, pos)
         self._pos, self._t, self._bpm, self.modus = pos, jetzt, bpm, "bus"
         return pos
+
+    def anker(self) -> Anker:
+        """VJ-12: aktuelle Position als :class:`Anker` fuer den
+        Ausgabeprozess (rechnet die Position jetzt neu)."""
+        jetzt = self._jetzt()
+        with self._lock:
+            pos = self._position(jetzt)
+            return Anker(pos, self._t, self._bpm, self.modus)
 
     def phase(self) -> float:
         """Bruchteil im aktuellen Beat [0, 1)."""

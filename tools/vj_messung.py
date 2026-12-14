@@ -11,12 +11,18 @@ Anzeige per QPainter) traegt — bevor Fenster und Renderer gebaut werden:
 * **jitter**  Takt-Treue einer 44-Hz-Schleife (wie der DMX-Ausgabe-Thread:
               Schlaf bis zur Deadline) ohne und mit laufendem Render-Thread
               (Tunnel, 30 fps). Gemessen wird die Verspaetung je Takt.
+* **prozess** (VJ-12, ``--nur prozess``) Takt-Treue der 44-Hz-Schleife mit
+              1 und 3 Bildschirmen (``--prozesse 1,3``) — einmal als Render-
+              Threads im selben Prozess (Thread-Weg), einmal als eigene
+              Ausgabeprozesse (``src/core/vj/ausgabeprozess``, Tunnel
+              640x360, immer offscreen) samt Sende-Threads im Hauptprozess.
 * **anzeige** (nur mit ``--anzeigen``) Zeichenzeit von ``drawImage`` in einem
               Qt-Fenster, das die gerenderten Bilder zeigt.
 
     python tools/vj_messung.py                       # render + jitter, Tabelle
     python tools/vj_messung.py --dauer 5 --json m.json
     python tools/vj_messung.py --anzeigen            # Fenster 640x360
+    python tools/vj_messung.py --nur prozess --prozesse 1,3 --dauer 10
     LIGHTOS_ECHTE_AUSGABE=1 python tools/vj_messung.py --anzeigen --vollbild
         (Windows: venv/Scripts/python.exe, Linux/macOS: ./venv/bin/python)
 
@@ -194,6 +200,84 @@ def messe_jitter(dauer: float, groessen=None) -> list[dict]:
     return zeilen
 
 
+class _MehrLast:
+    """Mehrere Render-Threads als eine Last fuer :func:`messe_takt`."""
+
+    def __init__(self, n: int, b: int, h: int):
+        self.lasten = [_RenderLast(b, h) for _ in range(n)]
+
+    def start(self):
+        for t in self.lasten:
+            t.start()
+
+    @property
+    def halt(self):
+        return self
+
+    def set(self):
+        for t in self.lasten:
+            t.halt.set()
+
+    def join(self, frist=2.0):
+        for t in self.lasten:
+            t.join(frist)
+
+    @property
+    def bilder(self):
+        return sum(t.bilder for t in self.lasten) / max(1, len(self.lasten))
+
+
+def _prozess_plan(fid: int, b: int, h: int):
+    from types import SimpleNamespace
+
+    from src.core.vj import bildschirm_profil as BP
+    from src.core.vj.kanaele import Plan, attr_layout, bereich_schluessel
+    chans = [SimpleNamespace(**c) for c in BP.kanaele(1, 1)]
+    lay, lo, _ = attr_layout(1, chans)
+    plan = Plan(fid=fid, universum=32, zeilen=1, spalten=1, layout=lay, lo=lo,
+                breite=b, hoehe=h, texte=("",) * BP.TEXT_PLAETZE)
+    puffer = bytearray(512)
+    idx = dict(lay)
+    for a in ("intensity", "color_r", "color_g", "color_b"):
+        puffer[lo + idx[bereich_schluessel(a, 0)]] = 255
+    puffer[lo + idx["intensity"]] = 255
+    puffer[lo + idx[bereich_schluessel("vj_inhalt", 0)]] = \
+        katalog.dmx_bereich(katalog.nach_schluessel("tunnel").id)[0]
+    return plan, bytes(puffer)
+
+
+def messe_prozess(dauer: float, anzahlen=(1, 3), b: int = 640, h: int = 360) -> list[dict]:
+    """VJ-12: 44-Hz-Takt mit n Bildschirmen als Threads bzw. Prozessen."""
+    from src.core.vj.ausgabeprozess import BildschirmProzess
+    from src.core.vj.takt import Takt
+    zeilen = [{"last": "ohne Renderer", **messe_takt(dauer)}]
+    for n in anzahlen:
+        zeilen.append({"last": f"Thread-Weg: {n} x Tunnel {b}x{h}",
+                       **messe_takt(dauer, _MehrLast(n, b, h))})
+        takt = Takt(ist_eingefroren=lambda: False)
+        prozesse = []
+        try:
+            for i in range(n):
+                plan, frame = _prozess_plan(i + 1, b, h)
+                p = BildschirmProzess(plan, quelle=lambda _pl, f=frame: (f, False, 1.0),
+                                      takt=takt, offscreen=True)
+                p.starten()
+                prozesse.append(p)
+            bereit = all(p.warten_bis_bereit(20) for p in prozesse)
+            z0 = [p._lauf.zaehler if p._lauf else 0 for p in prozesse]
+            erg = messe_takt(dauer)
+            z1 = [p._lauf.zaehler if p._lauf else 0 for p in prozesse]
+            erg["render_fps"] = round(sum(b1 - a1 for a1, b1 in zip(z0, z1))
+                                      / max(1, n) / max(1e-6, dauer), 1)
+            erg["bereit"] = bereit
+            erg["neustarts"] = sum(p.neustarts for p in prozesse)
+        finally:
+            for p in prozesse:
+                p.beenden()
+        zeilen.append({"last": f"Prozess-Weg: {n} x Tunnel {b}x{h}", **erg})
+    return zeilen
+
+
 # ── Anzeige (Qt) ───────────────────────────────────────────────────────────
 
 def erzeuge_fenster(b: int, h: int, vollbild_gewuenscht: bool):
@@ -271,7 +355,7 @@ def als_tabelle(daten: dict) -> str:
                  f"{r['p95_ms']:.2f} | {r['max_ms']:.2f} |")
     z += ["", "| 44-Hz-Takt | Verspaetung Median ms | p99 ms | max ms | Render-fps |",
           "|---|---|---|---|---|"]
-    for r in daten.get("jitter", []):
+    for r in daten.get("jitter", []) + daten.get("prozess", []):
         z.append(f"| {r['last']} | {r['median_ms']:.2f} | {r['p99_ms']:.2f} | "
                  f"{r['max_ms']:.2f} | {r.get('render_fps', '-')} |")
     if daten.get("anzeige"):
@@ -285,7 +369,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="VJ-1a: Render- und Taktmessung")
     ap.add_argument("--dauer", type=float, default=3.0, help="Sekunden je Taktmessung")
     ap.add_argument("--bilder", type=int, default=30, help="Bilder je Rendermessung")
-    ap.add_argument("--nur", choices=("render", "jitter", "alles"), default="alles")
+    ap.add_argument("--nur", choices=("render", "jitter", "prozess", "alles"),
+                    default="alles")
+    ap.add_argument("--prozesse", default="1,3",
+                    help="VJ-12: Bildschirm-Anzahlen fuer --nur prozess (hoechstens 3)")
     ap.add_argument("--anzeigen", action="store_true", help="Qt-Fenster messen")
     ap.add_argument("--vollbild", action="store_true",
                     help=f"Vollbild (nur mit {FREIGABE_VAR}=1)")
@@ -300,6 +387,10 @@ def main(argv=None) -> int:
         daten["render"] = messe_render(max(1, a.bilder))
     if a.nur in ("jitter", "alles"):
         daten["jitter"] = messe_jitter(a.dauer)
+    if a.nur == "prozess":
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        anz = [max(1, min(3, int(x))) for x in str(a.prozesse).split(",") if x.strip()]
+        daten["prozess"] = messe_prozess(a.dauer, anz or [1])
     if a.anzeigen:
         daten["anzeige"] = messe_anzeige(a.dauer, 640, 360, a.vollbild)
     print(als_tabelle(daten))
