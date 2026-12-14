@@ -1,7 +1,7 @@
 ID: VJ-7
 Prioritaet: P1
 Status: teils
-Status-Notiz: Live-Ansicht (Raster, Fang mit Countdown, Spaltenstart, Toggle/Gate, ⚡ Jetzt, Master/Dimmer, Weiss/Schwarz/Stotter, Party, Look → Cue) und Programmer-Reiter geliefert, Tests gruen; offen: Vorschau-Bus, Autopilot, Legato, Reaktivitaet, Look → Palette, gespeicherte Decks, Xephyr-Klicktest 2x2, DMX-Jitter-Messung
+Status-Notiz: Live-Raster, Programmer-Reiter, Autopilot (16 Schritte), Legato und die Randfaelle Jetzt je Bildschirm/Vorwerte beim Halten geliefert, Tests gruen; offen: Vorschau-Bus/Programmbild, gespeicherte Decks (VJ-8), DMX-Jitter-Messung (nach VJ-12), Reaktivitaet, Xephyr-Klicktest 2x2
 Nach: VJ-5
 Titel: Live-Raster (Visual Deck) und Programmer-Reiter
 
@@ -29,10 +29,21 @@ Titel: Live-Raster (Visual Deck) und Programmer-Reiter
 - Tests `NachbesserungTest` (8, ohne Fix rot).
 - Waechter `test_backlog_fragment_zugriff` war rot: die Docstrings von `test_vj5_clip_modell`/`test_vj7_live_raster` nannten den Fragment-Pfad — umformuliert.
 
+**Nachgeliefert (2026-12-14): Autopilot, Legato, Randfaelle**
+- **Autopilot** (`live.Autopilot`, Qt-frei; `LiveSteuerung.autopilot_starten/_ticken/_stoppen`): 16 Schritte aus den belegten Look-Spalten der Seite, aus einer Saat bestimmt (`live.folge`, `random.Random(saat)`, nie zweimal dieselbe Spalte hintereinander) — gleiche Saat und gleiches Deck = gleiche Folge; danach wieder von vorn. Schritt 0 geht beim Start sofort raus (schaltet auf dem naechsten Fang), Schritt i auf der Grenze `anker + (i-1) * Schrittlaenge` (Vielfache der Schrittlaenge 4/8/16/32 Beats, nach dem Fang von Schritt 0); geschrieben wird hoechstens 1 Beat (halbes Fang-Raster) vorher, damit der Renderer genau auf der Grenze schaltet. Schrittlaenge nie kuerzer als der Fang. Verpasste Grenzen holen nur den letzten Schritt nach (keine Salve). Stopp bei manuellem Eingriff: Tipp, Gate, Spaltenstart (auch aus der VC, gemeinsame Steuerung) und jeder geaenderte Clip-Wert (Clear, Programmer) — verglichen wird der Wert ohne gehaltene Tasten, Weiss/Stotter/Master/Dimmer/⚡ Jetzt sind kein Eingriff. Show-Wechsel und Schliessen des Visual Deck halten ihn an (ohne Anzeige-Takt keine Schritte). Schreibt nur Programmer-Werte wie ein Spaltenstart.
+- **Oberflaeche:** im Visual Deck rechts „Autopilot“ (Ein/Aus), Schrittlaenge, „Folge 1 … 9“ (Saat), Anzeige „Schritt n/16 · Look m“ bzw. Grund des Anhaltens; Schrittlaenge/Folge laufend gesperrt. Leiste: „Legato“ neben Fang. Touch ≥ 44 px.
+- **Legato** je Bildschirm (`bildschirm_angaben.legato`, wie der Fang; `LiveSteuerung.legato_setzen`): ein Clip-Wechsel uebernimmt die Abspielposition des laufenden Clips (gleicher Clip-Start) statt bei Beat 0 zu beginnen. Umsetzung: `Plan.legato` (kanaele) -> `_Spur.melden(..., legato)` in `bild.py`. Der Schluessel steht nur im JSON, wenn an — alte Shows laden ohne Legato und schreiben sich byte-gleich zurueck. Mit Legato laeuft ein Clip nach Gate/Weiss an derselben Stelle weiter.
+- **Randfall „Jetzt je Bildschirm“:** Gate-Clips schalten im Compositor selbst ohne Fang (`bild._gate_wechsel`: Wechsel AUF einen Gate-Clip oder VON einem laufenden zurueck) — `gate()` ruft kein ⚡ Jetzt mehr, ein Gate-Druck zieht also andere wartende Starts desselben Bildschirms nicht mehr vor. ⚡ Jetzt wirkt nur auf die Bildschirme des Decks (Test mit zwei Bildschirmen).
+- **Randfall „Vorwerte beim Halten“** (auf der gemeinsamen Halte-Liste aus VJ-11): Tipp, Spaltenstart, Autopilot-Schritt und Bereichs-Dimmer auf einen gehaltenen Kanal schreiben nicht live (die Taste gewinnt), sondern ersetzen den gemerkten Vorwert der ersten haltenden Taste — nach dem Loslassen gilt das Neue (auch unter Weiss + Gate). Jede Taste merkt sich, was sie geschrieben hat; hat jemand anderes den Kanal waehrend des Haltens geaendert (Clear, Programmer), schreibt das Loslassen dort nichts zurueck. Toggle-Stopp und gesperrtes Overlay pruefen den Wert ohne gehaltene Tasten.
+- Abweichung vom Auftrag „nur live.py + live_deck.py“: Legato und Gate-ohne-Jetzt brauchen den Clip-Wechsel im Compositor — kleine Aenderung in `src/core/vj/bild.py` (`_Spur.melden`, Aufruf in `Compositor.bild`), `kanaele.Plan.legato`, `bildschirm_profil.BildschirmAngaben.legato`. `takt.py`, `renderer.py`, `ausgabe.py` unveraendert.
+- Capability-Manifest (Live: Autopilot, Legato), Anleitung „Live spielen: Visual Deck“.
+- Tests `tests/test_vj7_live_raster.py` (+26, gesamt 53) mit simulierter Beat-Uhr (manuelle Show-Uhr, Takt im Freilauf): Folge/Saat, Raster (Vorlauf, Grenze, kein Doppelschritt), Sprung ohne Salve, Schritt ≥ Fang, 16 Schritte von vorn, Stopp bei Tipp/Gate/Spalte/Clear, Weiss ist kein Eingriff, Show-Wechsel, mit Renderer genau auf der Grenze; Legato mit Renderer (gleicher Start) + Gegenprobe, Angaben-Rundreise, Alt-Show ohne Legato (im Test erzeugt); Gate zieht wartende Starts nicht vor, ⚡ Jetzt nur je Bildschirm, Tipp/Dimmer/Clear waehrend Weiss, Kette Weiss+Gate+Tipp, ueberlappend exakt zurueck; Oberflaeche (Legato-Knopf, Autopilot-Knopf, Finger-Tipp per `QTest.touchEvent` haelt an, Ansicht zu, ohne Ausgabe/Ziele, 44 px). Gegenprobe: mit altem `live.py`/`bild.py` sind 5 der 7 Randfall-Tests rot.
+
 **Offen:**
-- Vorschau-Bus 320×180 mit „GO auf Fang“, Autopilot 16 Schritte, Legato, Reaktivitaet, Look → Palette (PaletteType VJ), Programmbild in der Ansicht.
-- Decks als eigene Objekte speichern (Spaltennamen, Zellen frei belegen) — mit dem Editor VJ-8.
-- Xephyr-Klicktest der echten App mit 2×2-Bildschirm und die DMX-Jitter-Messung mit 12 sichtbaren Kacheln (Ausgabe-Thread laeuft im Probelauf ohne Geraet; Messung am PC ohne uDMX-Ausgabe noch aufzusetzen).
-- ⚡ Jetzt wirkt je Bildschirm auf alle wartenden Wechsel (auch ein Gate-Druck zieht andere wartende Starts dieses Bildschirms vor).
-- Weiss/Gate halten: ein Tipp oder Clear WAEHREND des Haltens wird beim Loslassen von den gemerkten Vorwerten ueberschrieben; der Clip startet nach Weiss/Gate neu bei Beat 0 (kein Weiterlaufen im Hintergrund wie bei „Alles Weiss“).
+- **Vorschau-Bus** 320×180 mit „GO auf Fang“ und **Programmbild** in der Ansicht — haengt am eigenen Ausgabeprozess (VJ-12, zweiter Renderer bzw. Bildweg).
+- **Decks als eigene Objekte speichern** (Spaltennamen, Zellen frei belegen, Autopilot-Folge/Legato je Deck) — mit dem Editor VJ-8.
+- **DMX-Jitter-Messung** mit 12 sichtbaren Kacheln — nach VJ-12 (Ausgabe-Thread laeuft im Probelauf ohne Geraet; Messung am PC ohne uDMX-Ausgabe noch aufzusetzen). Xephyr-Klicktest der echten App mit 2×2-Bildschirm (Autopilot/Legato sichtbar) noch offen.
+- Reaktivitaet (Audio -> Clip-Parameter live).
+- ⚡ Jetzt/Weiss wirken weiter je Bildschirm, nicht je Bereich: Weiss halten zieht wartende Starts anderer Bereiche desselben Bildschirms vor (der Renderer kennt nur ein Jetzt-Fenster je Bildschirm; feiner erst mit Renderer-Aenderung, VJ-12).
+- Autopilot laeuft nur, solange das Visual Deck sichtbar ist (Anzeige-Takt); die Folge bezieht sich auf die Deck-Seite beim Start (Bank-Aenderung waehrend des Laufs aendert die Folge nicht).
 - Kachel-Ansicht liest den Compositor-Zustand ohne Sperre aus dem GUI-Thread (nur Zahlen/Tupel, schlimmstenfalls ein Takt alt).

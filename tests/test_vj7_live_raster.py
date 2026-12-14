@@ -624,3 +624,443 @@ class NachbesserungTest(_Basis):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ── Zweite Scheibe: Autopilot, Legato, Randfaelle ──────────────────────────
+
+class _UhrMixin:
+    """Simulierte Beat-Uhr: manuelle Show-Uhr, 120 BPM frei -> 0,5 s je Beat."""
+
+    def _uhr_lauf(self, fn, fids=None):
+        from src.core.engine.show_zeit import manuelle_uhr
+        with manuelle_uhr(50.0) as uhr:
+            rs = [self.state.vj_ausgabe.renderer(f) for f in (fids or [self.fid])]
+            for r in rs:
+                r.takt = Takt(bus=_Bus())
+                r.takt.position()                     # Beat 0 bei t = 50 s
+
+            def bei(beat):
+                uhr.vorruecken(50.0 + beat * 0.5 - uhr())
+                self._frame()
+                return [r.bild_rechnen() for r in rs][0]
+            fn(rs[0], bei)
+
+
+class AutopilotTest(_UhrMixin, _Basis):
+    """Autopilot: 16 Schritte, Saat-bestimmt, im Beat-Raster, Stopp bei
+    Eingriff. Die Beat-Uhr ist simuliert (Beats werden uebergeben)."""
+
+    def _ap(self, deck, beat=1.0, saat=7, schritt=8.0):
+        ap = self.st.autopilot_starten(deck, self._alle(), beat, saat=saat,
+                                       schritt_beats=schritt)
+        self.assertIsNotNone(ap)
+        return ap
+
+    def _clip_wert(self, k=0):
+        return self.st.wert(self.fid, "vj_clip", k)
+
+    def test_folge_saat_bestimmt_16_schritte(self):
+        deck = self._bank_fuellen()
+        a, b = L.folge(deck, 7), L.folge(deck, 7)
+        self.assertEqual(a, b, "gleiche Saat = gleiche Folge")
+        self.assertEqual(len(a), L.AUTOPILOT_SCHRITTE)
+        self.assertTrue(set(a) <= {0, 1, 2}, "nur belegte Spalten")
+        self.assertTrue(all(x != y for x, y in zip(a, a[1:])), "nie zweimal hintereinander")
+        self.assertTrue(any(L.folge(deck, s) != a for s in range(1, 6)),
+                        "andere Saat, andere Folge")
+        self.assertEqual(L.folge(L.Deck(), 7), (), "leeres Deck")
+        self.assertIsNone(self.st.autopilot_starten(L.Deck(), self._alle(), 0.0))
+        self.assertIsNone(self.st.autopilot_starten(deck, [], 0.0))
+
+    def test_schritte_im_beat_raster(self):
+        deck = self._bank_fuellen()
+        ap = self._ap(deck, beat=1.0, schritt=8.0)       # Fang Takt -> Vorlauf 1
+        self.assertEqual((ap.anker, ap.vorlauf), (8.0, 1.0))
+        self.assertEqual(ap.schritt, 0, "Schritt 0 sofort (auf den naechsten Fang)")
+        self.assertEqual(self._clip_wert(), deck.zelle("clip", ap.folge[0]).platz)
+        self.assertIsNone(self.st.autopilot_ticken(6.9))
+        self.assertEqual(self.st.autopilot_ticken(7.0), ap.folge[1],
+                         "eine Vorlauf-Beat vor der Grenze 8")
+        self.assertEqual(self._clip_wert(), deck.zelle("clip", ap.folge[1]).platz)
+        self.assertIsNone(self.st.autopilot_ticken(7.5), "kein doppelter Schritt")
+        self.assertEqual(self.st.autopilot_ticken(15.0), ap.folge[2])
+        self.assertEqual(ap.grenze(2), 16.0)
+
+    def test_sprung_holt_nur_den_letzten_schritt(self):
+        deck = self._bank_fuellen()
+        w = _Waechter(self)
+        ap = self._ap(deck, beat=0.0, schritt=4.0)
+        vorher = w.prog
+        self.st.autopilot_ticken(41.0)                   # viele Grenzen verpasst
+        self.assertEqual(ap.schritt, 10)
+        self.assertLessEqual(w.prog - vorher, 2 * len(self._alle()),
+                             "ein Schritt (Clip + Overlay je Bereich), keine Salve")
+        self.assertEqual(w.fremd, [])
+
+    def test_schritt_nie_kuerzer_als_der_fang(self):
+        deck = self._bank_fuellen()
+        self.st.fang_setzen([self.fid], "4takte")
+        ap = self._ap(deck, beat=0.0, schritt=4.0)
+        self.assertEqual(ap.schritt_beats, 16.0)
+        self.assertEqual(ap.anker, 16.0)
+
+    def test_nach_16_schritten_von_vorn(self):
+        deck = self._bank_fuellen()
+        ap = self._ap(deck, beat=0.0, schritt=4.0)
+        for i in range(1, 17):
+            self.st.autopilot_ticken(ap.grenze(i) - ap.vorlauf)
+            self.assertEqual(ap.schritt, i)
+        self.assertEqual(ap.spalte, ap.folge[0])
+        self.assertTrue(ap.anzeige().startswith("Schritt 1/16"))
+
+    def test_stopp_bei_tipp_gate_spalte(self):
+        deck = self._bank_fuellen()
+        for eingriff in (lambda: self.st.starten(deck.kacheln[2], [(self.fid, 0)]),
+                         lambda: self.st.spalte_starten(deck, 1, self._alle()),
+                         lambda: self.st.gate(deck.kacheln[11], [(self.fid, 0)], True)):
+            ap = self._ap(deck)
+            eingriff()
+            self.assertIsNone(self.st.autopilot)
+            self.assertFalse(ap.laeuft)
+            self.st.alles_loslassen()
+
+    def test_stopp_bei_clear_schreibt_nichts_mehr(self):
+        deck = self._bank_fuellen()
+        ap = self._ap(deck, beat=0.0, schritt=4.0)
+        self.state.clear_programmer()
+        self.assertIsNone(self.st.autopilot_ticken(3.0))
+        self.assertFalse(ap.laeuft)
+        self.assertEqual(ap.grund, "Eingriff")
+        self.assertEqual(self.state.programmer, {}, "nach dem Eingriff nichts geschrieben")
+
+    def test_weiss_halten_ist_kein_eingriff(self):
+        deck = self._bank_fuellen()
+        ap = self._ap(deck, beat=0.0, schritt=4.0)
+        z = self._alle()
+        self.st.weiss(z, True)
+        self.st.autopilot_ticken(3.0)                    # Schritt waehrend Weiss
+        self.assertTrue(ap.laeuft)
+        self.assertEqual(self._clip_wert(), 0, "Weiss gewinnt solange gehalten")
+        self.st.weiss(z, False)
+        self.assertEqual(self._clip_wert(), deck.zelle("clip", ap.folge[1]).platz,
+                         "nach dem Loslassen laeuft der Schritt des Autopiloten")
+        self.st.autopilot_ticken(3.5)
+        self.assertTrue(ap.laeuft)
+
+    def test_show_wechsel_stoppt(self):
+        deck = self._bank_fuellen()
+        ap = self._ap(deck)
+        self.st.vergessen()
+        self.assertFalse(ap.laeuft)
+        self.assertIsNone(self.st.autopilot)
+
+    def test_mit_renderer_wechsel_genau_auf_der_grenze(self):
+        deck = self._bank_fuellen()
+        self.state.set_programmer_value(self.fid, "intensity", 255)
+        self.st.dimmer_setzen(self._alle(), 255)
+
+        def lauf(r, bei):
+            bei(0.01)
+            ap = self._ap(deck, beat=0.01, schritt=4.0)
+            erst = deck.zelle("clip", ap.folge[0]).platz
+            zweit = deck.zelle("clip", ap.folge[1]).platz
+            dritt = deck.zelle("clip", ap.folge[2]).platz
+            self.assertEqual(ap.anker, 8.0, "erste Grenze nach dem Fang von Schritt 1")
+            bei(0.02)
+            bei(4.0)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], erst,
+                             "Schritt 1 auf der ersten Eins")
+            self.assertIsNone(self.st.autopilot_ticken(6.9))
+            self.assertEqual(self.st.autopilot_ticken(7.0), ap.folge[1])
+            bei(7.0)
+            bei(7.9)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], erst)
+            bei(8.0)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], zweit,
+                             "Schritt 2 schaltet genau auf der Rastergrenze 8")
+            self.st.autopilot_ticken(11.0)
+            bei(11.0)
+            bei(11.9)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], zweit)
+            bei(12.0)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], dritt)
+        self._uhr_lauf(lauf)
+
+
+class LegatoTest(_UhrMixin, _Basis):
+
+    def _wechsel(self, legato):
+        self._bank_fuellen()
+        self.st.legato_setzen([self.fid], legato)
+        r = self.state.vj_ausgabe.renderer(self.fid)
+        self.assertEqual(r.plan.legato, legato)
+        erg = {}
+
+        def lauf(r, bei):
+            self.st.starten(L.Kachel(1, "Rot"), [(self.fid, 0)])
+            bei(0.01)
+            bei(0.02)
+            erg["start_rot"] = r.clip_zustand(0)["clip_start"]
+            bei(5.0)
+            self.st.starten(L.Kachel(2, "Gruen"), [(self.fid, 0)])
+            bei(5.0)
+            bei(8.0)
+            z = r.clip_zustand(0)
+            erg["aktiv"], erg["start_gruen"] = z["clip"], z["clip_start"]
+        self._uhr_lauf(lauf)
+        return erg
+
+    def test_legato_uebernimmt_abspielposition(self):
+        e = self._wechsel(True)
+        self.assertEqual(e["aktiv"], 2)
+        self.assertAlmostEqual(e["start_gruen"], e["start_rot"], places=6,
+                               msg="gleiche Abspielposition")
+
+    def test_ohne_legato_beginnt_bei_beat_0(self):
+        e = self._wechsel(False)
+        self.assertEqual(e["aktiv"], 2)
+        self.assertGreater(e["start_gruen"] - e["start_rot"], 7.0,
+                           "Gruen startet auf der Eins (Beat 8) neu")
+
+    def test_angabe_rundreise_und_alt_angaben(self):
+        alt = BP.BildschirmAngaben(monitor="HDMI-1").als_json()
+        self.assertNotIn("legato", alt, "aus = alte Angaben byte-gleich")
+        self.assertEqual(BP.angaben_aus_json(alt).als_json(), alt)
+        self.assertFalse(BP.angaben_aus_json('{"version": 1}').legato)
+        an = BP.BildschirmAngaben(legato=True).als_json()
+        self.assertTrue(BP.angaben_aus_json(an).legato)
+        self.assertFalse(BP.angaben_aus_json('{"legato": "kaputt"}').legato)
+
+    def test_alt_show_laedt_ohne_legato(self):
+        import json
+        import shutil
+        import tempfile
+        import zipfile
+        from src.core.show.show_file import load_show, save_show
+        self.st.legato_setzen([self.fid], True)
+        tmp = tempfile.mkdtemp(prefix="lightos_vj7_")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        pfad = os.path.join(tmp, "neu.lshow")
+        save_show(pfad)
+        load_show(pfad)
+        self.assertTrue(self.st.legato(self.fid), "Rundreise")
+        alt = os.path.join(tmp, "alt.lshow")
+        with zipfile.ZipFile(pfad) as zin, zipfile.ZipFile(alt, "w") as zout:
+            for name in zin.namelist():
+                daten = zin.read(name)
+                if name == "show.json":
+                    show = json.loads(daten.decode("utf-8"))
+                    for f in show.get("patch", show.get("fixtures", [])) or []:
+                        if isinstance(f, dict) and f.get("bildschirm_angaben"):
+                            d = json.loads(f["bildschirm_angaben"])
+                            d.pop("legato", None)
+                            f["bildschirm_angaben"] = json.dumps(d)
+                    daten = json.dumps(show).encode("utf-8")
+                zout.writestr(name, daten)
+        load_show(alt)
+        self.assertFalse(self.st.legato(self.fid), "alte Show: kein Legato")
+        self.assertIsNotNone(self.state.vj_ausgabe.renderer(self.fid))
+        self.assertFalse(self.state.vj_ausgabe.renderer(self.fid).plan.legato)
+
+
+class RandfallTest(_UhrMixin, _Basis):
+    """'Jetzt je Bildschirm' und 'Vorwerte beim Halten'."""
+
+    def _an(self):
+        self.state.set_programmer_value(self.fid, "intensity", 255)
+        self.st.dimmer_setzen(self._alle(), 255)
+
+    def test_gate_zieht_andere_wartende_starts_nicht_vor(self):
+        deck = self._bank_fuellen()
+        self._an()
+
+        def lauf(r, bei):
+            bei(0.01)
+            self.st.starten(L.Kachel(1, "Rot"), [(self.fid, 0)])
+            bei(1.0)
+            self.assertEqual(self.st.zustand(self.fid, 0)["wartet"], 1)
+            self.st.gate(deck.kacheln[11], [(self.fid, 1)], True)
+            bei(1.01)
+            self.assertEqual(self.st.zustand(self.fid, 1, "overlay")["aktiv"], 11,
+                             "Gate laeuft sofort")
+            z = self.st.zustand(self.fid, 0)
+            self.assertEqual((z["aktiv"], z["wartet"]), (0, 1),
+                             "Rot in B1 wartet weiter auf die Eins")
+            self.st.gate(deck.kacheln[11], [(self.fid, 1)], False)
+            bei(1.5)
+            self.assertEqual(self.st.zustand(self.fid, 1, "overlay")["aktiv"], 0,
+                             "Loslassen sofort zurueck")
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], 0)
+            bei(4.0)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], 1, "auf der Eins")
+        self._uhr_lauf(lauf)
+
+    def test_jetzt_nur_fuer_die_bildschirme_des_decks(self):
+        self._bank_fuellen()
+        fid2 = BP.bildschirm_patchen(self.state, 1, 1, engine=self.eng, clip=True)
+        self._an()
+
+        def lauf(r, bei):
+            bei(0.01)
+            self.st.starten(L.Kachel(2, "Gruen"), [(self.fid, 0), (fid2, 0)])
+            bei(1.0)
+            self.assertEqual(self.st.jetzt([self.fid]), 1)
+            bei(1.01)
+            self.assertEqual(self.st.zustand(self.fid, 0)["aktiv"], 2, "dieses Deck sofort")
+            z2 = self.st.zustand(fid2, 0)
+            self.assertEqual((z2["aktiv"], z2["wartet"]), (0, 2),
+                             "anderer Bildschirm wartet auf seinen Fang")
+            bei(4.0)
+            self.assertEqual(self.st.zustand(fid2, 0)["aktiv"], 2)
+        self._uhr_lauf(lauf, fids=[self.fid, fid2])
+
+    def test_tipp_waehrend_weiss_gilt_nach_dem_loslassen(self):
+        self._bank_fuellen()
+        z = [(self.fid, 0)]
+        self.st.starten(L.Kachel(1, "Rot"), z)
+        self.st.weiss(z, True)
+        self.st.starten(L.Kachel(2, "Gruen"), z)
+        self.assertEqual(self.st.wert(self.fid, "vj_clip", 0), 0, "Weiss gewinnt")
+        self.assertEqual(self.st.basis_wert(self.fid, "vj_clip", 0), 2)
+        self.st.weiss(z, False)
+        self.assertEqual(self.st.wert(self.fid, "vj_clip", 0), 2,
+                         "der Tipp waehrend Weiss wird nicht ueberschrieben")
+
+    def test_tipp_unter_weiss_und_gate_kette(self):
+        deck = self._bank_fuellen()
+        z = [(self.fid, 0)]
+        ov = lambda: self.st.wert(self.fid, "vj_overlay", 0)       # noqa: E731
+        self.st.weiss(z, True)
+        self.st.gate(deck.kacheln[11], z, True)
+        self.st.starten(deck.kacheln[10], z)
+        self.assertEqual(ov(), 11, "Gate gewinnt")
+        self.st.gate(deck.kacheln[11], z, False)
+        self.assertEqual(ov(), 0, "Weiss haelt noch")
+        self.st.weiss(z, False)
+        self.assertEqual(ov(), 10, "der Tipp gilt danach")
+
+    def test_dimmer_waehrend_weiss(self):
+        self._bank_fuellen()
+        z = [(self.fid, 0)]
+        self.st.dimmer_setzen(z, 100)
+        self.st.weiss(z, True)
+        self.st.dimmer_setzen(z, 80)
+        self.assertEqual(self.st.dimmer(self.fid, 0), 255)
+        self.st.weiss(z, False)
+        self.assertEqual(self.st.dimmer(self.fid, 0), 80)
+
+    def test_clear_waehrend_halten_gewinnt(self):
+        self._bank_fuellen()
+        z = [(self.fid, 0)]
+        self.st.dimmer_setzen(z, 100)
+        self.st.starten(L.Kachel(1, "Rot"), z)
+        self.st.weiss(z, True)
+        self.st.stotter(z, True, 120)
+        self.state.clear_programmer()
+        self.st.stotter(z, False)
+        self.st.weiss(z, False)
+        self.assertEqual(self.state.programmer, {},
+                         "Clear waehrend des Haltens: nichts zurueckgeschrieben")
+        self.assertFalse(self.st._gehalten)
+
+    def test_ueberlappend_bleibt_exakt(self):
+        """Gegenprobe zur alten Kette: ohne Eingriff kommt alles zurueck."""
+        deck = self._bank_fuellen()
+        z = [(self.fid, 0)]
+        self.st.starten(L.Kachel(1, "Rot"), z)
+        vorher = {k: dict(v) for k, v in self.state.programmer.items()}
+        self.st.gate(deck.kacheln[11], z, True)
+        self.st.weiss(z, True)
+        self.st.stotter(z, True, 120)
+        self.st.gate(deck.kacheln[11], z, False)
+        self.st.stotter(z, False)
+        self.st.weiss(z, False)
+        self.assertEqual(self.state.programmer, vorher)
+
+
+class DeckBedienungTest(_Basis):
+    """Oberflaeche: Legato-Knopf, Autopilot-Knopf, Stopp per Finger-Tipp."""
+
+    def setUp(self):
+        super().setUp()
+        from PySide6.QtWidgets import QApplication
+        self.app = QApplication.instance() or QApplication([])
+
+    def _view(self):
+        from src.ui.vj.live_deck import LiveDeckView
+        self._bank_fuellen()
+        v = LiveDeckView(self.state)
+        self.addCleanup(v.deleteLater)
+        v.neu_aufbauen()
+        return v
+
+    def test_legato_knopf(self):
+        v = self._view()
+        self.assertFalse(v._legato.isChecked())
+        v._legato.click()
+        self.assertTrue(v.steuerung.legato(self.fid))
+        v.neu_aufbauen()
+        self.assertTrue(v._legato.isChecked())
+        v._legato.click()
+        self.assertFalse(v.steuerung.legato(self.fid))
+
+    def test_autopilot_knopf_und_finger_stoppt(self):
+        from PySide6.QtTest import QTest
+        v = self._view()
+        v.resize(1300, 700)
+        v.show()
+        self.addCleanup(v.hide)
+        QTest.qWaitForWindowExposed(v)
+        ap = v.autopilot_setzen(True, beat=0.0)
+        self.assertIsNotNone(ap)
+        self.assertTrue(v._ap_knopf.isChecked())
+        self.assertIn("Schritt 1/16", v._ap_lbl.text())
+        self.assertFalse(v._ap_beats.isEnabled(), "laufend nicht umstellbar")
+        self.assertEqual(v.autopilot_ticken(ap.grenze(1) - ap.vorlauf), ap.folge[1])
+        self.assertIn("Schritt 2/16", v._ap_lbl.text())
+        k = next(k for k in v._kacheln if k.kachel is not None
+                 and k.kachel.trigger == "normal" and k.spur == "clip")
+        dev = QTest.createTouchDevice()
+        mitte = k.rect().center()
+        QTest.touchEvent(k, dev).press(0, mitte, k).commit()
+        QTest.touchEvent(k, dev).release(0, mitte, k).commit()
+        ende = __import__("time").monotonic() + 3.0
+        while v._ap_knopf.isChecked() and __import__("time").monotonic() < ende:
+            self.app.processEvents()
+            v.anzeige_auffrischen()
+        self.assertFalse(v._ap_knopf.isChecked(), "Finger-Tipp haelt den Autopilot an")
+        self.assertIsNone(v.steuerung.autopilot)
+        self.assertIn("Kachel", v._ap_lbl.text())
+
+    def test_autopilot_aus_und_ansicht_zu(self):
+        v = self._view()
+        v.show()
+        ap = v.autopilot_setzen(True, beat=0.0)
+        v._ap_knopf.click()                               # aus
+        self.assertFalse(ap.laeuft)
+        ap = v.autopilot_setzen(True, beat=0.0)
+        v.hide()
+        self.assertFalse(ap.laeuft, "ohne Anzeige-Takt kein stiller Stillstand")
+        self.assertIsNone(v.steuerung.autopilot)
+
+    def test_autopilot_ohne_ausgabe_oder_ziele(self):
+        v = self._view()
+        with mock.patch.object(v.steuerung, "beat", return_value=None):
+            self.assertIsNone(v.autopilot_setzen(True))
+        self.assertFalse(v._ap_knopf.isChecked())
+        for b in v._karte.knoepfe():
+            b.setChecked(False)
+        self.assertIsNone(v.autopilot_setzen(True, beat=0.0))
+        self.assertFalse(v._ap_knopf.isChecked())
+
+    def test_touch_44px_neue_ziele(self):
+        from src.ui import touch_keyboard
+        from src.ui.vj.live_deck import LiveDeckView
+        self._bank_fuellen()
+        alt = touch_keyboard.is_touch_mode()
+        touch_keyboard.setze_touch_modus(True)
+        self.addCleanup(touch_keyboard.setze_touch_modus, alt)
+        v = LiveDeckView(self.state)
+        self.addCleanup(v.deleteLater)
+        for w in (v._legato, v._ap_knopf, v._ap_beats, v._ap_saat):
+            self.assertGreaterEqual(w.minimumHeight(), 44, w)

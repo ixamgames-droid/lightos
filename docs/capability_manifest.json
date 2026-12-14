@@ -3570,12 +3570,24 @@
       "phrase": 32.0
     },
     "live": {
-      "api": "src.core.vj.live.LiveSteuerung (starten, gate, spalte_starten, jetzt, master_setzen, dimmer_setzen, weiss, stotter, schwarz, look_als_cue, fang_setzen)",
+      "api": "src.core.vj.live.LiveSteuerung (starten, gate, spalte_starten, jetzt, master_setzen, dimmer_setzen, weiss, stotter, schwarz, look_als_cue, fang_setzen, legato_setzen, autopilot_starten, autopilot_ticken)",
       "spalten": 6,
       "zeilen": [
         "clip",
         "overlay"
       ],
+      "autopilot": {
+        "schritte": 16,
+        "schritt_beats": [
+          4,
+          8,
+          16,
+          32
+        ],
+        "saat": "gleiche Folge = gleiche Reihenfolge",
+        "stopp": "Tipp, Gate, Spaltenstart, Clear"
+      },
+      "legato": "bildschirm_angaben.legato (Abspielposition bleibt)",
       "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"
     },
     "vc": {

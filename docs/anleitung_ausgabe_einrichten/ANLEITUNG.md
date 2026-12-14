@@ -744,12 +744,26 @@ Sicherheit:
   danach hat sie einen grünen Rand. **▶ Look n** startet Clip und Overlay der
   Spalte zusammen. Toggle-Clips stoppen beim zweiten Tipp, Gate-Clips laufen
   nur, solange du sie hältst (sofort). Ein 🔒-Dauer-Overlay bleibt bei einem
-  Spaltenwechsel stehen.
-- **⚡ Jetzt** führt alle wartenden Starts sofort aus.
+  Spaltenwechsel stehen. Ein Gate schaltet sofort, ohne andere wartende
+  Starts mitzuziehen.
+- **⚡ Jetzt** führt alle wartenden Starts der Bildschirme dieses Decks sofort
+  aus – andere Bildschirme warten weiter auf ihren Fang.
+- **Legato** (neben Fang, gilt für die Bildschirme des Decks): Ein Clip-Wechsel
+  übernimmt die Abspielposition des laufenden Clips, statt bei Beat 0 zu
+  beginnen. Damit läuft ein Clip nach Gate oder Weiß auch an derselben Stelle
+  weiter.
+- **Autopilot** (rechts): spielt 16 Looks der aktuellen Seite nacheinander,
+  jeder Wechsel auf der Rastergrenze (**je 4/8/16/32 Beats**, mindestens der
+  Fang), danach wieder von vorn. **Folge 1 … 9** legt die Reihenfolge fest –
+  dieselbe Folge spielt immer dieselbe Reihenfolge. Jeder Tipp, jedes Gate,
+  jeder ▶ Look und ein Clear halten den Autopilot an; Weiß, Stotter, Master
+  und Dimmer nicht. Schließt du das Visual Deck, hält er ebenfalls an.
 - **Master** (startet bei 0 %) und **Bereiche** (Dimmer der gewählten
   Bereiche) sind getrennt – ein Clip macht nichts hell von allein.
 - **Weiß** und **Stotter 1/8** wirken, solange du sie hältst; danach steht alles
-  wie vorher. **Bildschirm schwarz** rastet ein.
+  wie vorher. Tippst du währenddessen einen Clip oder ziehst den Dimmer, gilt
+  das nach dem Loslassen; ein **Clear** währenddessen bleibt bestehen.
+  **Bildschirm schwarz** rastet ein.
 - **Look → Cue** speichert die zuletzt gestartete Spalte als Cue (in die
   Aufnahme-Cueliste, sonst in eine neue Liste „Visual Deck“).
 - **Look → Palette** speichert dieselbe Spalte (Clip + Overlay) als

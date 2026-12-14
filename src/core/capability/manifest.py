@@ -135,8 +135,13 @@ def _bildschirm() -> dict:
         # VJ-7: Live-Raster — jeder Klick nur set_programmer_value.
         "live": {"api": "src.core.vj.live.LiveSteuerung (starten, gate, "
                         "spalte_starten, jetzt, master_setzen, dimmer_setzen, "
-                        "weiss, stotter, schwarz, look_als_cue, fang_setzen)",
+                        "weiss, stotter, schwarz, look_als_cue, fang_setzen, "
+                        "legato_setzen, autopilot_starten, autopilot_ticken)",
                  "spalten": 6, "zeilen": ["clip", "overlay"],
+                 "autopilot": {"schritte": 16, "schritt_beats": [4, 8, 16, 32],
+                               "saat": "gleiche Folge = gleiche Reihenfolge",
+                               "stopp": "Tipp, Gate, Spaltenstart, Clear"},
+                 "legato": "bildschirm_angaben.legato (Abspielposition bleibt)",
                  "ansicht": "Playback → Visual Deck; Programmer-Reiter Bildschirm"},
         # VJ-11: dieselbe Logik aus der Virtuellen Konsole.
         "vc": {"api": "src.core.vj.vc_anbindung (clip_taste, look_taste, "

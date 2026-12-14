@@ -321,6 +321,9 @@ class BildschirmAngaben:
     #: VJ-17: Takt-Vorlauf (ms) gegen die Latenz des Browser-Geraets — der
     #: Inhalt rechnet um so viel voraus (aendert nie Werte, nur die Phase).
     web_vorlauf_ms: int = 0
+    #: VJ-7: Legato — ein Clip-Wechsel uebernimmt die Abspielposition des
+    #: laufenden Clips (statt bei Beat 0 zu beginnen). Standard aus.
+    legato: bool = False
 
     def normalisiert(self) -> BildschirmAngaben:
         def zahl(v, d, lo, hi):
@@ -337,7 +340,7 @@ class BildschirmAngaben:
         farbe = str(self.textfarbe or "#ffffff")
         if not (len(farbe) == 7 and farbe.startswith("#")):
             farbe = "#ffffff"
-        return BildschirmAngaben(
+        aus = BildschirmAngaben(
             monitor=str(self.monitor or "")[:80],
             breite_m=zahl(self.breite_m, 2.0, 0.05, 100.0),
             hoehe_m=zahl(self.hoehe_m, 1.125, 0.05, 100.0),
@@ -352,6 +355,9 @@ class BildschirmAngaben:
             web_qualitaet=int(round(zahl(self.web_qualitaet, WEB_QUALITAET_STANDARD,
                                          WEB_QUALITAET_MIN, WEB_QUALITAET_MAX))),
             web_vorlauf_ms=int(round(zahl(self.web_vorlauf_ms, 0, 0, WEB_VORLAUF_MAX))))
+        aus.legato = self.legato is True or str(self.legato).strip().lower() in (
+            "1", "true", "ja")
+        return aus
 
     @property
     def ist_web(self) -> bool:
@@ -375,6 +381,9 @@ class BildschirmAngaben:
             d["web_qualitaet"] = n.web_qualitaet
         if n.web_vorlauf_ms:
             d["web_vorlauf_ms"] = n.web_vorlauf_ms
+        # VJ-7: Legato nur, wenn an (alte Shows bleiben byte-gleich).
+        if n.legato:
+            d["legato"] = True
         return json.dumps(d, ensure_ascii=False, sort_keys=True)
 
 
@@ -398,7 +407,7 @@ def angaben_aus_json(text) -> BildschirmAngaben:
     for k in ("monitor", "breite_m", "hoehe_m", "render_b", "render_h",
               "texte", "schrift", "textfarbe", "weiss_grenze",
               "fang", "ueberblend_beats", "ausgabe", "web_fps",
-              "web_qualitaet", "web_vorlauf_ms"):
+              "web_qualitaet", "web_vorlauf_ms", "legato"):
         if k in d:
             setattr(a, k, d[k])
     if not isinstance(a.texte, list):

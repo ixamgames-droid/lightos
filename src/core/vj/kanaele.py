@@ -137,6 +137,8 @@ class Plan:
     ueberblend_beats: float = 0.0
     #: VJ-17: Takt-Vorlauf (s) eines Web-Bildschirms (0 bei Monitoren).
     vorlauf_s: float = 0.0
+    #: VJ-7: Legato — ein Clip-Wechsel uebernimmt die Abspielposition.
+    legato: bool = False
 
     @property
     def anzahl(self) -> int:
@@ -180,4 +182,5 @@ def plan_fuer(fx, channels=None) -> Plan:
                 textfarbe=_farbe(a.textfarbe),
                 fang_beats=FANG_RASTER.get(a.fang, 4.0),
                 ueberblend_beats=float(a.ueberblend_beats),
-                vorlauf_s=(a.web_vorlauf_ms / 1000.0) if a.ist_web else 0.0)
+                vorlauf_s=(a.web_vorlauf_ms / 1000.0) if a.ist_web else 0.0,
+                legato=bool(a.legato))

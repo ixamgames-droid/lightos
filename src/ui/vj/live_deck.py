@@ -11,14 +11,15 @@ Blackout/Grand-Master nicht aushebeln.
 
 Aufbau (Live-Ansicht):
 
-* Leiste: Deck (je Bildschirm oder alle gemeinsam), Seite, Fang, ⚡ Jetzt,
-  Party-Modus.
+* Leiste: Deck (je Bildschirm oder alle gemeinsam), Seite, Fang, Legato,
+  ⚡ Jetzt, Party-Modus.
 * Bereichskarte: welche Bereiche (B1 … Bn) ein Tipp trifft, mehrfach.
 * Raster: Zeilen *Clip* und *Overlay* × sechs Look-Spalten mit
   ▶-Spaltenknopf. Kachel: Vorschaubild, Name, Art, Platz, Laenge,
   Countdown-Ring bis zum Fangpunkt.
-* Rechts: Master, Bereichs-Dimmer, Weiss/Schwarz/Stotter, Look → Cue,
-  Look → Palette und „Als Palette speichern“ (VJ-19).
+* Rechts: Master, Bereichs-Dimmer, Weiss/Schwarz/Stotter, Autopilot
+  (16 Schritte im Beat-Raster, Folge = Saat, haelt bei jedem Eingriff an),
+  Look → Cue, Look → Palette und „Als Palette speichern“ (VJ-19).
 
 Die Anzeige laeuft ueber einen Takt (~12 Hz), nur solange die Ansicht zu
 sehen ist (VIZ-70).
@@ -534,8 +535,14 @@ class LiveDeckView(_Basis):
         self._fang.setToolTip("Fang: auf welchen Punkt im Takt ein Clip-Wechsel "
                               "wartet (Einstellung der Bildschirme).")
         self._fang.activated.connect(weak_slot(self._fang_gewaehlt))
-        self._jetzt = _knopf("⚡ Jetzt", "Alle wartenden Starts sofort ausführen "
-                             "(ohne auf den Fangpunkt zu warten).")
+        self._legato = _knopf("Legato", "Ein: ein Clip-Wechsel übernimmt die "
+                              "Abspielposition des laufenden Clips (statt bei "
+                              "Beat 0 zu beginnen). Einstellung der Bildschirme.",
+                              checkbar=True)
+        self._legato.clicked.connect(weak_slot(self._legato_gewaehlt))
+        self._jetzt = _knopf("⚡ Jetzt", "Alle wartenden Starts der Bildschirme "
+                             "dieses Decks sofort ausführen (ohne auf den "
+                             "Fangpunkt zu warten).")
         self._jetzt.setStyleSheet("QPushButton{color:#f0c674;font-weight:bold;}")
         self._jetzt.clicked.connect(weak_slot(self._jetzt_tipp))
         self._party_knopf = _knopf("Party-Modus", "Große Kacheln, nur Clips und "
@@ -545,7 +552,7 @@ class LiveDeckView(_Basis):
                                     "Clips bauen und kombinieren.")
         self._editor_knopf.clicked.connect(weak_slot(self.clip_bearbeiten))
         for w in (QLabel("Deck"), self._deck_wahl, self._zurueck, self._seite_lbl,
-                  self._vor, QLabel("Fang"), self._fang, self._jetzt):
+                  self._vor, QLabel("Fang"), self._fang, self._legato, self._jetzt):
             leiste.addWidget(w)
         leiste.addStretch(1)
         leiste.addWidget(self._editor_knopf)
@@ -629,6 +636,7 @@ class LiveDeckView(_Basis):
         tasten.addWidget(self._stotter, 0, 1)
         tasten.addWidget(self._schwarz, 1, 0, 1, 2)
         rechts.addLayout(tasten)
+        self._autopilot_bauen(rechts)
         self._cue = _knopf("Look → Cue", "Die zuletzt gestartete Spalte als Cue "
                            "speichern (vj_clip/vj_overlay der Bereiche) — in die "
                            "Aufnahme-Cueliste, sonst neue Liste „Visual Deck“.")
@@ -651,6 +659,101 @@ class LiveDeckView(_Basis):
         rechts.addWidget(self._meldung)
         rechts.addStretch(1)
         mitte.addWidget(rechts_w)
+
+    def _autopilot_bauen(self, lay) -> None:
+        """Autopilot: Ein/Aus, Schrittlaenge, Folge (Saat), Anzeige."""
+        self._ap: L.Autopilot | None = None
+        self._ap_knopf = _knopf(
+            "Autopilot", f"Spielt {L.AUTOPILOT_SCHRITTE} Looks (Spalten dieser "
+            "Seite) im Beat-Raster, dann wieder von vorn. Jeder Tipp, Gate oder "
+            "Spaltenstart hält ihn an.", checkbar=True)
+        self._ap_knopf.setMinimumHeight(max(44, self._ap_knopf.minimumHeight()))
+        self._ap_knopf.clicked.connect(weak_slot(self._ap_geklickt))
+        self._ap_beats = QComboBox()
+        for b in L.AUTOPILOT_BEATS:
+            self._ap_beats.addItem(f"je {int(b)} Beats", float(b))
+        self._ap_beats.setCurrentIndex(L.AUTOPILOT_BEATS.index(8.0))
+        self._ap_beats.setToolTip("Schrittlänge: alle wie viele Beats der "
+                                  "nächste Look kommt (auf der Rastergrenze).")
+        self._ap_saat = QComboBox()
+        for i in range(1, 10):
+            self._ap_saat.addItem(f"Folge {i}", i)
+        self._ap_saat.setToolTip("Gleiche Folge = gleiche Reihenfolge der Looks.")
+        touch_ziel(self._ap_beats, self._ap_saat)
+        zeile = QHBoxLayout()
+        zeile.addWidget(self._ap_beats, 1)
+        zeile.addWidget(self._ap_saat, 1)
+        self._ap_lbl = QLabel("Autopilot aus")
+        self._ap_lbl.setWordWrap(True)
+        lay.addWidget(self._ap_knopf)
+        lay.addLayout(zeile)
+        lay.addWidget(self._ap_lbl)
+
+    def _ap_geklickt(self) -> None:
+        self.autopilot_setzen(self._ap_knopf.isChecked())
+
+    def autopilot_setzen(self, an: bool, beat: float | None = None):
+        """Autopilot ein/aus. ``beat`` nur fuer Tests (sonst Takt der Ausgabe)."""
+        if not an:
+            if self._ap is not None and self.steuerung.autopilot is self._ap:
+                self.steuerung.autopilot_stoppen("ausgeschaltet")
+            self._ap = None
+            self._autopilot_anzeige()
+            return None
+        if beat is None:
+            beat = self.steuerung.beat()
+        if beat is None:
+            self._ap = None
+            self._ap_lbl.setText("Autopilot braucht eine laufende Bildschirm-Ausgabe.")
+            self._autopilot_anzeige(text=False)
+            return None
+        self._ap = self.steuerung.autopilot_starten(
+            self._deck, self.ziele(), beat, saat=int(self._ap_saat.currentData()),
+            schritt_beats=float(self._ap_beats.currentData()))
+        if self._ap is None:
+            self._ap_lbl.setText("Nichts zu spielen — Bereiche wählen und Clips "
+                                 "ins Deck legen.")
+            self._autopilot_anzeige(text=False)
+            return None
+        self._letzte_spalte = self._ap.spalte
+        self._autopilot_anzeige()
+        return self._ap
+
+    def autopilot_ticken(self, beat: float | None = None):
+        if self._ap is None or self.steuerung.autopilot is not self._ap:
+            self._autopilot_anzeige()
+            return None
+        spalte = self.steuerung.autopilot_ticken(beat)
+        if spalte is not None:
+            self._letzte_spalte = spalte
+        self._autopilot_anzeige()
+        return spalte
+
+    def _autopilot_anzeige(self, text: bool = True) -> None:
+        ap = self._ap
+        laeuft = ap is not None and ap.laeuft and self.steuerung.autopilot is ap
+        if self._ap_knopf.isChecked() != laeuft:
+            geblockt = self._ap_knopf.blockSignals(True)
+            self._ap_knopf.setChecked(laeuft)
+            self._ap_knopf.blockSignals(geblockt)
+        if text and ap is not None:
+            self._ap_lbl.setText(ap.anzeige())
+        self._ap_beats.setEnabled(not laeuft)
+        self._ap_saat.setEnabled(not laeuft)
+
+    def _ticken(self) -> None:
+        super()._ticken()
+        if self._ap is not None and self.isVisible():
+            self.autopilot_ticken()
+
+    @abbau_still
+    def hideEvent(self, ev):  # noqa: N802
+        # Der Anzeige-Takt laeuft nur sichtbar — ohne Takt keine Schritte:
+        # ehrlich anhalten statt still stehen zu bleiben.
+        if getattr(self, "_ap", None) is not None \
+                and self.steuerung.autopilot is self._ap:
+            self.steuerung.autopilot_stoppen("Ansicht geschlossen")
+        super().hideEvent(ev)
 
     def _regler(self, lay, name, tipp, slot):
         z = QHBoxLayout()
@@ -741,6 +844,7 @@ class LiveDeckView(_Basis):
             i = self._fang.findData(schl)
             if i >= 0:
                 self._fang.setCurrentIndex(i)
+            self._legato.setChecked(self.steuerung.legato(fids[0]))
         if neu_bauen:
             self.anzeige_auffrischen()
 
@@ -776,6 +880,9 @@ class LiveDeckView(_Basis):
 
     def _fang_gewaehlt(self) -> None:
         self.steuerung.fang_setzen(self.fids(), self._fang.currentData())
+
+    def _legato_gewaehlt(self) -> None:
+        self.steuerung.legato_setzen(self.fids(), self._legato.isChecked())
 
     def _master_bewegt(self, wert: int) -> None:
         self._master_lbl.setText(f"{round(wert * 100 / 255)} %")
@@ -870,6 +977,8 @@ class LiveDeckView(_Basis):
             hinweis = "Master steht auf 0 % – aufziehen."
         elif ziele and self._dimmer.value() == 0:
             hinweis = "Bereichs-Dimmer steht auf 0 % – aufziehen."
+        if hasattr(self, "_ap_knopf"):
+            self._autopilot_anzeige()
         self._cue.setEnabled(self._letzte_spalte is not None and bool(ziele))
         self._look_palette.setEnabled(self._letzte_spalte is not None)
         if hinweis or not self._meldung.text().startswith(("Cue", "Wartende",

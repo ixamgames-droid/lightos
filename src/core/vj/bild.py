@@ -163,6 +163,19 @@ def text_alpha(maske: np.ndarray, b: int, h: int, art: str,
 
 # ── Compositor ──────────────────────────────────────────────────────────────
 
+def _ist_gate(bank, platz) -> bool:
+    clip = bank.clip(platz) if (bank is not None and platz) else None
+    return clip is not None and getattr(clip, "trigger", "") == "gate"
+
+
+def _gate_wechsel(spur: "_Spur", wunsch: int, bank) -> bool:
+    """VJ-7: Wechsel AUF einen Gate-Clip oder VON einem laufenden Gate-Clip
+    zurueck geschieht sofort (Gate = solange gedrueckt, ohne Fang)."""
+    if spur.aktiv is None or int(wunsch) == spur.ziel:
+        return False
+    return _ist_gate(bank, wunsch) or _ist_gate(bank, spur.aktiv)
+
+
 class _Spur:
     """VJ-5: eine Clip-Spur eines Bereichs (Hauptclip oder Overlay).
 
@@ -183,9 +196,12 @@ class _Spur:
         self.blende_ab: float | None = None
 
     def melden(self, wunsch: int, beat: float, phase: float, tf: float,
-               raster_beats: float, sofort: bool = False) -> None:
+               raster_beats: float, sofort: bool = False,
+               legato: bool = False) -> None:
         """``sofort`` (VJ-7, „⚡ Jetzt“): ein vorgemerkter oder neuer Wechsel
-        geschieht in diesem Bild, ohne auf den Fangpunkt zu warten."""
+        geschieht in diesem Bild, ohne auf den Fangpunkt zu warten.
+        ``legato`` (VJ-7): der neue Clip uebernimmt die Abspielposition des
+        alten (gleicher Start) statt bei Beat 0 zu beginnen."""
         w = int(wunsch)
         if self.aktiv is None:                 # erstes Bild: sofort, ohne Fang
             self.aktiv = self.ziel = w
@@ -200,8 +216,9 @@ class _Spur:
         if self.fang_bei is not None and beat >= self.fang_bei - FANG_EPS:
             self.alt, self.alt_start = self.aktiv, self.start
             self.aktiv = self.ziel
-            # Der Clip beginnt AUF dem Fangpunkt, nicht beim (spaeteren) Bild.
-            self.start = phase - max(0.0, beat - self.fang_bei) * tf
+            if not legato:
+                # Der Clip beginnt AUF dem Fangpunkt, nicht beim (spaeteren) Bild.
+                self.start = phase - max(0.0, beat - self.fang_bei) * tf
             self.blende_ab = self.fang_bei
             self.fang_bei = None
 
@@ -363,8 +380,13 @@ class Compositor:
                         z.cache.umbenennen(art, umzug)
             if not weiss:
                 # Der Fang laeuft auch im Dunkeln weiter (Vorwahl bei Dimmer 0).
-                z.haupt.melden(z.clip, beat, z.phase, tf, p.fang_beats, sofort)
-                z.ueber.melden(z.overlay, beat, z.phase, tf, p.fang_beats, sofort)
+                # VJ-7: Gate-Clips schalten selbst ohne Fang (hin und zurueck)
+                # — kein ⚡ Jetzt fuer den ganzen Bildschirm, das zoege andere
+                # wartende Starts mit vor. Legato je Bildschirm (Plan).
+                legato = bool(getattr(p, "legato", False))
+                for spur, wunsch in ((z.haupt, z.clip), (z.ueber, z.overlay)):
+                    spur.melden(wunsch, beat, z.phase, tf, p.fang_beats,
+                                sofort or _gate_wechsel(spur, wunsch, bank), legato)
                 self._vorladen(z, k, bank)
             if schwarz or hell <= 0.0:
                 continue

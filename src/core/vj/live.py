@@ -34,12 +34,34 @@ ueberlappend gehaltene Werte ihre Vorwerte in jeder Loslass-Reihenfolge
 richtig weiterreichen. Jede Flaeche haelt unter eigenen Halter-Namen
 (``<art>:<halter>[:…]``) und laesst beim Schliessen nur ihre eigenen los
 (:meth:`LiveSteuerung.alles_loslassen` mit ``halter``).
+
+**Vorwerte beim Halten:** Ein Tipp, Spaltenstart, Autopilot-Schritt oder
+Bereichs-Dimmer auf einen Kanal, den gerade eine Taste haelt, schreibt nicht
+live (die gehaltene Taste gewinnt), sondern ersetzt den gemerkten Vorwert —
+nach dem Loslassen laeuft das Neue. Hat jemand anderes den Kanal waehrend
+des Haltens geaendert (Clear, Programmer), gewinnt dieser Eingriff: das
+Loslassen schreibt dort nichts zurueck.
+
+**Gate ohne ⚡ Jetzt:** Gate-Clips schalten im Compositor selbst ohne Fang
+(``bild._gate_wechsel``) — ein Gate-Druck zieht andere wartende Starts
+desselben Bildschirms nicht mehr vor. ⚡ Jetzt wirkt nur auf die
+Bildschirme des Decks.
+
+**Legato** (je Bildschirm, ``bildschirm_angaben.legato``): ein Clip-Wechsel
+uebernimmt die Abspielposition des laufenden Clips.
+
+**Autopilot** (:class:`Autopilot`): 16 Schritte aus den belegten Look-
+Spalten, aus einer Saat bestimmt (gleiche Saat = gleiche Folge), jeder
+Schritt auf einer Grenze des Beat-Rasters. Jeder manuelle Eingriff (Tipp,
+Gate, Spaltenstart, geaenderter Clip-Wert) haelt ihn an.
 """
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass, field, replace
 
 from . import bildschirm_profil as BP
+from .takt import naechster_fang
 
 #: Look-Spalten je Deck-Seite.
 SPALTEN = 6
@@ -49,6 +71,13 @@ SPUR_ATTR = {"clip": "vj_clip", "overlay": "vj_overlay"}
 SCHWARZ_HALTER = "vj7-live"
 #: „Stotter“: Blitze je Beat (1/8-Noten = 2 je Viertel).
 STOTTER_JE_BEAT = 2.0
+#: Autopilot: Schritte einer Folge und waehlbare Schrittlaengen (Beats).
+AUTOPILOT_SCHRITTE = 16
+AUTOPILOT_BEATS = (4.0, 8.0, 16.0, 32.0)
+#: Autopilot: so viele Beats vor der Rastergrenze wird der Schritt
+#: geschrieben (hoechstens das halbe Fang-Raster), damit der Renderer ihn
+#: genau AUF der Grenze schaltet.
+AUTOPILOT_VORLAUF = 1.0
 
 
 @dataclass(frozen=True)
@@ -162,6 +191,9 @@ class LiveSteuerung:
         self.state = state
         # name -> {(fid, schluessel): alter Wert | None}
         self._gehalten: dict[str, dict] = {}
+        # name -> {(fid, schluessel): Wert, den die Taste geschrieben hat}
+        self._geschrieben: dict[str, dict] = {}
+        self.autopilot: Autopilot | None = None
         self._bank_ohne_ausgabe = None
         self._bank_zaehler = None
 
@@ -221,13 +253,59 @@ class LiveSteuerung:
     def _setzen(self, fid: int, attr: str, wert: int, k: int | None = None) -> None:
         self.state.set_programmer_value(int(fid), attr, int(wert), head=k)
 
+    def _halter_fuer(self, fid: int, schl: str) -> dict | None:
+        """Speicher der ERSTEN Taste, die ``(fid, schl)`` haelt (ihr gemerkter
+        Wert ist der echte Vorwert), sonst None."""
+        for speicher in self._gehalten.values():
+            if (int(fid), schl) in speicher:
+                return speicher
+        return None
+
+    def _schreiben(self, fid: int, schl: str | None, wert: int) -> None:
+        """Ein Bedienwert (Tipp, Spalte, Autopilot, Dimmer). Haelt eine Taste
+        den Kanal, wird nicht live geschrieben, sondern der Vorwert ersetzt
+        — nach dem Loslassen gilt das Neue (Modulkopf)."""
+        if schl is None:
+            return
+        speicher = self._halter_fuer(fid, schl)
+        if speicher is not None:
+            speicher[(int(fid), schl)] = int(wert)
+            return
+        self.state.set_programmer_value(int(fid), schl, int(wert))
+
+    def _bedienen(self, fid: int, attr: str, wert: int, k: int | None = None) -> None:
+        self._schreiben(fid, self._schluessel(fid, attr, k), wert)
+
+    def basis_wert(self, fid: int, attr: str, k: int | None = None) -> int | None:
+        """Wert eines Kanals OHNE gehaltene Tasten (was nach dem Loslassen
+        aller Tasten gilt)."""
+        schl = self._schluessel(fid, attr, k)
+        if schl is None:
+            return None
+        speicher = self._halter_fuer(fid, schl)
+        if speicher is not None:
+            return speicher[(int(fid), schl)]
+        return self.state.programmer.get(int(fid), {}).get(schl)
+
     def _merken(self, name: str, fid: int, attr: str, k: int | None) -> None:
         schl = self._schluessel(fid, attr, k)
         if schl is None:
             return
         speicher = self._gehalten.setdefault(name, {})
-        if (fid, schl) not in speicher:
-            speicher[(fid, schl)] = self.state.programmer.get(int(fid), {}).get(schl)
+        if (int(fid), schl) not in speicher:
+            speicher[(int(fid), schl)] = self.state.programmer.get(int(fid), {}).get(schl)
+
+    def _halten(self, name: str, fid: int, attr: str, wert: int,
+                k: int | None = None) -> None:
+        """Gehaltene Taste ``name`` setzt einen Kanal: Vorwert merken, live
+        schreiben, den geschriebenen Wert notieren (Loslassen erkennt daran
+        einen fremden Eingriff waehrend des Haltens)."""
+        schl = self._schluessel(fid, attr, k)
+        if schl is None:
+            return
+        self._merken(name, fid, attr, k)
+        self.state.set_programmer_value(int(fid), schl, int(wert))
+        self._geschrieben.setdefault(name, {})[(int(fid), schl)] = int(wert)
 
     def _zurueck(self, name: str) -> bool:
         """Gehaltene Taste ``name`` loslassen. Haelt eine SPAETER gedrueckte
@@ -237,6 +315,7 @@ class LiveSteuerung:
         schriebe ihr Loslassen spaeter den Stotter-Strobe zurueck (klemmt)."""
         namen = list(self._gehalten)
         speicher = self._gehalten.pop(name, None)
+        geschrieben = self._geschrieben.pop(name, {})
         if not speicher:
             return False
         spaeter = [self._gehalten[n] for n in namen[namen.index(name) + 1:]
@@ -245,6 +324,11 @@ class LiveSteuerung:
             erbe = next((s for s in spaeter if (fid, schl) in s), None)
             if erbe is not None:
                 erbe[(fid, schl)] = alt
+                continue
+            if (fid, schl) in geschrieben and self.state.programmer.get(
+                    int(fid), {}).get(schl) != geschrieben[(fid, schl)]:
+                # Waehrend des Haltens hat jemand anderes den Kanal geaendert
+                # (Clear, Programmer): dieser Eingriff gewinnt.
                 continue
             if alt is None:
                 self.state.clear_programmer_value(int(fid), schl)
@@ -273,11 +357,13 @@ class LiveSteuerung:
         if kachel.trigger == "gate":
             self.gate(kachel, ziele, True, spur)
             return "gate"
+        self.eingriff("Kachel")
         attr = SPUR_ATTR[spur]
-        stopp = kachel.trigger == "toggle" and self.laeuft_ueberall(spur, kachel.platz, ziele)
+        stopp = kachel.trigger == "toggle" and all(
+            self.basis_wert(f, attr, k) == int(kachel.platz) for f, k in ziele)
         wert = 0 if stopp else int(kachel.platz)
         for fid, k in ziele:
-            self._setzen(fid, attr, wert, k)
+            self._bedienen(fid, attr, wert, k)
         return "stopp" if stopp else "start"
 
     def gate(self, kachel: Kachel, ziele, an: bool, spur: str | None = None,
@@ -289,36 +375,44 @@ class LiveSteuerung:
         spur = spur or kachel.spur
         attr = SPUR_ATTR[spur]
         if an:
+            self.eingriff("Gate")
             for fid, k in ziele:
-                self._merken(name, fid, attr, k)
-                self._setzen(fid, attr, kachel.platz, k)
-        elif not self._zurueck(name):
-            return
-        self.jetzt({f for f, _k in ziele})
+                self._halten(name, fid, attr, kachel.platz, k)
+        else:
+            # Kein ⚡ Jetzt: Gate-Clips schalten im Compositor selbst ohne
+            # Fang (hin und zurueck) — ⚡ Jetzt zoege alle anderen wartenden
+            # Starts des Bildschirms mit vor.
+            self._zurueck(name)
 
     def spalte_starten(self, deck: Deck, spalte: int, ziele) -> int:
         """▶ einer Look-Spalte: Clip und Overlay der Spalte auf dem naechsten
         Fangpunkt. Leere Zellen lassen den Bereich unveraendert; ein Gate-
         Overlay startet nie mit der Spalte; ein laufendes gesperrtes Overlay
         (🔒 Dauer) bleibt stehen. Gibt die Zahl der gesetzten Werte zurueck."""
-        n = 0
+        self.eingriff("Spalte")
+        return len(self._spalte_setzen(deck, spalte, ziele))
+
+    def _spalte_setzen(self, deck: Deck, spalte: int, ziele) -> list:
+        """Wie :meth:`spalte_starten`, ohne den Autopilot anzuhalten. Gibt
+        die gesetzten ``(fid, k, attr, platz)`` zurueck."""
+        aus = []
         ziele = list(ziele)
         c = deck.zelle("clip", spalte)
         if c is not None:
             for fid, k in ziele:
-                self._setzen(fid, "vj_clip", c.platz, k)
-                n += 1
+                self._bedienen(fid, "vj_clip", c.platz, k)
+                aus.append((int(fid), k, "vj_clip", int(c.platz)))
         o = deck.zelle("overlay", spalte)
         if o is not None and o.trigger != "gate":
             bank = self.bank()
             for fid, k in ziele:
-                jetzt = self.wert(fid, "vj_overlay", k) or 0
+                jetzt = self.basis_wert(fid, "vj_overlay", k) or 0
                 laufend = bank.clip(jetzt) if jetzt else None
                 if laufend is not None and laufend.gesperrt and jetzt != o.platz:
                     continue
-                self._setzen(fid, "vj_overlay", o.platz, k)
-                n += 1
-        return n
+                self._bedienen(fid, "vj_overlay", o.platz, k)
+                aus.append((int(fid), k, "vj_overlay", int(o.platz)))
+        return aus
 
     def look_werte(self, deck: Deck, spalte: int, ziele) -> dict[int, dict[str, int]]:
         """Die Werte, die :meth:`spalte_starten` setzen wuerde, als Cue-Werte
@@ -410,9 +504,8 @@ class LiveSteuerung:
         Dimmer zoege sonst den geteilten Master mit (FM-17) — der Master
         bleibt hier eine eigene, bewusste Bedienung (startet bei 0)."""
         for fid, k in ziele:
-            schl = self._schluessel(fid, "intensity", k)
-            if schl is not None:
-                self.state.set_programmer_value(int(fid), schl, max(0, min(255, int(wert))))
+            self._schreiben(fid, self._schluessel(fid, "intensity", k),
+                            max(0, min(255, int(wert))))
 
     def weiss(self, ziele, an: bool, name: str = "weiss") -> None:
         """Weiss (halten): die gewaehlten Bereiche zeigen Vollfarbe Weiss —
@@ -428,13 +521,10 @@ class LiveSteuerung:
             attrs = BP.weiss_attrs()
             for fid, k in ziele:
                 for attr in ("color_r", "color_g", "color_b", "strobe", "vj_text",
-                             "vj_inhalt", "vj_clip", "vj_overlay"):
-                    self._merken(name, fid, attr, k)
-                    self._setzen(fid, attr, attrs[attr], k)
-                schl = self._schluessel(fid, "intensity", k)
-                if schl is not None:
-                    self._merken(name, fid, schl, None)
-                    self.state.set_programmer_value(int(fid), schl, 255)
+                             "vj_inhalt", "vj_clip", "vj_overlay", "intensity"):
+                    # Bereichs-Dimmer: genauer Schluessel ``intensity#(k+1)``.
+                    self._halten(name, fid, attr, 255 if attr == "intensity"
+                                 else attrs[attr], k)
         elif not self._zurueck(name):
             return
         self.jetzt({f for f, _k in ziele})
@@ -450,8 +540,7 @@ class LiveSteuerung:
                 bpm = self._bpm()
             w = stotter_wert(bpm)
             for fid, k in ziele:
-                self._merken(name, fid, "strobe", k)
-                self._setzen(fid, "strobe", w, k)
+                self._halten(name, fid, "strobe", w, k)
         else:
             self._zurueck(name)
 
@@ -475,7 +564,9 @@ class LiveSteuerung:
     def vergessen(self) -> None:
         """Gehaltene Tasten verwerfen, OHNE zurueckzuschreiben (Show-Wechsel)."""
         self._gehalten.clear()
+        self._geschrieben.clear()
         self._bank_ohne_ausgabe = None
+        self.autopilot_stoppen("Show-Wechsel")
 
     def alles_loslassen(self, halter: str | None = None) -> None:
         """Gehaltene Tasten zuruecknehmen (Ansicht schliesst). ``halter`` =
@@ -501,6 +592,80 @@ class LiveSteuerung:
             neu = replace(a, fang=BP.fang_schluessel(schluessel)).normalisiert()
             if neu != a:
                 self.state.update_fixture(int(fid), bildschirm_angaben=neu.als_json())
+
+    def legato(self, fid: int) -> bool:
+        fx = self._fx(fid)
+        a = BP.angaben_aus_json(getattr(fx, "bildschirm_angaben", "") or "") if fx else None
+        return bool(a is not None and a.legato)
+
+    def legato_setzen(self, fids, an: bool) -> None:
+        """Legato der Bildschirme (Angabe des Geraets wie der Fang): ein
+        Clip-Wechsel uebernimmt die Abspielposition des laufenden Clips."""
+        for fid in fids:
+            fx = self._fx(fid)
+            if fx is None:
+                continue
+            a = BP.angaben_aus_json(getattr(fx, "bildschirm_angaben", "") or "")
+            neu = replace(a, legato=bool(an)).normalisiert()
+            if neu != a:
+                self.state.update_fixture(int(fid), bildschirm_angaben=neu.als_json())
+
+    # ── Autopilot ──────────────────────────────────────────────────────────
+    def eingriff(self, grund: str = "Eingriff") -> None:
+        """Manuelle Bedienung (Tipp, Gate, Spaltenstart): haelt den Autopilot
+        an. Weiss/Stotter/Master/Dimmer/⚡ Jetzt sind keine Eingriffe in die
+        Clip-Wahl und lassen ihn laufen."""
+        self.autopilot_stoppen(grund)
+
+    def beat(self) -> float | None:
+        """Beat-Position der Bildschirm-Ausgabe (None ohne Ausgabe)."""
+        ausgabe = getattr(self.state, "vj_ausgabe", None)
+        try:
+            return float(ausgabe.takt.position()) if ausgabe is not None else None
+        except Exception:
+            return None
+
+    def fang_beats(self, fids) -> float:
+        """Groesstes Fang-Raster (Beats) der Bildschirme ``fids``."""
+        from .takt import FANG_RASTER
+        return max((FANG_RASTER.get(self.fang(f), 4.0) for f in fids), default=4.0)
+
+    def autopilot_starten(self, deck: Deck, ziele, beat: float, *, saat: int = 1,
+                          schritt_beats: float = 8.0) -> "Autopilot | None":
+        """Autopilot ueber ``deck`` fuer ``ziele`` ab ``beat`` starten (ein
+        laufender wird ersetzt). None, wenn das Deck leer ist oder keine Ziele
+        da sind."""
+        self.autopilot_stoppen("neu gestartet")
+        ziele = list(ziele)
+        fids = sorted({f for f, _k in ziele})
+        ap = Autopilot(self, deck, ziele, saat=saat, schritt_beats=schritt_beats,
+                       fang_beats=self.fang_beats(fids))
+        if not ziele or not ap.folge:
+            return None
+        self.autopilot = ap
+        ap.starten(beat)
+        return ap
+
+    def autopilot_stoppen(self, grund: str = "") -> None:
+        ap = self.autopilot
+        if ap is not None:
+            ap.stoppen(grund)
+            self.autopilot = None
+
+    def autopilot_ticken(self, beat: float | None = None):
+        """Anzeige-Takt: den faelligen Schritt schreiben. Gibt die Spalte des
+        geschriebenen Schritts oder None zurueck."""
+        ap = self.autopilot
+        if ap is None:
+            return None
+        if beat is None:
+            beat = self.beat()
+            if beat is None:
+                return None
+        spalte = ap.ticken(beat)
+        if not ap.laeuft:
+            self.autopilot = None
+        return spalte
 
     def _fx(self, fid: int):
         return next((f for f in self.state.get_patched_fixtures()
@@ -529,3 +694,126 @@ class LiveSteuerung:
             # Wert gesetzt, Renderer hat ihn noch nicht gesehen.
             aus.update(wartet=int(wunsch), rest=None, anteil=1.0)
         return aus
+
+
+class Autopilot:
+    """VJ-7 Autopilot: spielt :data:`AUTOPILOT_SCHRITTE` Look-Spalten im
+    Beat-Raster, dann wieder von vorn.
+
+    * **Saat:** die Folge entsteht aus ``random.Random(saat)`` ueber die
+      belegten Spalten (nie zweimal dieselbe hintereinander, wenn es mehr als
+      eine gibt) — gleiche Saat und gleiches Deck ergeben dieselbe Folge.
+    * **Raster:** Schritt 0 geht beim Start sofort raus (schaltet auf dem
+      naechsten Fang), Schritt i >= 1 schaltet auf der Grenze ``anker +
+      (i-1) * schritt_beats`` (Vielfache der Schrittlaenge, nach dem Fang
+      von Schritt 0 und mindestens eine halbe Schrittlaenge nach dem Start).
+      Die Schrittlaenge ist mindestens das Fang-Raster. Geschrieben wird ``vorlauf`` Beats
+      vorher (hoechstens das halbe Fang-Raster), damit der Renderer genau auf
+      der Grenze wechselt. Verpasste Grenzen (Ansicht versteckt, Sprung)
+      holen nur den letzten faelligen Schritt nach, keine Salve.
+    * **Stopp bei Eingriff:** steht ein Clip-Wert, den der Autopilot
+      geschrieben hat, nicht mehr so da (Tipp, Clear, Programmer, Cue in den
+      Programmer), haelt er an — gehaltene Tasten (Weiss, Gate) zaehlen nicht,
+      verglichen wird der Wert ohne sie (:meth:`LiveSteuerung.basis_wert`).
+    * Schreibt nur Programmer-Werte wie ein Spaltenstart.
+    """
+
+    def __init__(self, steuerung: LiveSteuerung, deck: Deck, ziele, *,
+                 saat: int = 1, schritt_beats: float = 8.0,
+                 fang_beats: float = 4.0):
+        self.steuerung = steuerung
+        self.deck = deck
+        self.ziele = list(ziele)
+        self.saat = int(saat)
+        fang = max(0.0, float(fang_beats or 0.0))
+        # Kuerzer als das Fang-Raster geht nicht (der Renderer schaltet nur
+        # auf Fangpunkten) — dann gilt das Fang-Raster als Schrittlaenge.
+        self.schritt_beats = max(1.0, float(schritt_beats), fang)
+        self.fang_beats = fang
+        self.vorlauf = min(AUTOPILOT_VORLAUF, fang / 2.0, self.schritt_beats / 2.0)
+        self.folge = folge(deck, self.saat)
+        self.laeuft = False
+        self.grund = ""
+        self.anker: float | None = None
+        #: Index des zuletzt geschriebenen Schritts (fortlaufend, -1 = keiner).
+        self.schritt = -1
+        self._gesetzt: dict = {}          # (fid, k, attr) -> platz
+
+    # ── Zustand ────────────────────────────────────────────────────────────
+    @property
+    def spalte(self) -> int | None:
+        if self.schritt < 0 or not self.folge:
+            return None
+        return self.folge[self.schritt % len(self.folge)]
+
+    def anzeige(self) -> str:
+        if not self.laeuft:
+            return f"Autopilot aus ({self.grund})" if self.grund else "Autopilot aus"
+        i = self.schritt % AUTOPILOT_SCHRITTE + 1
+        return f"Schritt {i}/{AUTOPILOT_SCHRITTE} · Look {self.spalte + 1}"
+
+    def grenze(self, i: int) -> float:
+        """Beat, auf dem Schritt ``i`` (>= 1) schaltet."""
+        return float(self.anker) + (i - 1) * self.schritt_beats
+
+    # ── Ablauf ─────────────────────────────────────────────────────────────
+    def starten(self, beat: float) -> None:
+        b = float(beat)
+        erster = naechster_fang(b, self.fang_beats)        # Schritt 0 schaltet
+        self.anker = naechster_fang(max(erster + 1e-4, b + self.schritt_beats / 2.0),
+                                    self.schritt_beats)
+        self.laeuft, self.grund, self.schritt = True, "", -1
+        self._schreiben(0)
+
+    def stoppen(self, grund: str = "") -> None:
+        if self.laeuft:
+            self.laeuft = False
+            self.grund = str(grund or "")
+
+    def eingegriffen(self) -> bool:
+        st = self.steuerung
+        return any(st.basis_wert(fid, attr, k) != platz
+                   for (fid, k, attr), platz in self._gesetzt.items())
+
+    def ticken(self, beat: float) -> int | None:
+        """Den faelligen Schritt schreiben; Spalte oder None."""
+        if not self.laeuft or self.anker is None:
+            return None
+        if self.eingegriffen():
+            self.stoppen("Eingriff")
+            return None
+        b = float(beat) + self.vorlauf + 1e-9
+        if b < self.anker:
+            return None
+        faellig = int((b - self.anker) // self.schritt_beats) + 1
+        if faellig <= self.schritt:
+            return None
+        return self._schreiben(faellig)
+
+    def _schreiben(self, i: int) -> int | None:
+        if not self.folge:
+            self.stoppen("Deck leer")
+            return None
+        spalte = self.folge[i % len(self.folge)]
+        gesetzt = self.steuerung._spalte_setzen(self.deck, spalte, self.ziele)
+        self.schritt = i
+        self._gesetzt = {(fid, k, attr): platz for fid, k, attr, platz in gesetzt}
+        return spalte
+
+
+def folge(deck: Deck, saat: int, schritte: int = AUTOPILOT_SCHRITTE) -> tuple:
+    """Die Autopilot-Folge (Spalten) aus ``saat``: nur Spalten mit Clip oder
+    startbarem Overlay, nie zweimal dieselbe hintereinander (wenn moeglich).
+    Leeres Deck -> ()."""
+    spalten = [s for s in range(SPALTEN)
+               if deck.zelle("clip", s) is not None
+               or (deck.zelle("overlay", s) is not None
+                   and deck.zelle("overlay", s).trigger != "gate")]
+    if not spalten:
+        return ()
+    rng = random.Random(int(saat))
+    aus: list[int] = []
+    for _ in range(int(schritte)):
+        wahl = [s for s in spalten if not aus or s != aus[-1]] or spalten
+        aus.append(rng.choice(wahl))
+    return tuple(aus)
