@@ -362,9 +362,13 @@ class SenderTest(_AusgabeBasis):
         th.start()
         self.assertTrue(_warte(lambda: self.r.letztes().nummer >= n_r + 10))
         self.assertTrue(_warte(lambda: self.s.neuestes().nummer >= erstes.nummer + 3))
+        # Nachbesserung QA-126: das Neueste VOR der Abfrage festhalten. Der
+        # Sender-Thread laeuft weiter; las der Test ``neuestes()`` erst danach,
+        # konnte unter Last dazwischen ein weiteres Bild abgelegt sein.
+        neuestes_vorher = self.s.neuestes().nummer
         b = self.s.naechstes(erstes.nummer, "langsam")
-        self.assertEqual(b.nummer, self.s.neuestes().nummer,
-                         "nur das neueste Bild zaehlt, keine Warteschlange")
+        self.assertGreaterEqual(b.nummer, neuestes_vorher,
+                                "nur das neueste Bild zaehlt, keine Warteschlange")
         stopp.set()
         th.join(1.0)
 
