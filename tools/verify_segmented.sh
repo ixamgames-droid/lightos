@@ -299,7 +299,14 @@ fi
 
 # Liest Dateinamen auf stdin, gibt sie laengste zuerst wieder aus.
 nach_dauer_sortieren() {
-    if [ -z "$SEG_ZEITEN" ] || [ ! -s "$SEG_ZEITEN" ]; then cat; return; fi
+    # Nur auf ausdruecklichen Wunsch (LIGHTOS_SEG_LAENGSTE_ZUERST=1): im Gate
+    # vom 14.12. legte "laengste zuerst" die schwersten Dateien gleichzeitig an
+    # den Anfang (zeitbomben_gate, fm69, anleitungsbilder) und
+    # test_anleitungsbilder lief in sein Zeitlimit. Die Ersparnis von PROC-28
+    # kommt aus der gemeinsamen Warteschlange (CI ohne gemerkte Zeiten: ~54 ->
+    # ~43 min), nicht aus der Sortierung.
+    if [ "${LIGHTOS_SEG_LAENGSTE_ZUERST:-0}" != "1" ] \
+            || [ -z "$SEG_ZEITEN" ] || [ ! -s "$SEG_ZEITEN" ]; then cat; return; fi
     LC_ALL=C awk -F'\t' -v OFS='\t' '
         NR == FNR { d[$2] = $1; next }
         { print (($0 in d) ? d[$0] : 1e9), FNR, $0 }

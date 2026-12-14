@@ -302,9 +302,11 @@ Das verbindliche Test-Gate des Loop-Modus laeuft ueber `tools/verify_loop.ps1`:
   reiht sie sich dort ein — es laufen also nie mehr als `JOBS`+1 Segmente. Vorher
   stand ihr Kern nach ~20 von ~54 min leer (CI-Lauf 48185484090). Die Laufzeiten
   eines vollen Laufs merkt sich der Runner in `<git-common-dir>/lightos_seg_zeiten.tsv`
-  und verteilt beim naechsten Mal die laengsten Dateien zuerst (CI: ohne Vorlauf,
-  alphabetisch). Abschaetzung: CI ~54 -> ~46 min, lokal ~45 -> ~38 min; gemessen
-  wird das erst am naechsten vollen Lauf (`backlog.d/PROC-28.md`).
+  und verteilt die laengsten Dateien zuerst — aber nur mit
+  `LIGHTOS_SEG_LAENGSTE_ZUERST=1`. Standard ist die alphabetische Liste: am
+  14.12. legte die Sortierung die schwersten Dateien gleichzeitig an den Anfang,
+  und `test_anleitungsbilder` lief in sein Zeitlimit. Gemessen (14.12.): CI ~54
+  -> ~43 min, lokal ~45 -> ~40 min, allein durch die Warteschlange.
 
   > **Gemessen 2026-07-29, nach dem XPLAT-09-Fix:** der Ein-Prozess-Lauf stirbt
   > weiterhin — jetzt bei **83 %** in `test_vc_multi_live_editor.py` statt bei ~69 % in

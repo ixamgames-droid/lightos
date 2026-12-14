@@ -86,13 +86,13 @@ class WarteschlangeTest(unittest.TestCase):
                      encoding="utf-8")
         return str(p)
 
-    def _lauf_starten(self, dateien, jobs):
+    def _lauf_starten(self, dateien, jobs, **extra):
         self._lauf += 1
         out = self.tmp / f"out{self._lauf}"
         env = _umgebung(LIGHTOS_SEG_OUT=str(out),
                         LIGHTOS_WEBENGINE_LOCKFILE=str(self.tmp / ".webengine_lock"),
                         LIGHTOS_SEG_ZEITEN=str(self.zeiten),
-                        LIGHTOS_SHOW_DB=str(self.tmp / "show.db"))
+                        LIGHTOS_SHOW_DB=str(self.tmp / "show.db"), **extra)
         erg = subprocess.run(["bash", str(RUNNER), "-j", str(jobs), *dateien],
                              cwd=str(REPO), env=env, capture_output=True,
                              text=True, encoding="utf-8", errors="replace",
@@ -213,7 +213,7 @@ class WarteschlangeTest(unittest.TestCase):
         self.zeiten.write_text(
             "".join(f"{1.0 + i}\t{p}\n" for i, p in enumerate(dateien[:-1]))
             + f"99.0\t{dateien[-1]}\n", encoding="utf-8")
-        erg, _ = self._lauf_starten(dateien, jobs=2)
+        erg, _ = self._lauf_starten(dateien, jobs=2, LIGHTOS_SEG_LAENGSTE_ZUERST="1")
         self.assertEqual(erg.returncode, 0, erg.stdout + erg.stderr)
         reihenfolge = [n for n, _, a, _ in sorted(self._protokoll(),
                                                    key=lambda z: z[2])]
@@ -223,6 +223,18 @@ class WarteschlangeTest(unittest.TestCase):
                    self.zeiten.read_text(encoding="utf-8").splitlines())
         self.assertEqual(set(neu), set(dateien))
         self.assertLess(float(neu[dateien[-1]]), 50.0)
+
+    def test_ohne_schalter_bleibt_die_reihenfolge_der_liste(self):
+        """Standard: keine Sortierung nach gemerkten Zeiten (Gate 14.12.:
+        die schwersten Dateien gleichzeitig am Anfang liessen
+        test_anleitungsbilder ins Zeitlimit laufen)."""
+        dateien = [self._datei(f"d{i}", schlaf=0.2) for i in range(4)]
+        self.zeiten.write_text(f"99.0\t{dateien[-1]}\n", encoding="utf-8")
+        erg, _ = self._lauf_starten(dateien, jobs=1 + 1)
+        self.assertEqual(erg.returncode, 0, erg.stdout + erg.stderr)
+        reihenfolge = [n for n, _, a, _ in sorted(self._protokoll(),
+                                                   key=lambda z: z[2])]
+        self.assertNotIn("d3", reihenfolge[:2], reihenfolge)
 
     def test_gezielter_lauf_ohne_eigene_zeitendatei_schreibt_nichts(self):
         """Ein Lauf mit genannten Dateien darf die gemerkten Zeiten des Gates
