@@ -229,8 +229,10 @@ class WarteschlangeTest(unittest.TestCase):
         die schwersten Dateien gleichzeitig am Anfang liessen
         test_anleitungsbilder ins Zeitlimit laufen)."""
         dateien = [self._datei(f"d{i}", schlaf=0.2) for i in range(4)]
-        self.zeiten.write_text(f"99.0\t{dateien[-1]}\n", encoding="utf-8")
-        erg, _ = self._lauf_starten(dateien, jobs=1 + 1)
+        self.zeiten.write_text(
+            "".join(f"{1.0 + i}\t{p}\n" for i, p in enumerate(dateien[:-1]))
+            + f"99.0\t{dateien[-1]}\n", encoding="utf-8")
+        erg, _ = self._lauf_starten(dateien, jobs=2)
         self.assertEqual(erg.returncode, 0, erg.stdout + erg.stderr)
         reihenfolge = [n for n, _, a, _ in sorted(self._protokoll(),
                                                    key=lambda z: z[2])]
