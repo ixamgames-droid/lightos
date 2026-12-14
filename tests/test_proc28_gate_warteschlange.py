@@ -161,6 +161,30 @@ class WarteschlangeTest(unittest.TestCase):
         self.assertEqual(gefahren, Counter(alle))
         self.assertIn(f"{len(alle)}/{len(alle)} Segmente gruen", erg.stdout)
 
+    def test_genau_einmal_auch_mit_nicht_exklusivem_mkdir(self):
+        """CI-Befund PR #1373: unter ubuntu-26.04 (uutils-coreutils) meldeten
+        zwei gleichzeitige `mkdir` auf denselben Platz beide Erfolg, die erste
+        Datei lief doppelt. Nachgestellt mit einem `mkdir` im PATH, das IMMER
+        Erfolg meldet: die Belegung darf sich nicht auf `mkdir` verlassen."""
+        attrappe = self.tmp / "bin"
+        attrappe.mkdir()
+        mk = attrappe / "mkdir"
+        mk.write_text('#!/bin/sh\n'
+                      'for a in "$@"; do case "$a" in -*) ;; *) '
+                      '/bin/mkdir -p "$a" 2>/dev/null ;; esac; done\nexit 0\n',
+                      encoding="utf-8")
+        mk.chmod(0o755)
+        rest = [self._datei(f"rest{i}", schlaf=0.05) for i in range(8)]
+        alt = os.environ.get("PATH", "")
+        os.environ["PATH"] = f"{attrappe}{os.pathsep}{alt}"
+        try:
+            erg, out = self._lauf_starten(rest, jobs=3)
+        finally:
+            os.environ["PATH"] = alt
+        self.assertEqual(erg.returncode, 0, erg.stdout + erg.stderr)
+        gefahren = Counter(f for _, f in self._results(out))
+        self.assertEqual(gefahren, Counter(rest))
+
     def test_exit_code_und_zusammenfassung_wie_beim_seriellen_lauf(self):
         dateien = [
             self._datei("schnell", schlaf=0.0),

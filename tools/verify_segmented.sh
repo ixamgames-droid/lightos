@@ -276,12 +276,13 @@ done
 #     einen Spur, mit der rechnerweiten Sperre wie bisher;
 #   * jede Datei genau einmal.
 #
-# Vergeben wird per `mkdir` je Listenplatz: `mkdir` ist atomar, ein zweiter
-# Versuch auf denselben Platz scheitert. Jede Spur geht die Liste in derselben
-# Reihenfolge durch und nimmt den naechsten Platz, den sie bekommt. Bewusst
-# OHNE flock: der Deskriptor einer Warteschlangen-Sperre waere ein weiterer, der
-# in die pytest-Kinder vererbt werden koennte (PROC-02d), und `mkdir` gibt es
-# auch in Git-Bash auf Windows.
+# Vergeben wird je Listenplatz per noclobber-Datei (`set -C`, O_EXCL in bash
+# selbst): ein zweiter Versuch auf denselben Platz scheitert. Jede Spur geht die
+# Liste in derselben Reihenfolge durch und nimmt den naechsten Platz, den sie
+# bekommt. Bewusst OHNE flock: der Deskriptor einer Warteschlangen-Sperre waere
+# ein weiterer, der in die pytest-Kinder vererbt werden koennte (PROC-02d), und
+# noclobber gibt es auch in Git-Bash auf Windows. Bewusst OHNE externes
+# `mkdir`: unter uutils-coreutils (ubuntu-26.04) war es nicht exklusiv.
 #
 # Reihenfolge: laengste Dateien zuerst, nach den Laufzeiten des letzten vollen
 # Laufs (`zeiten.tsv` je Segment, beim Ende eines vollen Laufs nach
@@ -319,7 +320,12 @@ if [ "$JOBS" -gt 1 ]; then
     warteschlange_abarbeiten() {
         local i
         for i in "${!REST[@]}"; do
-            mkdir "$QUEUE_DIR/$i" 2>/dev/null || continue
+            # Belegen per noclobber (`set -C`): bash oeffnet die Datei mit
+            # O_EXCL, das ist atomar und braucht kein externes Programm. Ein
+            # externes `mkdir` reicht NICHT: auf ubuntu-26.04 (uutils-coreutils)
+            # meldeten zwei gleichzeitige `mkdir` auf denselben Platz beide
+            # Erfolg, die erste Datei lief doppelt (CI, PR #1373).
+            ( set -C; : > "$QUEUE_DIR/$i" ) 2>/dev/null || continue
             run_one "${REST[$i]}" 0
         done
     }
