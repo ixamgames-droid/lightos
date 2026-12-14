@@ -36,7 +36,7 @@ import numpy as np
 
 from src.core import strobe as _strobe
 
-from . import ebenen, inhalte, katalog
+from . import drehung, ebenen, inhalte, katalog
 from .bildschirm_profil import TEXT_PLAETZE, TEXTARTEN
 from .kanaele import BereichWerte, Plan, bereiche, werte_aus_frame
 from .takt import FANG_EPS, naechster_fang, tempo_faktor
@@ -130,11 +130,17 @@ def _skalieren(maske: np.ndarray, b: int, h: int) -> np.ndarray:
 
 
 def text_alpha(maske: np.ndarray, b: int, h: int, art: str,
-               phase: float) -> np.ndarray | None:
-    """Maske im Bereich ``b x h`` platziert (uint8 Alpha) oder None (unsichtbar)."""
+               phase: float, uhr: float = 0.0) -> np.ndarray | None:
+    """Maske im Bereich ``b x h`` platziert (uint8 Alpha) oder None (unsichtbar).
+
+    VJ-20: Drehen-Arten (``drehung.VOREINSTELLUNGEN``) gehen ueber
+    :func:`text_gedreht`; ``uhr`` (Sekunden x Tempo) braucht nur „frei“."""
     mh, mb = maske.shape[:2]
     if mh == 0 or mb == 0:
         return None
+    d = drehung.VOREINSTELLUNGEN.get(art)
+    if d is not None:
+        return text_gedreht(maske, b, h, d, phase, uhr)
     frac = phase - math.floor(phase)
     skala = 1.0
     if art == "blinken" and frac >= 0.5:
@@ -159,6 +165,24 @@ def text_alpha(maske: np.ndarray, b: int, h: int, art: str,
         return None
     out[y0:y0 + th, x0 + qx0:x0 + qx1] = m[:, qx0:qx1]
     return out
+
+
+def text_gedreht(maske: np.ndarray, b: int, h: int, d: drehung.Drehung,
+                 phase: float, uhr: float = 0.0) -> np.ndarray | None:
+    """VJ-20: Text in der Mitte, gedreht nach ``d``. Die Groesse ist je
+    (Achsen, Maske, Bereich) fest (``drehung.passung``): nie abgeschnitten,
+    kein Pumpen. Beat-Modi rechnen mit ``phase`` (Takt x Tempo)."""
+    mh, mb = maske.shape[:2]
+    if mh == 0 or mb == 0 or b <= 0 or h <= 0:
+        return None
+    th = h * TEXT_HOEHE
+    tb = mb * th / mh
+    if tb > b * 0.92:
+        tb = b * 0.92
+        th = mh * tb / mb
+    f = drehung.passung(d.achsen, tb, th, b, h)
+    wx, wy, wz = drehung.winkel(d, phase, uhr)
+    return drehung.abbilden(maske, b, h, tb * f, th * f, d.achsen, wx, wy, wz)
 
 
 # ── Compositor ──────────────────────────────────────────────────────────────
@@ -242,7 +266,7 @@ class _Spur:
 
 class _Bereich:
     __slots__ = ("inhalt", "tempo", "text", "textart", "erzeuger", "phase",
-                 "clip", "overlay", "haupt", "ueber", "cache")
+                 "clip", "overlay", "haupt", "ueber", "cache", "uhr")
 
     def __init__(self):
         self.inhalt = katalog.SCHWARZ
@@ -256,6 +280,8 @@ class _Bereich:
         self.haupt = _Spur()
         self.ueber = _Spur()
         self.cache = ebenen.ErzeugerCache()
+        #: VJ-20: Bereichs-Uhr (Sekunden x Tempo) fuer „frei“ drehende Schrift.
+        self.uhr = 0.0
 
 
 def raster_kanten(laenge: int, n: int) -> list[int]:
@@ -277,6 +303,7 @@ class Compositor:
         self.fps = float(fps)
         self._bereiche = [_Bereich() for _ in range(plan.anzahl)]
         self._beat: float | None = None
+        self._zeit: float | None = None
         self.meldungen: dict[int, str] = {}
         #: VJ-7 „⚡ Jetzt“: bis zu dieser Zeit (``zeit`` des Bildes) schalten
         #: Clip-Wechsel ohne Fang. Eine Zuweisung aus dem GUI-Thread
@@ -318,6 +345,12 @@ class Compositor:
                 "overlay_wartet": (u_ziel, u_fang) if u_fang is not None else None,
                 "clip_start": z.haupt.start}
 
+    def uhr_anhalten(self) -> None:
+        """VJ-20: das naechste Bild zaehlt keine Uhr-Zeit (Freeze haelt das
+        Bild, ohne den Compositor zu rufen; „frei“ soll danach nicht springen).
+        Nur aus dem Render-Thread rufen."""
+        self._zeit = None
+
     def _merken(self, z: _Bereich, w: BereichWerte, dunkel: bool) -> None:
         for name, wert in (("inhalt", w.inhalt), ("tempo", w.tempo),
                            ("text", w.text), ("textart", w.textart),
@@ -347,6 +380,10 @@ class Compositor:
         out = np.zeros((p.hoehe, p.breite, 3), np.uint8)
         d_beat = 0.0 if self._beat is None else max(0.0, beat - self._beat)
         self._beat = beat
+        # VJ-20: Uhr-Schritt (fuer „frei“), Spruenge > 1 s nicht nachholen.
+        zt = float(zeit)
+        d_zeit = 0.0 if self._zeit is None else min(1.0, max(0.0, zt - self._zeit))
+        self._zeit = zt
         xs = raster_kanten(p.breite, p.spalten)
         ys = raster_kanten(p.hoehe, p.zeilen)
         gm = max(0.0, min(1.0, float(gm)))
@@ -356,6 +393,7 @@ class Compositor:
             self._merken(z, w, dunkel=hell <= 0.0)
             tf = tempo_faktor(z.tempo)
             z.phase = beat if z.phase is None else z.phase + d_beat * tf
+            z.uhr += d_zeit * tf
             umzug = getattr(bank, "umzug", None)
             if umzug:
                 for spur, art in ((z.haupt, "c"), (z.ueber, "o")):
@@ -498,4 +536,4 @@ class Compositor:
         maske = self.text_masken.holen(text, p.schrift)
         if maske is None:
             return None
-        return text_alpha(maske, b, h, textart(z.textart), z.phase or 0.0)
+        return text_alpha(maske, b, h, textart(z.textart), z.phase or 0.0, z.uhr)

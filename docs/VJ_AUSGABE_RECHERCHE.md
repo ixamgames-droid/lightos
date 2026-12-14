@@ -227,6 +227,54 @@ ist kein natives ARM64-Python), numpy 2.4.6, PySide6 6.11.1.
 ARM64-Python, und ein Lauf mit Vollbild auf einem zweiten Monitor
 (`LIGHTOS_ECHTE_AUSGABE=1 ... --anzeigen --vollbild`).
 
+### Schrift drehen (VJ-20)
+
+**Weg:** Die Textmaske entsteht wie bisher einmal je Text im GUI-Thread
+(`src/ui/vj/text_maske.py`). Je Bild rechnet `src/core/vj/drehung.py` nur
+eine Rueckwaerts-Abbildung in numpy (float32, naechster Nachbar) ueber das
+umschliessende Rechteck des gedrehten Textes — kein QPainter im
+Render-Thread, keine neue Maske je Winkel. Der Winkel kommt aus der Phase
+des Bereichs (Takt x `vj_tempo`) bzw. der Bereichs-Uhr („frei“).
+
+**Messung 14.12.2026, Linux x64 (A):** nur der Text-Schritt
+(`bild.text_alpha`) mit echter Maske „HAPPY BIRTHDAY“, 120 Bilder je Fall,
+je Bild alle Bereiche, Werte in ms als Median / p95 (kleinster Wert in
+Klammern). Gemessen unter Last (Load ~6 auf 4 Kernen, parallel ein
+Test-Gate) — die Mediane streuen deshalb, die Kleinstwerte zeigen die
+eigentlichen Kosten.
+
+| Fall | 640x360 1x1 | 640x360 2x2 | 960x540 1x1 | 960x540 2x2 |
+|---|---|---|---|---|
+| Fest in der Mitte (vorher) | 0,10 / 0,12 (0,10) | 0,16 / 2,1 (0,15) | 0,18 / 0,21 (0,18) | 0,23 / 0,25 (0,22) |
+| Drehen Z | 2,1 / 6,0 (0,39) | 2,2 / 5,0 (0,84) | 4,7 / 12,2 (0,67) | 2,0 / 5,3 (1,0) |
+| Kippen X | 1,5 / 4,1 (0,26) | 1,4 / 4,7 (0,92) | 5,4 / 13,0 (0,31) | 1,7 / 4,1 (0,95) |
+| Drehtür Y | 1,6 / 4,8 (0,26) | 1,2 / 1,3 (0,83) | 3,0 / 6,7 (0,30) | 1,7 / 2,1 (0,90) |
+| Taumeln X+Y | 0,34 / 3,4 (0,19) | 0,90 / 0,98 (0,66) | 0,35 / 0,54 (0,18) | 1,0 / 1,3 (0,85) |
+| Kreisel X+Y+Z frei | 0,43 / 3,6 (0,23) | 1,0 / 1,2 (0,81) | 0,68 / 1,1 (0,26) | 1,4 / 4,9 (0,87) |
+
+    QT_QPA_PLATFORM=offscreen ./venv/bin/python <Messskript mit bild.text_alpha>
+
+**Bewertung:** Drehen kostet je Bild wenige Millisekunden mehr als ein
+fester Text (schlechtester Median 5,4 ms bei 960 x 540 mit einem grossen
+Bereich), bei einem Budget von 33 ms je Bild (30 fps). Der Renderer laeuft
+in seinem eigenen Thread (die grossen numpy-Schritte geben das GIL frei)
+bzw. ab VJ-12 im eigenen Prozess; der 44-Hz-DMX-Takt rechnet nichts davon. Der Compositor mit vier Bereichen „Verlauf“ und Text lag im
+selben Lauf bei 640 x 360 im Median bei 9,5 ms (fest) bzw. 10,7–14,6 ms
+(gedreht) — die Streuung unter Last ist dort groesser als der Unterschied.
+Nicht gemessen: Windows (B/D) und der 44-Hz-Takt mit drehendem Text in der
+echten App.
+
+**Nachpruefung 14.12.2026 (A, Load ~6):** nur `text_gedreht`, Median / Max
+in ms, Maske 400 x 60: 960 x 540 Drehen Z 4,3 / 14,9, Kippen X 3,3 / 8,6,
+Drehtuer Y 3,1 / 6,5, Taumeln 0,35 / 1,2; ein 240 x 135-Bereich (4x4) je
+0,2–0,3. Compositor 960 x 540 4x4, alle 16 Bereiche drehen, ungebremst in
+einem Thread: Z 45 Bilder/s, Y 53, X+Y 63 (fest 79). Ein 44-Hz-Takt im
+Haupt-Thread daneben: Verspaetung p99 1,1–2,7 ms, Max 5,6 ms (fest 2,1) —
+der Takt bleibt im Raster. Seit der Nachpruefung rechnet `passung` fuer
+X und Y die drehende Ausdehnung genau (hoechstens 1/sqrt(1-1/16) ≈ 1,03
+statt 4/3): langer Text in der Drehtuer Y wird rund 29 % groesser, ohne
+den Rand zu beruehren. Freeze haelt auch „frei“ (kein Sprung danach).
+
 ### VJ-12: eigener Ausgabeprozess je Bildschirm
 
 **Linux x64 (A), 08.12.2026**, Probelauf offscreen, 44-Hz-Schleife wie der

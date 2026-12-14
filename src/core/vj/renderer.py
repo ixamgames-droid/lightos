@@ -190,6 +190,11 @@ class Renderer:
             if (eingefroren and not schwarz and alt is not None
                     and alt.generation == gen and not alt.schwarz):
                 self._bild = Bild(alt.nummer, alt.generation, self._uhr(), alt.pixel)
+                # Nachbesserung VJ-20: „frei“ drehende Schrift haelt im Freeze
+                # wie die Beat-Modi (sonst springt sie danach um bis zu 1 s).
+                halten = getattr(comp, "uhr_anhalten", None)
+                if halten is not None:
+                    halten()
                 return self._bild
         spektrum, pegel = None, 0.0
         if self._audio is not None and not schwarz:
