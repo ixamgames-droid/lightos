@@ -191,6 +191,11 @@ APC mini, zugeschnitten):
 
 Direkt im Repo liegen außerdem einige kleine Demo-Shows in `shows/`: `Demo_Show_Full.lshow`,
 `Demo_ZQ_Buehne.lshow`, `APC_Demo_Show.lshow`, `demo_apc_mk2.lshow` und `demo_rgb_par.lshow`.
+`Demo_Show_Full.lshow` bringt eine kleine Cueliste „Demo-Ablauf“ mit (4 Cues: Einlass,
+Warm, Farbwechsel, Ende — Farbe und Helligkeit getrennt) auf Executor 1 der Seite 5
+„Übersicht/Master“. Auf Bank 5 der Virtuellen Konsole steht dazu eine VC-Cueliste mit
+GO, Zurück (◄◄) und Stop, die fest auf diese Cueliste zeigt — zum Ausprobieren
+ohne erst selbst eine Cueliste anzulegen.
 
 ## Nachschlagen
 
