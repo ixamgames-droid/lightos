@@ -76,6 +76,28 @@ TEXTARTEN: tuple[tuple[str, str], ...] = (
     ("lauf", "Laufschrift"),
     ("puls", "Pulsierend im Takt"),
     ("blinken", "Blinken im Takt"),
+    # VJ-20: Drehen (Voreinstellungen in ``drehung.VOREINSTELLUNGEN``).
+    # Werte 32 … 191; das Tempo regelt zusaetzlich ``vj_tempo``.
+    ("dreh_z", "Drehen Z: 1 U je 4 Beats"),
+    ("dreh_z_rueck", "Drehen Z rückwärts: 1 U je 4 Beats"),
+    ("dreh_z_bounce", "Drehen Z Bounce: ¼ U je Beat"),
+    ("dreh_z_schritt", "Drehen Z ruckartig: ¼ U je Beat"),
+    ("dreh_z_pendel", "Pendeln Z: ±30°, Umkehr je Beat"),
+    ("dreh_x", "Kippen X: 1 U je 4 Beats"),
+    ("dreh_x_bounce", "Kippen X Bounce: ½ U je Beat"),
+    ("dreh_x_pendel", "Pendeln X: ±45°, Umkehr je Beat"),
+    ("dreh_y", "Drehtür Y: 1 U je 4 Beats"),
+    ("dreh_y_rueck", "Drehtür Y rückwärts: 1 U je 4 Beats"),
+    ("dreh_y_bounce", "Drehtür Y Bounce: ½ U je Beat"),
+    ("dreh_y_schritt", "Drehtür Y ruckartig: ½ U je Beat"),
+    ("dreh_y_pendel", "Pendeln Y: ±45°, Umkehr je Beat"),
+    ("dreh_xy", "Taumeln X+Y: 1 U je 8 Beats"),
+    ("dreh_xy_bounce", "Taumeln X+Y Bounce: ¼ U je Beat"),
+    ("dreh_xy_pendel", "Wackeln X+Y: ±25°, 4 Beats"),
+    ("dreh_z_frei", "Drehen Z frei: 20 U/min"),
+    ("dreh_y_frei", "Drehtür Y frei: 20 U/min"),
+    ("dreh_xyz_frei", "Kreisel X+Y+Z frei: 12 U/min"),
+    ("dreh_z_beat", "Drehen Z: 1 U je Beat"),
 )
 
 TYP = "screen"
@@ -259,7 +281,48 @@ def profil_sicherstellen(engine=None) -> int:
         from src.core.database import fixture_db as fdb
         return int(fdb.create_user_profile(profil_payload(), engine=engine))
     _fehlende_modi_anhaengen(pid, engine)
+    _textarten_nachziehen(pid, engine)
     return pid
+
+
+def _textarten_nachziehen(pid: int, engine=None) -> int:
+    """VJ-20: einem vorhandenen Profil die neuen Textart-Stufen (Drehen)
+    an den ``vj_textart``-Kanaelen ANHAENGEN — nur dort, wo die Bereiche
+    noch genau der Anfang der erzeugten Liste sind (eigene Aenderungen
+    bleiben unberuehrt). Kanaele, Nummern und Kanalzahl aendern sich nie.
+    Gibt die Zahl der ergaenzten Kanaele zurueck."""
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+    from src.core.database import fixture_db as fdb
+    from src.core.database.models import ChannelRange, FixtureChannel, FixtureMode
+
+    soll = [(r["range_from"], r["range_to"], r["name"])
+            for r in _stufen([n for _s, n in TEXTARTEN])]
+    eng = engine if engine is not None else fdb.engine()
+    n = 0
+    with Session(eng) as s:
+        kanaele_ = s.execute(
+            select(FixtureChannel).join(FixtureMode)
+            .where(FixtureMode.fixture_id == int(pid),
+                   FixtureChannel.attribute == "vj_textart")).scalars().all()
+        for ch in kanaele_:
+            ist = sorted((int(r.range_from), int(r.range_to), r.name or "")
+                         for r in ch.ranges)
+            if not ist or len(ist) >= len(soll) or ist != soll[:len(ist)]:
+                continue
+            for a, b, name in soll[len(ist):]:
+                ch.ranges.append(ChannelRange(range_from=a, range_to=b,
+                                              name=name, kind=""))
+            n += 1
+        if n:
+            s.commit()
+    if n:
+        try:
+            from src.core.app_state import clear_channel_cache
+            clear_channel_cache()
+        except Exception:
+            pass
+    return n
 
 
 def _fehlende_modi_anhaengen(pid: int, engine=None) -> int:
