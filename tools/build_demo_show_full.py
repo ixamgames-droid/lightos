@@ -12,7 +12,8 @@ Seiten (APC-Baenke; Bank N = Playback-Seite N):
   3 BEWEGUNG— MH-Formen (Kreis/Acht/Welle/Dreieck/Quadrat/Herz/Eigener Pfad) +
               XY-Bereich + XY-Pfad; Spider-Tilt (Ineinander/Auseinander/Wackeln/Posen/Zufall).
   4 UEBERSICHT — Master-BPM, alle Speeds (Faktor ¼…4×; Bewegung MH 1/8…1/4,
-              Spider 1/16…1/8), Master-Dimmer, Auto-Show.
+              Spider 1/16…1/8), Master-Dimmer, Auto-Show, VC-Cueliste
+              „Demo-Ablauf" (DEMO-10: 4 Cues auf Executor 1 / Seite 5, GO/BACK).
 
 Alle Effekte folgen dem Master (Bus „Global" = globale BPM, FOLGT der Musik/Tap/
 Audio-Erkennung) mit eigenem tempo_multiplier (Speed-Dials ¼ ½ 1 2 3 4; Bewegung
@@ -575,6 +576,54 @@ auto_show.recalc_duration()
 
 
 # ════════════════════════════════════════════════════════════════════════════
+#  CUELISTE „Demo-Ablauf" (DEMO-10) — Executor 1 auf Seite 5 „Übersicht/Master"
+# ════════════════════════════════════════════════════════════════════════════
+# Vier feste Bilder fuer PARs und Moving Heads. Jede Cue nennt Farbe UND
+# Helligkeit ausdruecklich (getrennte Attribute, nie aus der Farbe abgeleitet):
+# Cue 3 wechselt nur die Farbe bei gleicher Helligkeit, Cue 4 nimmt nur die
+# Helligkeit weg und laesst die Farbe stehen. Bedient wird sie ueber die
+# VC-Cueliste auf Bank 4 (GO / BACK) oder den Executor.
+CUE_PAGE, CUE_EXECUTOR = 4, 1      # Seite 5 (0-basiert 4), Executor 1
+from src.core.engine.cue import Cue  # noqa: E402
+
+
+def _cue_bild(par_rgbw, par_pct, mh_rad, mh_pct) -> dict[int, dict[str, int]]:
+    werte: dict[int, dict[str, int]] = {}
+    for fid in par_fids:
+        cm = chan_of[fid]
+        w = {a: v for a, v in zip(("color_r", "color_g", "color_b", "color_w"), par_rgbw)
+             if a in cm}
+        if "intensity" in cm:
+            w["intensity"] = round(255 * par_pct / 100)
+        werte[fid] = w
+    for fid in mh_fids:
+        cm = chan_of[fid]
+        w = {}
+        if "color_wheel" in cm:
+            w["color_wheel"] = MHCOL[mh_rad]
+        if "intensity" in cm:
+            w["intensity"] = round(255 * mh_pct / 100)
+        werte[fid] = w
+    return werte
+
+
+AMBER = (255, 120, 0, 0)
+demo_ablauf = state.new_cue_stack("Demo-Ablauf")
+demo_ablauf.mode = "single"
+for _nr, _lbl, _fade, _bild in (
+        (1, "Einlass", 3.0, _cue_bild(BLUE, 40, "blau", 0)),
+        (2, "Warm", 2.0, _cue_bild(AMBER, 80, "weiss", 60)),
+        (3, "Farbwechsel", 2.0, _cue_bild(MAGENTA, 80, "rosa", 60)),
+        (4, "Ende", 4.0, _cue_bild(MAGENTA, 0, "rosa", 0))):
+    demo_ablauf.add_cue(Cue(number=float(_nr), label=_lbl, fade_in=_fade, fade_out=_fade,
+                            values=_bild))
+_cue_ex = state.playback_engine.get_executor(CUE_EXECUTOR, page=CUE_PAGE)
+_cue_ex.stack = demo_ablauf
+_cue_ex.label = demo_ablauf.name
+_cue_ex.fader_function = "volume"
+
+
+# ════════════════════════════════════════════════════════════════════════════
 #  VIRTUAL CONSOLE  (5 Zweck-Baenke + universelle Kopfzeile)
 # ════════════════════════════════════════════════════════════════════════════
 PAD, GAP, X0, Y0 = 56, 6, 16, 150
@@ -860,9 +909,15 @@ master_fader("Spider M", MFX, Y0, B_OVER, SliderMode.GROUP_DIMMER, group="Spider
 master_fader("MH M", MFX + 54, Y0, B_OVER, SliderMode.GROUP_DIMMER, group="Moving Heads", midi_cc=54)
 master_fader("PAR M", MFX + 108, Y0, B_OVER, SliderMode.GROUP_DIMMER, group="Alle PAR", midi_cc=55)
 master_fader("GRAND", MFX + 162, Y0, B_OVER, SliderMode.GRANDMASTER, midi_cc=56)
+# DEMO-10: VC-Cueliste (GO / BACK / STOP) fuer „Demo-Ablauf" — fest auf Seite 5.
+from src.ui.virtualconsole.vc_cuelist import VCCueList  # noqa: E402
+_vc_cl = VCCueList("Cueliste Demo-Ablauf (Ex 1, Seite 5)")
+_vc_cl.stack_slot = CUE_EXECUTOR - 1
+_vc_cl.fixed_page = CUE_PAGE
+_add(_vc_cl, X0, Y0 + STEP, 440, 300, B_OVER)
 label("BANK 5 UEBERSICHT — Master-BPM + alle Speeds (Farbe/Dimmer/Strobe ×¼…4×, "
       "Bewegung = MH 1/8…1/4; Spider-Tempo auf S.4, "
-      "synchron mit S.1-4). AUTO-SHOW + Licht An. Rechts: 4 Master-Dimmer (Spider/MH/PAR/GRAND).",
+      "synchron mit S.1-4). AUTO-SHOW + Licht An. Cueliste Demo-Ablauf (GO/BACK). Rechts: 4 Master-Dimmer (Spider/MH/PAR/GRAND).",
       X0, Y0 + 6 * STEP, 440, B_OVER)
 
 
@@ -998,9 +1053,20 @@ assert ma.get("enabled") and all(fid in fn_ids for fid in ma.get("function_ids",
 shows = [f for f in fm.all() if isinstance(f, Show)]
 assert shows and shows[0].loop and len(shows[0].tracks) >= 4, "AUTO-SHOW-Timeline fehlt/zu klein"
 
+# DEMO-10: Cueliste „Demo-Ablauf" (>= 3 Cues) liegt auf Executor 1 / Seite 5,
+# und eine VC-Cueliste zeigt fest darauf.
+_stacks = {s.name: s for s in state.cue_stacks}
+_abl = _stacks.get("Demo-Ablauf")
+assert _abl is not None and len(_abl.cues) >= 3, "Cueliste Demo-Ablauf fehlt/zu klein"
+assert state.playback_engine.get_executor(CUE_EXECUTOR, page=CUE_PAGE).stack is _abl, \
+    "Demo-Ablauf liegt nicht auf Executor 1 / Seite 5"
+_vccl = [w for w in vc if w["type"] == "VCCueList"]
+assert any(w.get("fixed_page") == CUE_PAGE and w.get("stack_slot") == CUE_EXECUTOR - 1
+           for w in _vccl), f"VC-Cueliste zeigt nicht auf Demo-Ablauf: {_vccl}"
+
 # Keine Ueberlappung interaktiver Widgets je Bank
 _INTER = {"VCButton", "VCSlider", "VCColor", "VCXYPad", "VCSpeedDial", "VCBpmDisplay",
-          "VCEffectColors", "VCSongInfo", "VCEffectEditor"}
+          "VCEffectColors", "VCSongInfo", "VCEffectEditor", "VCCueList"}
 
 
 def _rect(w):

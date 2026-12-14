@@ -96,6 +96,9 @@ class BildschirmFenster(QWidget):
         self.modus = "aus"
         #: Anschlussname des Zielmonitors (leer = keiner gewaehlt).
         self.ziel_name = ""
+        #: Kennung des tatsaechlich getroffenen Monitors (VJ-16) — Alt-Angabe
+        #: „HDMI-1“ und neue „HDMI-1@1920,0“ zaehlen so als derselbe.
+        self.ziel_kennung = ""
         #: fid des Bildschirms, der denselben Monitor schon belegt (dann
         #: wartet dieses Fenster), sonst None.
         self.belegt_von: int | None = None
@@ -280,7 +283,14 @@ class BildschirmSteuerung(QObject):
         out = []
         for s in QGuiApplication.screens():
             g = s.geometry()
-            out.append((wahl.SchirmInfo(s.name(), s is prim, g.width(), g.height()), s))
+            try:
+                modell = str(s.model() or "").strip()
+            except Exception:
+                modell = ""
+            # VJ-16: Lage und Modell unterscheiden gleichnamige Monitore
+            # (Modell nur zur Anzeige, nie gespeichert).
+            out.append((wahl.SchirmInfo(s.name(), s is prim, g.width(), g.height(),
+                                        g.x(), g.y(), modell[:40]), s))
         return out
 
     def schirme(self) -> list[wahl.SchirmInfo]:
@@ -441,15 +451,18 @@ class BildschirmSteuerung(QObject):
         name = self.monitor_von(f.fid)
         f.ziel_name = name
         f.belegt_von = None
-        info = wahl.ziel(name, self.schirme())
+        schirme = self.schirme()
+        info = wahl.ziel(name, schirme)
+        f.ziel_kennung = wahl.kennung_von(info, schirme) if info is not None else name
         if vollbild_erlaubt():
             if info is None:
                 f.warten()               # fehlt/Bedienschirm: verstecken
                 return
             # Zwei Bildschirme auf demselben Monitor: das zweite Fenster legt
             # sich nie ueber das erste, es wartet, bis der Monitor frei ist.
-            andere = wahl.belegt_von(name, f.fid, [
-                (g.fid, g.ziel_name) for g in self._fenster.values()
+            andere = wahl.belegt_von(f.ziel_kennung, f.fid, [
+                (g.fid, getattr(g, "ziel_kennung", "") or g.ziel_name)
+                for g in self._fenster.values()
                 if g is not f and g.modus == "vollbild"])
             if andere is not None:
                 f.belegt_von = andere
@@ -527,12 +540,17 @@ class BildschirmSteuerung(QObject):
             name = screen.name()
         except Exception:
             name = ""
-        self.schirm_weg(name)
+        self.schirm_weg(name, screen)
 
-    def schirm_weg(self, name: str) -> None:
-        """Monitor ``name`` ist weg: seine Fenster verstecken (``hide``)."""
+    def schirm_weg(self, name: str, screen=None) -> None:
+        """Monitor ``name`` ist weg: seine Fenster verstecken (``hide``).
+
+        VJ-16: gibt es mehrere Monitore dieses Namens, versteckt sich nur
+        das Fenster, dessen Monitor nicht mehr gefunden wird."""
+        rest = [i for i, s in self.schirme_qt() if screen is None or s is not screen]
         for f in self.fenster_liste():
-            if f.ziel_name and f.ziel_name == name:
+            if f.ziel_name and wahl.zerlegen(f.ziel_name)[0] == name \
+                    and wahl.ziel(f.ziel_name, rest) is None:
                 f.warten()
         self.geaendert.emit()
 
@@ -546,7 +564,8 @@ class BildschirmSteuerung(QObject):
     def schirm_da(self, name: str) -> None:
         """Monitor ``name`` ist (wieder) da: wartende Fenster dorthin."""
         for f in self.fenster_liste():
-            if f.ziel_name == name and f.modus == "wartet":
+            if f.ziel_name and wahl.zerlegen(f.ziel_name)[0] == name \
+                    and f.modus == "wartet":
                 f.modus = "aus"
                 self._platzieren(f)
         self.geaendert.emit()
