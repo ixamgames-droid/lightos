@@ -1,6 +1,7 @@
 ID: RIG-1
 Prioritaet: P2
-Status: todo
+Status: teils
+Status-Notiz: Rechenkern punktlasten (zwei Aufhaengepunkte, Kragarm, Abheben) geliefert; offen: Normstuecke, Stueckliste, Belastungstabelle, Oberflaeche
 Nach: VIZ-68
 Titel: Stueckliste fuer den Aufbau: Traversen in Normlaengen, Ecken, Kleinteile, Gewichte als PDF
 
