@@ -482,6 +482,39 @@ class Arbeitskopie:
         """„Als Vorlage merken“ (benutzerweit, „Meine“)."""
         return V.meine_speichern(name or self.name, self.daten, ordner=ordner)
 
+    def auto_schnitt(self, i: int, schnitte: list, pool: list[str]) -> int:
+        """VJ-10 „Auto-Schnitt“: ersetzt alle Bloecke der Ebene ``i`` durch je
+        einen Block je Schnitt (Erzeuger = ``pool[schnitt.pool]``) — EIN
+        Undo-Schritt. Gibt die Zahl der Bloecke.
+
+        Bestehende Uebergaenge der Ebene entfallen; jeder Schnitt mit ``blitz``
+        bekommt einen Weiss-Blitz (``uebergang_setzen``, damit die vorhandene
+        Pruefung gilt). Ungueltiges — Ebene unbekannt, leere ``schnitte`` oder
+        ``pool``, ein unbekannter Katalog-Schluessel im Pool, ein Schnitt mit
+        Pool-Index ausserhalb des Pools — wird VOR der ersten Aenderung erkannt:
+        nichts aendert sich (auch nicht der Undo-Stapel), Rueckgabe 0."""
+        from . import katalog
+        e = self.ebene(i)
+        if e is None or not pool or not schnitte:
+            return 0
+        if any(katalog.nach_schluessel(k) is None for k in pool):
+            return 0
+        if any(not 0 <= s.pool < len(pool) for s in schnitte):
+            return 0
+        self.geste_beginnen()
+        try:
+            e.bloecke = []
+            e.uebergaenge = []
+            for s in schnitte:
+                e.bloecke.append(Block(id=_neue_id(e), start_beat=_r(s.start),
+                                       laenge_beats=_r(s.laenge), erzeuger=pool[s.pool]))
+            for s in schnitte:
+                if s.blitz:
+                    self.uebergang_setzen(i, s.start, "weiss_blitz", 0.25)
+        finally:
+            self.geste_beenden()
+        return len(e.bloecke)
+
 
 def _r(beats: float) -> float:
     """Auf das Clip-Raster (1/16) runden."""
