@@ -137,3 +137,23 @@ def test_rundung_der_abschnitte_und_drop():
 def test_abschnitte_ausserhalb_und_doppelte_werden_ignoriert():
     ab = [(0, "Intro"), (32, "Ende"), (40, "Drop"), (-3, "Drop"), (8, "A"), (8.2, "B")]
     assert _starts(schnittliste(32.0, pool_groesse=2, regel="abschnitt", abschnitte=ab)) == [0.0, 8.0]
+
+
+# ── Pruefung durch Session A (21.12.2026) ──────────────────────────────────
+
+def test_riesige_laenge_wird_gedeckelt():
+    from src.core.vj.auto_schnitt import MAX_LAENGE
+    sl = schnittliste(1e9, pool_groesse=1, regel="beat")
+    assert len(sl) == MAX_LAENGE
+    assert sl[-1].start + sl[-1].laenge == MAX_LAENGE
+
+
+def test_nicht_endliche_werte():
+    import math
+    import pytest
+    with pytest.raises(ValueError):
+        schnittliste(math.nan, pool_groesse=1)
+    sl = schnittliste(16, pool_groesse=1, regel="takt",
+                      onsets=[math.nan, math.inf, 5.0],
+                      abschnitte=[(math.inf, "drop"), (math.nan, "x")])
+    assert [s.start for s in sl] == [0.0, 4.0, 5.0, 8.0, 12.0]

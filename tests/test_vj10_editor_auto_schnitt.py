@@ -146,3 +146,39 @@ def test_unbekannter_schluessel_zaehlt_auch_wenn_kein_schnitt_ihn_benutzt():
     sl = schnittliste(32.0, pool_groesse=2)                  # benutzt nur Index 0 und 1
     assert ak.auto_schnitt(0, sl, ["tunnel", "ringe", "gibt_es_nicht_xyz"]) == 0
     assert ak.daten.als_dict() == vorher and ak.kann_rueckgaengig() is False
+
+
+# ── Pruefung durch Session A (21.12.2026) ──────────────────────────────────
+
+def test_schnitte_hinter_dem_clip_aendern_nichts():
+    ak = _ak()                                    # Clip 32 Beats
+    vorher = ak.daten.als_dict()
+    assert ak.auto_schnitt(0, schnittliste(64.0, pool_groesse=2), POOL) == 0
+    assert ak.daten.als_dict() == vorher
+    assert ak.kann_rueckgaengig() is False
+
+
+def test_ueberlappend_oder_negativ_aendert_nichts():
+    ak = _ak()
+    vorher = ak.daten.als_dict()
+    assert ak.auto_schnitt(0, [Schnitt(0, 8, 0), Schnitt(4, 8, 1)], POOL) == 0
+    assert ak.auto_schnitt(0, [Schnitt(-4, 2, 0)], POOL) == 0
+    assert ak.auto_schnitt(0, [Schnitt(8, 4, 0), Schnitt(0, 4, 1)], POOL) == 0
+    assert ak.daten.als_dict() == vorher
+
+
+def test_kommazahl_als_pool_index_aendert_nichts():
+    ak = _ak()
+    assert ak.auto_schnitt(0, [Schnitt(0, 4, 1.0)], POOL) == 0
+    assert ak.auto_schnitt(0, [Schnitt(0, 4, True)], POOL) == 0
+
+
+def test_laufende_geste_bleibt_offen():
+    ak = _ak()
+    ak.geste_beginnen()
+    ak.laenge_setzen(16.0)
+    ak.auto_schnitt(0, schnittliste(16.0, pool_groesse=2), POOL)
+    assert ak._geste is not None                  # aeussere Geste laeuft weiter
+    assert ak.kann_rueckgaengig() is False
+    assert ak.geste_beenden() is True
+    assert len(ak._undo) == 1                     # Geste + Auto-Schnitt = EIN Schritt

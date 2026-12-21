@@ -491,17 +491,30 @@ class Arbeitskopie:
         bekommt einen Weiss-Blitz (``uebergang_setzen``, damit die vorhandene
         Pruefung gilt). Ungueltiges — Ebene unbekannt, leere ``schnitte`` oder
         ``pool``, ein unbekannter Katalog-Schluessel im Pool, ein Schnitt mit
-        Pool-Index ausserhalb des Pools — wird VOR der ersten Aenderung erkannt:
-        nichts aendert sich (auch nicht der Undo-Stapel), Rueckgabe 0."""
+        Pool-Index ausserhalb des Pools, ein Schnitt ausserhalb des Clips
+        (vor 0 oder hinter ``laenge_beats``), unsortierte oder ueberlappende
+        Schnitte — wird VOR der ersten Aenderung erkannt: nichts aendert sich
+        (auch nicht der Undo-Stapel), Rueckgabe 0. Laeuft schon eine Geste
+        (Ziehen), wird der Auto-Schnitt Teil davon und schliesst sie nicht."""
         from . import katalog
         e = self.ebene(i)
         if e is None or not pool or not schnitte:
             return 0
         if any(katalog.nach_schluessel(k) is None for k in pool):
             return 0
-        if any(not 0 <= s.pool < len(pool) for s in schnitte):
+        if any(isinstance(s.pool, bool) or not isinstance(s.pool, int)
+               or not 0 <= s.pool < len(pool) for s in schnitte):
             return 0
-        self.geste_beginnen()
+        n = self.daten.laenge_beats
+        ende = 0.0
+        for s in schnitte:
+            a, lg = _r(s.start), _r(s.laenge)
+            if a < ende - 1e-9 or lg < RASTER_BEATS or a + lg > n + 1e-9:
+                return 0
+            ende = a + lg
+        eigene = self._geste is None
+        if eigene:
+            self.geste_beginnen()
         try:
             e.bloecke = []
             e.uebergaenge = []
@@ -512,7 +525,8 @@ class Arbeitskopie:
                 if s.blitz:
                     self.uebergang_setzen(i, s.start, "weiss_blitz", 0.25)
         finally:
-            self.geste_beenden()
+            if eigene:
+                self.geste_beenden()
         return len(e.bloecke)
 
 

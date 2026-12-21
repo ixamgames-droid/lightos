@@ -16,6 +16,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 REGELN = ("beat", "takt", "2takte", "abschnitt")
+#: Laengster Clip (Beats), wie ``clip.MAX_LAENGE_BEATS``: begrenzt auch das
+#: Raster — ohne Deckel baut ``laenge_beats=1e9`` eine Milliarden-Liste.
+MAX_LAENGE = 256
 REIHENFOLGEN = ("der_reihe_nach", "wuerfeln")
 
 
@@ -53,6 +56,8 @@ def _normalisiere_abschnitte(abschnitte: Sequence, laenge: int) -> list[tuple[in
     ergebnis: list[tuple[int, str]] = []
     gesehen: set[int] = set()
     for eintrag in abschnitte:
+        if not math.isfinite(float(eintrag[0])):
+            continue
         beat = _ganzer_beat(eintrag[0])
         name = str(eintrag[1])
         if not 0 < beat < laenge or beat in gesehen:
@@ -87,7 +92,7 @@ def _grundraster(regel: str, laenge: int, takt_art: int,
 def _akzent_beats(onsets: Sequence, positionen: set[int], laenge: int) -> set[int]:
     """Beat-Positionen der Onsets, die als zusaetzlicher Schnitt eingefuegt werden."""
     ergebnis: set[int] = set()
-    for onset in sorted(onsets):
+    for onset in sorted(o for o in onsets if math.isfinite(float(o))):
         beat = _ganzer_beat(onset)
         if 0 < beat < laenge and beat not in positionen:
             positionen.add(beat)
@@ -121,7 +126,9 @@ def schnittliste(laenge_beats: float, *, pool_groesse: int, regel: str = "takt",
                  abschnitte=(), onsets=(), akzent: bool = True, drop_blitz: bool = True) -> list[Schnitt]:
     """Erzeugt die lueckenlose Schnittliste fuer den Auto-Schnitt.
 
-    ``laenge_beats`` wird auf ganze Beats abgerundet (mindestens 1). Schnittpunkte
+    ``laenge_beats`` wird auf ganze Beats abgerundet (mindestens 1, hoechstens
+    :data:`MAX_LAENGE`); nicht endliche Werte sind ein Fehler, nicht endliche
+    Onsets/Abschnitte werden uebergangen. Schnittpunkte
     sind das Grundraster, die Beginne der "drop"-Abschnitte und (bei ``akzent``)
     die auf ganze Beats gerundeten Onsets, soweit dort noch kein Schnitt liegt.
     Alle Positionen werden sortiert und zu einer lueckenlosen Folge verbunden;
@@ -129,7 +136,9 @@ def schnittliste(laenge_beats: float, *, pool_groesse: int, regel: str = "takt",
     immer die gleiche Liste.
     """
     _pruefe(pool_groesse, regel, reihenfolge, takt_art)
-    laenge = max(1, int(math.floor(float(laenge_beats))))
+    if not math.isfinite(float(laenge_beats)):
+        raise ValueError("laenge_beats muss eine endliche Zahl sein.")
+    laenge = min(MAX_LAENGE, max(1, int(math.floor(float(laenge_beats)))))
 
     abschnittsliste = _normalisiere_abschnitte(abschnitte, laenge)
     drop_start = _drop_beats(abschnittsliste)
