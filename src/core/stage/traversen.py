@@ -145,3 +145,112 @@ def normstuecke(
 
     _, neg_liste = bestes_tupel
     return [stuecke_cm[-cm] for cm in neg_liste]
+
+
+import math
+
+_MAX_STRECKEN_PRO_STUECKLISTE = 500
+
+
+def _pruefe_stueckliste_parameter(kg_je_m: float, verbinder_je_stoss: int) -> None:
+    """Prueft die Kenngroessen-Parameter von `stueckliste`.
+
+    Args:
+        kg_je_m: Gewicht pro Meter, muss eine endliche Zahl >= 0 sein.
+        verbinder_je_stoss: Verbinder pro Stoss, muss eine ganze Zahl >= 0
+            sein (bool zaehlt hier nicht als ganze Zahl).
+
+    Raises:
+        ValueError: Wenn ein Parameter ungueltig ist.
+    """
+    if isinstance(kg_je_m, bool) or not isinstance(kg_je_m, (int, float)):
+        raise ValueError("kg_je_m muss eine Zahl sein.")
+    if kg_je_m < 0 or not math.isfinite(kg_je_m):
+        raise ValueError("kg_je_m muss >= 0 und endlich sein.")
+    if isinstance(verbinder_je_stoss, bool) or not isinstance(verbinder_je_stoss, int):
+        raise ValueError("verbinder_je_stoss muss eine ganze Zahl sein.")
+    if verbinder_je_stoss < 0:
+        raise ValueError("verbinder_je_stoss muss >= 0 sein.")
+
+
+def _zaehle_stuecke(zaehlung: dict[float, int], zerlegung: list[float]) -> float:
+    """Erhoeht die Zaehlung je Normlaenge und liefert die Summe der Stuecke.
+
+    Args:
+        zaehlung: Zaehlung pro Normlaenge (wird an Ort und Stelle gefuehrt).
+        zerlegung: Zerlegung einer Strecke als Liste von Stuecklaengen.
+
+    Returns:
+        Summe der Stuecklaengen dieser Strecke in Metern.
+    """
+    meter = 0.0
+    for stueck in zerlegung:
+        zaehlung[stueck] = zaehlung.get(stueck, 0) + 1
+        meter += stueck
+    return meter
+
+
+def stueckliste(
+    strecken: Sequence[float],
+    *,
+    laengen: Sequence[float] = NORM_LAENGEN,
+    toleranz_m: float = 0.01,
+    kg_je_m: float = 0.0,
+    verbinder_je_stoss: int = 1,
+) -> dict:
+    """Stueckliste fuer mehrere gerade Strecken zaehlen.
+
+    Jede Strecke wird einzeln mit `normstuecke` zerlegt; Stuecke werden nicht
+    ueber Strecken hinweg geteilt.
+
+    Args:
+        strecken: Liste von Streckenlaengen in Metern (maximal 500 Eintraege).
+        laengen: Verfügbare Normlaengen in Metern.
+        toleranz_m: Erlaubte Abweichung der Summe je Strecke in Metern.
+        kg_je_m: Gewicht pro Meter in kg (>= 0, endlich).
+        verbinder_je_stoss: Verbinder pro Stoss (ganze Zahl >= 0).
+
+    Returns:
+        Dict mit den Schluesseln "stuecke", "je_strecke", "stoesse",
+        "verbinder", "meter" und "gewicht_kg".
+
+    Raises:
+        ValueError: Bei ungueltigen Parametern, mehr als 500 Strecken oder
+            wenn eine Strecke nicht zerlegt werden kann (dann mit Streckennummer).
+    """
+    _pruefe_stueckliste_parameter(kg_je_m, verbinder_je_stoss)
+
+    if len(strecken) > _MAX_STRECKEN_PRO_STUECKLISTE:
+        raise ValueError(
+            f"Hoechstens {_MAX_STRECKEN_PRO_STUECKLISTE} Strecken pro Stueckliste "
+            f"erlaubt, erhalten wurden {len(strecken)}."
+        )
+
+    je_strecke: list[list[float]] = []
+    zaehlung: dict[float, int] = {}
+    stoesse = 0
+    meter_ungerundet = 0.0
+
+    for nummer, laenge in enumerate(strecken, start=1):
+        try:
+            zerlegung = normstuecke(laenge, laengen, toleranz_m)
+        except ValueError as fehler:
+            raise ValueError(f"Strecke {nummer}: {fehler}") from fehler
+        je_strecke.append(zerlegung)
+        stoesse += max(0, len(zerlegung) - 1)
+        meter_ungerundet += _zaehle_stuecke(zaehlung, zerlegung)
+
+    stuecke = {
+        laenge: anzahl
+        for laenge in sorted(zaehlung)
+        if (anzahl := zaehlung[laenge]) > 0
+    }
+
+    return {
+        "stuecke": stuecke,
+        "je_strecke": je_strecke,
+        "stoesse": stoesse,
+        "verbinder": stoesse * verbinder_je_stoss,
+        "meter": round(meter_ungerundet, 2),
+        "gewicht_kg": round(meter_ungerundet * kg_je_m, 1),
+    }
