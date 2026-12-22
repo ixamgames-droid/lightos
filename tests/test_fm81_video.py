@@ -427,6 +427,30 @@ class VideoFehlerTest(_Basis):
         self.assertEqual(m._render(0.0), [K] * 4)
         self.assertNotIn(os.sep + "kaputt", m.medien_meldung)   # kein voller Pfad
 
+    def test_unbekanntes_format_nennt_den_ausweg(self):
+        """Bildspur ohne Dekoder: verstaendliche Meldung samt Umwandeln-Tipp in
+        beiden Import-Wegen, kein roher Programmfehler."""
+        from src.core.vj import medien as VM
+        pfad = os.path.join(self.ordner, "alt.avi")
+        _schreibe(pfad, [_einfarbig(R, 32, 32)] * 3, codec="mpeg4")
+        roh = open(pfad, "rb").read()
+        self.assertIn(b"FMP4", roh)
+        ziel = os.path.join(MM.media_dir(), "alt.avi")
+        with open(ziel, "wb") as f:
+            f.write(roh.replace(b"FMP4", b"QQ42"))
+        text = MM.pruefen(ziel)
+        self.assertIn("alt.avi", text)
+        self.assertIn("H.264", text)
+        self.assertNotIn("NoneType", text)
+        m = self._matrix(2, 2, media_path="alt.avi")
+        self.assertTrue(_warte(lambda: (m._render(0.0), "H.264" in m.medien_meldung)[1]),
+                        m.medien_meldung)
+        VM.set_media_dir_for_test(os.path.join(self.ordner, "vj"))
+        self.addCleanup(VM.set_media_dir_for_test, None)
+        with self.assertRaises(VM.ImportFehler) as f:
+            VM.importieren(ziel)
+        self.assertIn("H.264", str(f.exception))
+
     def test_abgeschnittene_datei_spielt_was_da_ist(self):
         bilder = [_einfarbig(c, 64, 48) for c in (R, G, B)] * 5
         pfad = _schreibe(os.path.join(self.ordner, "voll.mp4"), bilder, codec="mpeg4")

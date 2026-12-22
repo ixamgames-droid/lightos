@@ -25,6 +25,14 @@ alles, was mit der Datei zu tun hat — der Render-Takt fasst nie eine Datei an:
   (Handy hochkant) wird vorher angewandt wie ``setAutoTransform`` bei Bildern.
   Ohne PyAV (nicht installiert, im Windows-Setup ausgenommen) bleibt die Matrix
   dunkel und meldet das — Bild/GIF laufen unveraendert.
+* **Abspielart (22.12.2026):** mit Schleife durchlaufend oder Ping-Pong; ohne
+  Schleife einmal und stehen bleiben. Rueckwaerts macht wie bisher die Richtung
+  des Effekts (negative Medienzeit).
+* **Kamerafahrt (22.12.2026):** nur fuer Standbilder. Der Hintergrund-Thread
+  schneidet ``FAHRT_BILDER`` Ausschnitte aus dem ORIGINAL (nicht aus dem schon
+  verkleinerten Raster) und legt sie als Folge mit der Laenge 1 ab; die Dauer
+  rechnet der Renderer ueber die Zeit, damit ein Regler dafuer nichts neu
+  dekodiert.
 * **Fehler:** fehlende/unlesbare Datei -> klare Meldung, kein Absturz.
 """
 from __future__ import annotations
@@ -38,10 +46,34 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from src.core.video_format import ALS_GIF, format_meldung
+
+from .medien_abspiel import bild_index
+from .medien_ausschnitt import pixel_rechteck
+from .medien_kamerafahrt import ausschnitt_bei
+
 Color = tuple
 
 FIT_OPTIONS = ("fit", "fill", "stretch")
 ROTATION_OPTIONS = ("0", "90", "180", "270")
+ABSPIEL_OPTIONS = ("durchlaufend", "pingpong")
+#: Kamerafahrt: Name -> (Start, Ende) als Anteile (x, y, w, h) des Bildes
+FAHRTEN = {
+    "hinein": ((0.0, 0.0, 1.0, 1.0), (0.25, 0.25, 0.5, 0.5)),
+    "heraus": ((0.25, 0.25, 0.5, 0.5), (0.0, 0.0, 1.0, 1.0)),
+    "nach_rechts": ((0.0, 0.15, 0.7, 0.7), (0.3, 0.15, 0.7, 0.7)),
+    "nach_links": ((0.3, 0.15, 0.7, 0.7), (0.0, 0.15, 0.7, 0.7)),
+    "nach_unten": ((0.15, 0.0, 0.7, 0.7), (0.15, 0.3, 0.7, 0.7)),
+    "nach_oben": ((0.15, 0.3, 0.7, 0.7), (0.15, 0.0, 0.7, 0.7)),
+}
+FAHRT_OPTIONS = ("aus", *FAHRTEN)
+#: Stuetzbilder je Fahrt (10 s Dauer = 24 Bilder/s)
+FAHRT_BILDER = 240
+#: Vor der Fahrt wird das Standbild verkleinert: laengste Kante = so viele Pixel
+#: je Rasterzelle, in diesen Grenzen. Volle Aufloesung braechte auf LED nichts
+#: und kostete bei 24 Megapixeln fast 9 s bis zum ersten Bild (gemessen).
+FAHRT_PX_JE_ZELLE = 16
+FAHRT_KANTE = (640, 4000)
 BILD_ENDUNGEN = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"}
 VIDEO_ENDUNGEN = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".mpg", ".mpeg",
                   ".ts", ".mts", ".m2ts", ".wmv", ".flv", ".3gp", ".ogv"}
@@ -86,7 +118,7 @@ LEERLAUF_S = 10.0
 #: teuer fuer Echtzeit; Meldung statt stiller Diashow.
 MAX_QUELL_PIXEL = 7680 * 4320
 VIDEO_OHNE_AV = ("Video braucht das Zusatzpaket PyAV (FFmpeg) — hier nicht "
-                 "installiert. Bilder und GIFs gehen ohne.")
+                 "installiert. " + ALS_GIF)
 
 _override_dir: str | None = None
 
@@ -178,11 +210,14 @@ class Bildfolge:
     bilder: list = field(default_factory=list)      # je Bild: list[Color] (row-major)
     zeiten: list = field(default_factory=list)      # Dauer je Bild in s
     gesamt: float = 0.0
+    fahrt: bool = False     # Kamerafahrt: Zeiten sind Anteile der Dauer (Summe 1)
 
-    def index_bei(self, t: float, schleife: bool) -> int:
+    def index_bei(self, t: float, schleife: bool, art: str = "durchlaufend") -> int:
         n = len(self.bilder)
         if n <= 1 or self.gesamt <= 0:
             return 0
+        if schleife and art == "pingpong":
+            return bild_index(self.zeiten, t, "pingpong")
         if schleife:
             t = t % self.gesamt
         elif t <= 0:
@@ -204,15 +239,28 @@ class Ergebnis:
     laedt: bool = False
     video: "_VideoLeser | None" = None   # Video: Pixel kommen gestreamt
 
-    def bild_bei(self, t: float, schleife: bool):
+    def bild_bei(self, t: float, schleife: bool, art: str = "durchlaufend"):
         """Pixel (row-major ``list[Color]``) zur Medienzeit ``t`` oder ``None``.
+        ``art`` (``ABSPIEL_OPTIONS``) gilt nur mit Schleife.
         Blockiert nie — Render-Takt-tauglich."""
         if self.video is not None:
+            if schleife:
+                t = _video_zeit(t, self.video.gesamt or self.video.meta_dauer, art)
             return self.video.bild_bei(t, schleife)
         f = self.folge
         if f is None or not f.bilder:
             return None
-        return f.bilder[f.index_bei(t, schleife)]
+        return f.bilder[f.index_bei(t, schleife, art)]
+
+
+def _video_zeit(t: float, laenge: float | None, art: str) -> float:
+    """Medienzeit eines Videos je Abspielart. Solange die Laenge unbekannt ist
+    (Datei ohne Angabe, erster Durchlauf), laeuft es durch."""
+    if not laenge or not math.isfinite(t) or art != "pingpong":
+        return t
+    ende = laenge * (1.0 - 1e-9)
+    q = t % (2.0 * laenge)
+    return q if q < laenge else min(ende, max(0.0, 2.0 * laenge - q))
 
 
 _lock = threading.Lock()
@@ -301,7 +349,31 @@ def _abbilden(img, cols: int, rows: int, fit: str, rotation: int) -> list:
     return out
 
 
-def dekodieren(pfad: str, cols: int, rows: int, fit: str, rotation: int) -> Ergebnis:
+def _fahrt_folge(img, cols: int, rows: int, fit: str, rotation: int,
+                 fahrt: str) -> Bildfolge:
+    """Kamerafahrt ueber ein Standbild: erst drehen (die Richtung gilt fuer das
+    gezeigte Bild), dann je Stuetzbild ausschneiden und abbilden."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QTransform
+    kante = min(FAHRT_KANTE[1], max(FAHRT_KANTE[0], FAHRT_PX_JE_ZELLE * max(cols, rows)))
+    if max(img.width(), img.height()) > kante:
+        img = img.scaled(kante, kante, Qt.AspectRatioMode.KeepAspectRatio,
+                         Qt.TransformationMode.SmoothTransformation)
+    if rotation:
+        img = img.transformed(QTransform().rotate(rotation),
+                              Qt.TransformationMode.SmoothTransformation)
+    start, ende = FAHRTEN[fahrt]
+    folge = Bildfolge(fahrt=True, gesamt=1.0)
+    for i in range(FAHRT_BILDER):
+        teil = ausschnitt_bei(start, ende, i, FAHRT_BILDER - 1, kurve="weich")
+        folge.bilder.append(_abbilden(img.copy(*pixel_rechteck(img.width(), img.height(), *teil)),
+                                      cols, rows, fit, 0))
+        folge.zeiten.append(1.0 / FAHRT_BILDER)
+    return folge
+
+
+def dekodieren(pfad: str, cols: int, rows: int, fit: str, rotation: int,
+               fahrt: str = "aus") -> Ergebnis:
     """Liest ein Bild/GIF vollstaendig (blockierend) — nur im Hintergrund-Thread
     oder beim Zuweisen aufrufen, nie im Render-Takt. Videos laufen nicht hier
     durch, sondern gestreamt ueber ``bilder`` (``_VideoLeser``)."""
@@ -317,6 +389,9 @@ def dekodieren(pfad: str, cols: int, rows: int, fit: str, rotation: int) -> Erge
         if img.isNull():
             break
         dauer = reader.nextImageDelay() / 1000.0
+        if (fahrt in FAHRTEN and not folge.bilder
+                and not (reader.supportsAnimation() and reader.canRead())):
+            return Ergebnis(folge=_fahrt_folge(img, cols, rows, fit, rotation, fahrt))
         folge.bilder.append(_abbilden(img, cols, rows, fit, rotation))
         folge.zeiten.append(dauer if dauer > 0 else STANDARD_BILDZEIT)
         if not reader.supportsAnimation() or not reader.canRead():
@@ -328,13 +403,15 @@ def dekodieren(pfad: str, cols: int, rows: int, fit: str, rotation: int) -> Erge
     return Ergebnis(folge=folge)
 
 
-def _key(rel: str, cols: int, rows: int, fit: str, rotation: int):
+def _key(rel: str, cols: int, rows: int, fit: str, rotation: int, fahrt: str = "aus"):
     pfad = resolve(rel)
     try:
         mtime = os.path.getmtime(pfad) if pfad else None
     except OSError:
         mtime = None
-    return (pfad, mtime, int(cols), int(rows), fit, int(rotation)), pfad
+    if fahrt not in FAHRTEN or os.path.splitext(pfad or "")[1].lower() in VIDEO_ENDUNGEN:
+        fahrt = "aus"
+    return (pfad, mtime, int(cols), int(rows), fit, int(rotation), fahrt), pfad
 
 
 def _normieren(fit, rotation):
@@ -348,7 +425,19 @@ def _normieren(fit, rotation):
     return fit, rotation
 
 
-def bilder(rel: str, cols: int, rows: int, fit: str = "fit", rotation=0) -> Ergebnis:
+def aus_params(params: dict, cols: int, rows: int, warten: float | None = None) -> Ergebnis:
+    """``bilder`` bzw. (mit ``warten``) ``vorbereiten`` mit den Parametern eines
+    Matrix-Effekts — Renderer und Editor fragen so immer dieselbe Folge ab."""
+    a = (str(params.get("media_path", "") or ""), cols, rows,
+         str(params.get("media_fit", "fit")), params.get("media_rotation", "0"))
+    fahrt = str(params.get("media_fahrt", "aus"))
+    if warten is None:
+        return bilder(*a, fahrt=fahrt)
+    return vorbereiten(*a, warten=warten, fahrt=fahrt)
+
+
+def bilder(rel: str, cols: int, rows: int, fit: str = "fit", rotation=0,
+           fahrt: str = "aus") -> Ergebnis:
     """NICHT blockierend: fertige Bildfolge, Fehlermeldung oder „laedt".
     Startet beim ersten Aufruf das Dekodieren im Hintergrund. Bei Videos
     traegt das Ergebnis den Leser (``Ergebnis.video``), die Pixel holt der
@@ -356,7 +445,7 @@ def bilder(rel: str, cols: int, rows: int, fit: str = "fit", rotation=0) -> Erge
     if not rel:
         return Ergebnis(meldung="Kein Medium gewählt.")
     fit, rotation = _normieren(fit, rotation)
-    key, pfad = _key(rel, cols, rows, fit, rotation)
+    key, pfad = _key(rel, cols, rows, fit, rotation, fahrt)
     if pfad is None:
         return Ergebnis(meldung=f"Medium fehlt: {rel} (erwartet im Medien-Ordner "
                                 f"neben den Show-Daten)")
@@ -373,16 +462,16 @@ def bilder(rel: str, cols: int, rows: int, fit: str = "fit", rotation=0) -> Erge
             return fertig.ergebnis() if isinstance(fertig, _VideoLeser) else fertig
         t = _threads.get(key)
         if t is None or not t.is_alive():
-            t = threading.Thread(target=_arbeiter, args=(key, pfad, cols, rows, fit, rotation),
+            t = threading.Thread(target=_arbeiter, args=(key, pfad, cols, rows, fit, rotation, key[-1]),
                                  name="matrix-medien", daemon=True)
             _threads[key] = t
             t.start()
     return Ergebnis(laedt=True, meldung="Medium wird geladen …")
 
 
-def _arbeiter(key, pfad, cols, rows, fit, rotation):
+def _arbeiter(key, pfad, cols, rows, fit, rotation, fahrt="aus"):
     try:
-        erg = dekodieren(pfad, cols, rows, fit, rotation)
+        erg = dekodieren(pfad, cols, rows, fit, rotation, fahrt)
     except Exception as exc:  # pragma: no cover - Schutz gegen Dekoder-Fehler
         erg = Ergebnis(meldung=f"Medium nicht lesbar: {exc}")
     with _lock:
@@ -392,22 +481,22 @@ def _arbeiter(key, pfad, cols, rows, fit, rotation):
 
 
 def vorbereiten(rel: str, cols: int, rows: int, fit: str = "fit", rotation=0,
-                warten: float = 0.0) -> Ergebnis:
+                warten: float = 0.0, fahrt: str = "aus") -> Ergebnis:
     """Beim Zuweisen aufrufen: stoesst das Dekodieren an; mit ``warten`` > 0
     wird bis zu so viele Sekunden auf das Ergebnis (bei Video: das erste
     Bild) gewartet."""
-    erg = bilder(rel, cols, rows, fit, rotation)
+    erg = bilder(rel, cols, rows, fit, rotation, fahrt)
     if warten > 0 and erg.laedt:
         if erg.video is not None:
             erg.video.warte_auf_erstes(warten)
         else:
             fit, rotation = _normieren(fit, rotation)
-            key, _ = _key(rel, cols, rows, fit, rotation)
+            key, _ = _key(rel, cols, rows, fit, rotation, fahrt)
             with _lock:
                 t = _threads.get(key)
             if t is not None:
                 t.join(warten)
-        erg = bilder(rel, cols, rows, fit, rotation)
+        erg = bilder(rel, cols, rows, fit, rotation, fahrt)
     return erg
 
 
@@ -440,6 +529,9 @@ def _video_pruefen(pfad: str) -> str:
             if not c.streams.video:
                 return f"Video nicht lesbar: {name} (keine Bildspur)"
             vs = c.streams.video[0]
+            unbekannt = format_meldung(name, vs)
+            if unbekannt:
+                return unbekannt
             w, h = vs.codec_context.width, vs.codec_context.height
             if w * h > MAX_QUELL_PIXEL:
                 return f"Video zu groß: {name} ({w} x {h}) — höchstens 8K (7680 x 4320)."
@@ -802,6 +894,10 @@ class _VideoLeser:
             self._fehler(f"Video nicht lesbar: {self.name} (keine Bildspur)")
             return
         vs = container.streams.video[0]
+        unbekannt = format_meldung(self.name, vs)
+        if unbekannt:
+            self._fehler(unbekannt)
+            return
         cc = vs.codec_context
         w, h = int(cc.width or 0), int(cc.height or 0)
         if w * h > MAX_QUELL_PIXEL:

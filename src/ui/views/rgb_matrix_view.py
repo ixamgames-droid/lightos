@@ -1935,14 +1935,13 @@ class RgbMatrixView(QWidget):
         from src.core.engine import matrix_media
         m = self._current
         rel = str(m.params.get("media_path", "") or "")
-        erg = matrix_media.bilder(rel, m.cols, m.rows,
-                                  str(m.params.get("media_fit", "fit")),
-                                  m.params.get("media_rotation", "0"))
+        erg = matrix_media.aus_params(m.params, m.cols, m.rows)
         if erg.video is not None and not erg.laedt:
             text = f"{rel} — {erg.video.beschreibung()}"
         elif erg.folge is not None:
             n = len(erg.folge.bilder)
-            text = f"{rel} — {n} Bild{'er' if n != 1 else ''}"
+            text = (f"{rel} — Standbild mit Kamerafahrt" if erg.folge.fahrt
+                    else f"{rel} — {n} Bild{'er' if n != 1 else ''}")
         elif erg.laedt:
             text = f"{rel} — wird geladen …"
         else:
@@ -1982,9 +1981,7 @@ class RgbMatrixView(QWidget):
         rel = matrix_media.import_file(pfad)
         m = self._current
         m.params["media_path"] = rel
-        matrix_media.vorbereiten(rel, m.cols, m.rows,
-                                 str(m.params.get("media_fit", "fit")),
-                                 m.params.get("media_rotation", "0"))
+        matrix_media.aus_params(m.params, m.cols, m.rows, warten=0.0)
         self._medien_status_auffrischen()
         self._update_dirty()
         return rel

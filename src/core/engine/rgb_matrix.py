@@ -21,6 +21,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from . import show_zeit  # ENG-33: Vorschau-Zeit = Show-Zeit
+from .farbkorrektur import korrigieren
 from .function import Function, FunctionType
 from .function import gibt_ueber_dmx_aus as _gibt_ueber_dmx_aus
 from .patch_index import PatchListe
@@ -266,6 +267,15 @@ def is_gap(fixture_grid: list, idx: int) -> bool:
     if idx < 0 or idx >= len(fixture_grid):
         return True
     return fixture_grid[idx] is None
+
+
+def _zahl(wert, ersatz: float) -> float:
+    """Endliche Zahl aus einem Parameter (Show-Datei, VC, MIDI) oder ``ersatz``."""
+    try:
+        z = float(wert)
+    except (TypeError, ValueError):
+        return ersatz
+    return z if math.isfinite(z) else ersatz
 
 
 def _clamp8(v) -> int:
@@ -1532,16 +1542,30 @@ class RgbMatrixInstance(Function):
         (Default aus)."""
         from . import matrix_media
         pr = self.params
-        erg = matrix_media.bilder(str(pr.get("media_path", "") or ""), cols, rows,
-                                  str(pr.get("media_fit", "fit")),
-                                  pr.get("media_rotation", "0"))
+        erg = matrix_media.aus_params(pr, cols, rows)
         self.medien_meldung = erg.meldung
         speed = float(self.matrix_speed) or 1.0
         t = p / speed * max(0.0, float(pr.get("media_tempo", 1.0)))
-        bild = erg.bild_bei(t, bool(pr.get("media_loop", True)))
+        if erg.folge is not None and erg.folge.fahrt:
+            t /= max(0.1, _zahl(pr.get("media_fahrt_dauer"), 10.0))
+        bild = erg.bild_bei(t, bool(pr.get("media_loop", True)),
+                            str(pr.get("media_abspielart", "durchlaufend")))
         if not bild or len(bild) != cols * rows:
             return [(0, 0, 0)] * (cols * rows)
         hell = max(0.0, min(1.0, float(pr.get("media_brightness", 1.0))))
+        farbe = (max(0.0, min(4.0, _zahl(pr.get("media_kontrast"), 1.0))),
+                 max(0.0, min(4.0, _zahl(pr.get("media_saettigung"), 1.0))),
+                 max(0.1, min(10.0, _zahl(pr.get("media_gamma"), 1.0))))
+        if farbe != (1.0, 1.0, 1.0):
+            # Das Medium liefert dasselbe Listenobjekt, bis ein neues Bild dran
+            # ist: gerechnet wird nur dann oder wenn ein Regler bewegt wurde.
+            merk = getattr(self, "_medien_farbe", None)
+            if merk is None or merk[0] is not bild or merk[1] != (hell, farbe):
+                merk = (bild, (hell, farbe),
+                        korrigieren(bild, helligkeit=hell, kontrast=farbe[0],
+                                    saettigung=farbe[1], gamma=farbe[2]))
+                self._medien_farbe = merk
+            return list(merk[2])
         if hell >= 1.0:
             return list(bild)
         return [(int(r * hell), int(g * hell), int(b * hell)) for r, g, b in bild]

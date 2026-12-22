@@ -52,6 +52,10 @@ OPTION_LABELS_BY_KEY = {
     # FM-81: Medien-Ebene der Matrix.
     "media_fit": {"fit": "Einpassen", "fill": "Füllen", "stretch": "Strecken"},
     "media_rotation": {"0": "0°", "90": "90°", "180": "180°", "270": "270°"},
+    "media_abspielart": {"durchlaufend": "Durchlaufend", "pingpong": "Ping-Pong"},
+    "media_fahrt": {"aus": "Aus", "hinein": "Hinein zoomen", "heraus": "Heraus zoomen",
+                    "nach_rechts": "Nach rechts", "nach_links": "Nach links",
+                    "nach_unten": "Nach unten", "nach_oben": "Nach oben"},
 }
 
 

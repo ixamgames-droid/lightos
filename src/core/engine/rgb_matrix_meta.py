@@ -390,7 +390,8 @@ ALGO_META: dict[RgbAlgorithm, AlgoMeta] = {
     # sie ist kein VC-/MIDI-Parameter.
     RgbAlgorithm.MEDIA:        AlgoMeta(
         "Bild, animiertes GIF oder Video auf das Raster der Gruppe (einpassen/"
-        "füllen/strecken, Drehung, Helligkeit, Tempo, Schleife).",
+        "füllen/strecken, Drehung, Farbkorrektur, Tempo, Schleife, Abspielart; "
+        "Standbilder auch mit Kamerafahrt).",
         True,
         (ParamSpec("media_fit", "Einpassung", "select", "fit",
                    options=("fit", "fill", "stretch"),
@@ -403,12 +404,34 @@ ALGO_META: dict[RgbAlgorithm, AlgoMeta] = {
          ParamSpec("media_brightness", "Bild-Helligkeit", "float", 1.0, 0.0, 1.0, 0.05,
                    "Helligkeit des Mediums 0..1 (nur die Farbe — der Dimmer "
                    "läuft nicht automatisch mit)"),
+         ParamSpec("media_kontrast", "Bild-Kontrast", "float", 1.0, 0.0, 2.0, 0.05,
+                   "Kontrast des Mediums (1 = unverändert, 0 = einheitlich grau)"),
+         ParamSpec("media_saettigung", "Bild-Sättigung", "float", 1.0, 0.0, 2.0, 0.05,
+                   "Farbsättigung des Mediums (1 = unverändert, 0 = schwarz-weiß)"),
+         ParamSpec("media_gamma", "Bild-Gamma", "float", 1.0, 0.2, 4.0, 0.05,
+                   "Mitteltöne des Mediums (1 = unverändert, größer = heller, "
+                   "kleiner = dunkler). Auf LED wirken Bilder oft flau — dann "
+                   "kleiner stellen"),
          ParamSpec("media_tempo", "Bild-Tempo", "float", 1.0, 0.1, 8.0, 0.1,
                    "Abspieltempo von GIF oder Video (1 = Originaltempo, 2 = doppelt "
                    "so schnell)"),
          ParamSpec("media_loop", "Schleife", "bool", True,
                    tooltip="GIF oder Video endlos wiederholen (aus = letztes Bild "
-                           "bleibt stehen)")),
+                           "bleibt stehen)"),
+         ParamSpec("media_abspielart", "Abspielart", "select", "durchlaufend",
+                   options=("durchlaufend", "pingpong"),
+                   when=(("media_loop", (True,)),),
+                   tooltip="Mit Schleife: nach dem Ende von vorn oder hin und her "
+                           "(Ping-Pong). Rückwärts: Richtung des Effekts umstellen"),
+         ParamSpec("media_fahrt", "Kamerafahrt", "select", "aus",
+                   options=("aus", "hinein", "heraus", "nach_rechts", "nach_links",
+                            "nach_unten", "nach_oben"),
+                   tooltip="Standbild langsam zoomen oder überfahren (GIF und Video "
+                           "bleiben, wie sie sind). Hin und zurück: Abspielart Ping-Pong"),
+         ParamSpec("media_fahrt_dauer", "Fahrt-Dauer (s)", "float", 10.0, 1.0, 60.0, 0.5,
+                   when=(("media_fahrt", ("hinein", "heraus", "nach_rechts", "nach_links",
+                                          "nach_unten", "nach_oben")),),
+                   tooltip="Dauer einer Fahrt in Sekunden (bei Bild-Tempo 1)")),
         colors=0),
 }
 
