@@ -122,3 +122,28 @@ def korrigieren(pixel, *, helligkeit=1.0, kontrast=1.0, saettigung=1.0,
         ergebnis.append((int(round(r * 255)), int(round(g * 255)),
                          int(round(b * 255))))
     return ergebnis
+
+
+def korrigieren_schnell(pixel, *, helligkeit=1.0, kontrast=1.0, saettigung=1.0,
+                        gamma=1.0) -> list[tuple[int, int, int]]:
+    """Dieselbe Rechnung wie :func:`korrigieren` mit numpy, fuer den Render-Takt.
+
+    Ohne Pruefung der Pixel (sie kommen aus ``matrix_media``), die Parameter
+    werden wie dort geprueft. Gemessen bei 5000 Pixeln: rund 3 statt 12 ms;
+    der Takt hat 22,7 ms fuer alles.
+    """
+    h = _pruefe_parameter("helligkeit", helligkeit, 0.0, 4.0)
+    k = _pruefe_parameter("kontrast", kontrast, 0.0, 4.0)
+    s = _pruefe_parameter("saettigung", saettigung, 0.0, 4.0)
+    g = _pruefe_parameter("gamma", gamma, 0.1, 10.0)
+    if not pixel:
+        return []
+    import numpy as np
+    x = np.array(pixel, dtype=np.float64) / 255.0
+    luma = (_LUMA_R * x[:, 0] + _LUMA_G * x[:, 1] + _LUMA_B * x[:, 2])[:, None]
+    x = luma + (x - luma) * s
+    x = np.clip(((x - 0.5) * k + 0.5) * h, 0.0, 1.0)
+    if g != 1.0:
+        x = x ** (1.0 / g)
+    r, gr, b = np.rint(x * 255.0).astype(int).T.tolist()
+    return list(zip(r, gr, b))

@@ -21,7 +21,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from . import show_zeit  # ENG-33: Vorschau-Zeit = Show-Zeit
-from .farbkorrektur import korrigieren
+from .farbkorrektur import korrigieren_schnell
 from .function import Function, FunctionType
 from .function import gibt_ueber_dmx_aus as _gibt_ueber_dmx_aus
 from .patch_index import PatchListe
@@ -1545,14 +1545,22 @@ class RgbMatrixInstance(Function):
         erg = matrix_media.aus_params(pr, cols, rows)
         self.medien_meldung = erg.meldung
         speed = float(self.matrix_speed) or 1.0
-        t = p / speed * max(0.0, float(pr.get("media_tempo", 1.0)))
+        # Begrenzt und endlich: ein ``Infinity`` aus der Show-Datei braeche sonst
+        # den Render-Durchlauf ab.
+        t = _zahl(p / speed * max(0.0, min(100.0, _zahl(pr.get("media_tempo"), 1.0))), 0.0)
         if erg.folge is not None and erg.folge.fahrt:
             t /= max(0.1, _zahl(pr.get("media_fahrt_dauer"), 10.0))
         bild = erg.bild_bei(t, bool(pr.get("media_loop", True)),
                             str(pr.get("media_abspielart", "durchlaufend")))
+        stelle = (pr.get("media_path"), cols, rows)
+        if not bild and erg.laedt and getattr(self, "_medien_zuletzt", (None,))[0] == stelle:
+            # Einpassung, Drehung oder Kamerafahrt im Betrieb umgestellt: das
+            # alte Bild bleibt stehen, bis das neue gerechnet ist (kein Schwarz).
+            bild = self._medien_zuletzt[1]
         if not bild or len(bild) != cols * rows:
             return [(0, 0, 0)] * (cols * rows)
-        hell = max(0.0, min(1.0, float(pr.get("media_brightness", 1.0))))
+        self._medien_zuletzt = (stelle, bild)
+        hell = max(0.0, min(1.0, _zahl(pr.get("media_brightness"), 1.0)))
         farbe = (max(0.0, min(4.0, _zahl(pr.get("media_kontrast"), 1.0))),
                  max(0.0, min(4.0, _zahl(pr.get("media_saettigung"), 1.0))),
                  max(0.1, min(10.0, _zahl(pr.get("media_gamma"), 1.0))))
@@ -1562,7 +1570,7 @@ class RgbMatrixInstance(Function):
             merk = getattr(self, "_medien_farbe", None)
             if merk is None or merk[0] is not bild or merk[1] != (hell, farbe):
                 merk = (bild, (hell, farbe),
-                        korrigieren(bild, helligkeit=hell, kontrast=farbe[0],
+                        korrigieren_schnell(bild, helligkeit=hell, kontrast=farbe[0],
                                     saettigung=farbe[1], gamma=farbe[2]))
                 self._medien_farbe = merk
             return list(merk[2])

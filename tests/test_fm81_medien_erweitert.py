@@ -13,7 +13,8 @@ from PySide6.QtGui import QColor, QImage                         # noqa: E402
 
 from src.core.engine import matrix_media as MM                    # noqa: E402
 from src.core.engine import rgb_matrix as RM                      # noqa: E402
-from src.core.engine.farbkorrektur import korrigieren             # noqa: E402
+from src.core.engine.farbkorrektur import (korrigieren,             # noqa: E402
+                                           korrigieren_schnell)
 from src.core.engine.rgb_matrix_meta import ALGO_META, visible_specs  # noqa: E402
 from src.ui.virtualconsole.vc_effect_meta import OPTION_LABELS_BY_KEY  # noqa: E402
 import test_fm81_medien_matrix as basis                           # noqa: E402
@@ -82,8 +83,8 @@ class FarbeTest(_Fall):
         rel = self._png("f.png", [[(200, 50, 100)]])
         m = self._matrix(1, 1, media_path=rel, media_gamma=0.5)
         rufe = []
-        alt = RM.korrigieren
-        RM.korrigieren = lambda *a, **k: rufe.append(1) or alt(*a, **k)
+        alt = RM.korrigieren_schnell
+        RM.korrigieren_schnell = lambda *a, **k: rufe.append(1) or alt(*a, **k)
         try:
             for i in range(5):
                 erstes = self._render(m, i)
@@ -94,7 +95,41 @@ class FarbeTest(_Fall):
             self._render(m, 9)
             assert len(rufe) == 2
         finally:
-            RM.korrigieren = alt
+            RM.korrigieren_schnell = alt
+
+    def test_schnelle_rechnung_gleicht_der_geprueften(self):
+        import random
+        r = random.Random(81)
+        for _ in range(300):
+            px = [tuple(r.randrange(256) for _ in range(3)) for _ in range(40)]
+            kw = dict(helligkeit=r.uniform(0, 4), kontrast=r.uniform(0, 4),
+                      saettigung=r.uniform(0, 4), gamma=r.uniform(0.1, 10))
+            ergebnis = korrigieren_schnell(px, **kw)
+            soll = korrigieren(px, **kw)
+            # Potenz kann je Plattform in der letzten Stelle abweichen: hoechstens eine Stufe
+            assert max(abs(a - b) for p, q in zip(ergebnis, soll) for a, b in zip(p, q)) <= 1, kw
+        assert all(type(v) is int for p in ergebnis for v in p)
+        assert korrigieren_schnell([]) == []
+
+    def test_unendliches_tempo_bricht_den_takt_nicht_ab(self):
+        rel = self._verlauf()
+        m = self._matrix(3, 3, media_path=rel, media_fahrt="hinein", media_abspielart="pingpong")
+        for tempo in (float("inf"), float("nan"), 1e308, "x", None, -3):
+            m.params["media_tempo"] = tempo
+            for t in (0.0, 5.0, -5.0):
+                assert len(self._render(m, t)) == 9
+        m.params["media_brightness"] = "hell"
+        assert len(self._render(m, 1.0)) == 9
+
+    def test_umstellen_im_betrieb_wird_nicht_schwarz(self):
+        rel = self._png("f.png", [[(200, 50, 100), (200, 50, 100)]])
+        m = self._matrix(2, 1, media_path=rel)
+        assert self._render(m, 0) == [(200, 50, 100)] * 2
+        m.params["media_fahrt"] = "hinein"
+        sofort = m._render_media(0.0, 2, 1)          # Folge ist noch nicht fertig
+        assert sofort == [(200, 50, 100)] * 2
+        m.params["media_path"] = "fehlt.png"         # anderes Medium: nichts Altes zeigen
+        assert m._render_media(0.0, 2, 1) == [(0, 0, 0)] * 2
 
     def test_unsinn_aus_der_show_datei_stuerzt_nicht_ab(self):
         rel = self._png("f.png", [[(200, 50, 100)]])
