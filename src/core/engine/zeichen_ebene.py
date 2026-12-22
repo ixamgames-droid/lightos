@@ -8,6 +8,10 @@ Diese Zeichnung ist eine EIGENE Ausgabe-Ebene mit Pegel (0..1):
     p = Pegel des Elements
     Ergebnis = u + (w - u) * p        (gerundet, 0..255)
 
+Das ist die Mischart „normal“. Andere Mischarten (addieren, aufhellen, …)
+ersetzen ``w`` durch einen Zielwert aus ``u`` und ``w``, siehe
+``zeichen_misch.py``; der Pegel wirkt danach gleich.
+
 Warum eine eigene Ebene und nicht der Programmer:
 
 * Der Programmer schreibt Farbkanaele, die eine laufende Funktion (Matrix)
@@ -34,6 +38,8 @@ from __future__ import annotations
 
 import threading
 
+from .zeichen_misch import MISCHARTEN, mischen
+
 FARB_ATTRIBUTE = ("color_r", "color_g", "color_b")
 
 
@@ -42,16 +48,20 @@ class ZeichenEbenen:
 
     def __init__(self):
         self._lock = threading.Lock()
-        # besitzer -> (pegel, {(fid, kopf|None): (r, g, b)})
-        self._ebenen: dict[str, tuple[float, dict]] = {}
+        # besitzer -> (pegel, {(fid, kopf|None): (r, g, b)}, mischart)
+        self._ebenen: dict[str, tuple[float, dict, str]] = {}
 
-    def setzen(self, besitzer: str, pegel: float, pixel: dict) -> None:
+    def setzen(self, besitzer: str, pegel: float, pixel: dict,
+               art: str = "normal") -> None:
         """Ebene des Besitzers ersetzen. ``pixel``: ``{(fid, kopf): (r,g,b)}``;
-        ``kopf`` None = ganzes Geraet. Leere Pixel oder Pegel 0 = Ebene weg."""
+        ``kopf`` None = ganzes Geraet. Leere Pixel oder Pegel 0 = Ebene weg.
+        Eine unbekannte Mischart gilt als „normal“."""
         try:
             p = max(0.0, min(1.0, float(pegel)))
         except (TypeError, ValueError):
             p = 0.0
+        if art not in MISCHARTEN:
+            art = "normal"
         sauber: dict = {}
         for k, rgb in (pixel or {}).items():
             try:
@@ -65,7 +75,7 @@ class ZeichenEbenen:
             if p <= 0.0 or not sauber:
                 self._ebenen.pop(besitzer, None)
             else:
-                self._ebenen[besitzer] = (p, sauber)
+                self._ebenen[besitzer] = (p, sauber, art)
 
     def entfernen(self, besitzer: str) -> None:
         with self._lock:
@@ -79,8 +89,15 @@ class ZeichenEbenen:
         return bool(self._ebenen)
 
     def ebene(self, besitzer: str):
+        """``(pegel, pixel)`` des Besitzers oder None."""
         with self._lock:
-            return self._ebenen.get(besitzer)
+            e = self._ebenen.get(besitzer)
+        return e[:2] if e is not None else None
+
+    def mischart(self, besitzer: str) -> str | None:
+        with self._lock:
+            e = self._ebenen.get(besitzer)
+        return e[2] if e is not None else None
 
     def anwenden(self, scratch: dict, fix_index: dict, fixture_uses_dmx=None) -> None:
         """Alle Ebenen in die Scratch-Universen mischen (Reihenfolge: Einfuege-
@@ -90,7 +107,7 @@ class ZeichenEbenen:
             return
         with self._lock:
             ebenen = list(self._ebenen.values())
-        for pegel, pixel in ebenen:
+        for pegel, pixel, art in ebenen:
             for (fid, kopf), farbe in pixel.items():
                 entry = fix_index.get(fid)
                 if not entry:
@@ -115,7 +132,11 @@ class ZeichenEbenen:
                         continue
                     w = farbe[FARB_ATTRIBUTE.index(a)]
                     u = su.get_channel(addr)
-                    su.set_channel(addr, max(0, min(255, int(round(u + (w - u) * pegel)))))
+                    if art == "normal":
+                        neu = max(0, min(255, int(round(u + (w - u) * pegel))))
+                    else:
+                        neu = mischen(u, w, pegel, art)
+                    su.set_channel(addr, neu)
 
 
 #: Die eine Instanz, die der Renderer liest und die VC beschreibt.
