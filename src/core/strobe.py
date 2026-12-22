@@ -33,6 +33,7 @@ sich nichts, und Farbe/Dimmer bleiben davon unberuehrt.
 """
 from __future__ import annotations
 
+import math
 import re
 
 #: Naeherung ohne Frequenzangabe im Profil (Hz am unteren/oberen Bereichsende).
@@ -219,3 +220,37 @@ def blitz_an(bild: int, hz: float, fps: float, deckel_hz: float = DECKEL_HZ,
     if not periode:
         return True
     return int(bild) % periode < an
+
+
+def strobe_takt_ms(zeichenzeit_ms, bisher_ms=None, *, basis_ms=50, anteil=0.33, hysterese=0.15, deckel_ms=1000) -> int:
+    """Bestimmt den Zeitgeber-Abstand (ms) fuer den Strobe-Takt der 2D-Live-Ansicht.
+
+    UI-135: fester Zeichentakt im Strobe-Takt
+    """
+    # --- Parameter validieren ---
+    if basis_ms < 1:
+        raise ValueError("basis_ms muss mindestens 1 sein")
+    if anteil <= 0 or anteil > 1:
+        raise ValueError("anteil muss im Bereich (0, 1] liegen")
+    if hysterese < 0:
+        raise ValueError("hysterese darf nicht negativ sein")
+    if deckel_ms < basis_ms:
+        raise ValueError("deckel_ms darf nicht kleiner als basis_ms sein")
+
+    # --- Zielwert berechnen ---
+    # zeichenzeit_ms: nicht endlich oder negativ -> wie 0 behandeln
+    if not math.isfinite(zeichenzeit_ms) or zeichenzeit_ms < 0:
+        ziel = basis_ms
+    else:
+        ziel = max(basis_ms, math.ceil(zeichenzeit_ms / anteil))
+        ziel = min(ziel, deckel_ms)
+
+    # --- Hysterese pruefen ---
+    if bisher_ms is None or not math.isfinite(bisher_ms) or bisher_ms <= 0:
+        return int(ziel)
+
+    abweichung = abs(ziel - bisher_ms) / bisher_ms
+    if abweichung <= hysterese:
+        return int(bisher_ms)
+
+    return int(ziel)
