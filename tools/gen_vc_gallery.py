@@ -9,7 +9,10 @@ mit QPainter in ein QImage gemalt und per QBuffer-PNG-Roundtrip nach PIL gebrach
 Lauf (headless):  QT_QPA_PLATFORM=offscreen venv/Scripts/python tools/gen_vc_gallery.py
                                             (Windows: venv/Scripts/python.exe, Linux/macOS: ./venv/bin/python)
 """
-import _gen_env  # noqa: F401
+from _hilfe import nur_hilfe  # noqa: E402
+if __name__ == "__main__":
+    nur_hilfe(__doc__)      # TOOL-31: vor den Importen, die schon Fenster oeffnen
+import _gen_env  # noqa: F401,E402
 import io
 import json
 import math

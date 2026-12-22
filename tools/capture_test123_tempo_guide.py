@@ -4,6 +4,9 @@ Die Show wird nur im Arbeitsspeicher angepasst. ``test123.lshow`` wird nicht
 gespeichert oder veraendert.
 """
 from __future__ import annotations
+from _hilfe import nur_hilfe  # noqa: E402
+if __name__ == "__main__":
+    nur_hilfe(__doc__)      # TOOL-31: vor den Importen, die schon Fenster oeffnen
 
 import os
 import sys
