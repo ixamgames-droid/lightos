@@ -41,6 +41,8 @@ ALLOWED_KEYS = {
     "segment_count", "hue_spread", "rainbow_movement", "crossfade_hold", "fixture_fade",
     # FM-81: Medien-Ebene (Bild/GIF) — _render_media
     "media_fit", "media_rotation", "media_brightness", "media_tempo", "media_loop",
+    "media_kontrast", "media_saettigung", "media_gamma", "media_abspielart",
+    "media_fahrt", "media_fahrt_dauer",
 }
 ALLOWED_KINDS = {"int", "float", "bool", "select", "color", "color_sequence", "action"}
 

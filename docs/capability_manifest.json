@@ -3205,6 +3205,33 @@
           ]
         },
         {
+          "key": "media_kontrast",
+          "label": "Bild-Kontrast",
+          "kind": "float",
+          "range": [
+            0.0,
+            2.0
+          ]
+        },
+        {
+          "key": "media_saettigung",
+          "label": "Bild-Sättigung",
+          "kind": "float",
+          "range": [
+            0.0,
+            2.0
+          ]
+        },
+        {
+          "key": "media_gamma",
+          "label": "Bild-Gamma",
+          "kind": "float",
+          "range": [
+            0.2,
+            4.0
+          ]
+        },
+        {
           "key": "media_tempo",
           "label": "Bild-Tempo",
           "kind": "float",
@@ -3217,6 +3244,38 @@
           "key": "media_loop",
           "label": "Schleife",
           "kind": "bool"
+        },
+        {
+          "key": "media_abspielart",
+          "label": "Abspielart",
+          "kind": "select",
+          "options": [
+            "durchlaufend",
+            "pingpong"
+          ]
+        },
+        {
+          "key": "media_fahrt",
+          "label": "Kamerafahrt",
+          "kind": "select",
+          "options": [
+            "aus",
+            "hinein",
+            "heraus",
+            "nach_rechts",
+            "nach_links",
+            "nach_unten",
+            "nach_oben"
+          ]
+        },
+        {
+          "key": "media_fahrt_dauer",
+          "label": "Fahrt-Dauer (s)",
+          "kind": "float",
+          "range": [
+            1.0,
+            60.0
+          ]
         }
       ]
     }

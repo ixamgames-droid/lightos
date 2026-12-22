@@ -13,6 +13,9 @@ Maus malen:
   gehalten, Umschalten verliert nichts),
 * **Merken / Abruf** — die aktuelle Zeichnung als Bild beim Element ablegen
   und gemerkte Bilder der Reihe nach wieder abrufen,
+* **Mischart** — wie die Zeichnung auf das Laufende wirkt (ueberdecken,
+  addieren, nur aufhellen, …); Auswahl als Menue, damit beim Umschalten in
+  der Show keine Zwischenstufen aufblitzen,
 * **Pegel** — senkrechter Regler rechts: wie stark die Zeichnung ueber dem
   liegt, was sonst laeuft.
 
@@ -32,8 +35,11 @@ import time
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox,
-                               QFormLayout, QLabel, QLineEdit, QPushButton,
+                               QFormLayout, QLabel, QLineEdit, QMenu, QPushButton,
                                QToolTip, QVBoxLayout, QWidget)
+
+from src.core.engine.zeichen_linie import linie
+from src.core.engine.zeichen_misch import MISCHARTEN
 
 from .vc_style import touch_aktiv
 from .vc_widget import VCWidget
@@ -53,10 +59,21 @@ KNOEPFE = (
     (FUELLEN, "Füllen"),
     ("farbe", "Farbe"),
     ("aufloesung", "1×1"),
+    ("mischart", "Normal"),
     ("loeschen", "Löschen"),
     ("merken", "Merken"),
     ("abruf", "Abruf"),
 )
+
+#: Mischart -> (Knopftext, Menuetext)
+MISCH_TEXTE = {
+    "normal": ("Normal", "Normal – überdeckt, was läuft"),
+    "addieren": ("Addieren", "Addieren – Farben zusammenzählen"),
+    "multiplizieren": ("Filtern", "Filtern – wie eine Farbfolie davor (multiplizieren)"),
+    "aufhellen": ("Heller", "Heller – der jeweils hellere Wert gewinnt"),
+    "abdunkeln": ("Dunkler", "Dunkler – der jeweils dunklere Wert gewinnt"),
+    "differenz": ("Differenz", "Differenz – Unterschied der beiden Farben"),
+}
 
 #: VCB-52: Erklaerung je Knopf (Tooltip; die Beschriftung kann gekuerzt sein)
 KNOPF_HILFE = {
@@ -65,12 +82,14 @@ KNOPF_HILFE = {
     FUELLEN: "Füllen: zusammenhängende Fläche gleicher Farbe umfärben",
     "farbe": "Farbe: Pinselfarbe wählen",
     "aufloesung": "Auflösung: wie viele Rasterzellen ein Malpunkt fasst",
+    "mischart": "Mischart: wie die Zeichnung auf das wirkt, was gerade läuft",
     "loeschen": "Löschen: ganze Zeichnung weg (zweimal tippen, innerhalb 3 s)",
     "merken": "Merken: aktuelle Zeichnung als Bild ablegen",
     "abruf": "Abruf: gemerkte Bilder der Reihe nach abrufen",
 }
 #: Breitester Text, den ein Knopf zeigen kann (fuer die Spaltenzahl)
-_BREITESTE = tuple(t for _k, t in KNOEPFE) + ("Sicher?", "Abruf 9/9")
+_BREITESTE = tuple(t for _k, t in KNOEPFE) + ("Sicher?", "Abruf 9/9") + tuple(
+    kurz for kurz, _lang in MISCH_TEXTE.values())
 
 
 def _state():
@@ -109,8 +128,11 @@ class VCPixelraster(VCWidget):
         self.farbe: QColor = QColor("#ff0000")
         self.werkzeug: str = PINSEL
         self.aufloesung: int = 1
+        self.mischart: str = "normal"
         self._raster: tuple[int, int, dict] | None = None   # (cols, rows, pos)
         self._zug: str | None = None                # "malen" / "pegel" / Knopf
+        self._letzte_zelle: tuple[int, int] | None = None   # Strich: letzter Punkt
+        self._misch_menue: QMenu | None = None
         self._loeschen_scharf_bis = 0.0
         # VCB-52: nach Ablauf faellt 'Sicher?' sichtbar auf 'Löschen' zurueck
         # (vorher blieb die Anzeige stehen, der Tipp darauf loeschte nicht).
@@ -219,7 +241,8 @@ class VCPixelraster(VCWidget):
 
     def _ebene_melden(self) -> None:
         try:
-            _ebenen().setzen(self.widget_id, self.pegel, self.ausgabe_pixel())
+            _ebenen().setzen(self.widget_id, self.pegel, self.ausgabe_pixel(),
+                              self.mischart)
         except Exception as e:
             print(f"[VCPixelraster] Ebene melden: {e}")
 
@@ -249,15 +272,38 @@ class VCPixelraster(VCWidget):
         if w == FUELLEN:
             geaendert = self._fuellen(c, r)
         else:
-            farbe = self.farbe.name() if w == PINSEL else None
-            geaendert = False
-            for cc, rr in self._block(c, r):
-                k = _schluessel(cc, rr)
-                if farbe is None:
-                    geaendert |= self.pixel.pop(k, None) is not None
-                elif self.pixel.get(k) != farbe:
-                    self.pixel[k] = farbe
-                    geaendert = True
+            geaendert = self._block_malen(c, r, w)
+        if geaendert:
+            self._ebene_melden()
+            self.update()
+        return geaendert
+
+    def _block_malen(self, c: int, r: int, werkzeug: str) -> bool:
+        farbe = self.farbe.name() if werkzeug == PINSEL else None
+        geaendert = False
+        for cc, rr in self._block(c, r):
+            k = _schluessel(cc, rr)
+            if farbe is None:
+                geaendert |= self.pixel.pop(k, None) is not None
+            elif self.pixel.get(k) != farbe:
+                self.pixel[k] = farbe
+                geaendert = True
+        return geaendert
+
+    def strich(self, von: tuple[int, int], bis: tuple[int, int]) -> bool:
+        """Pinsel/Radierer von Zelle ``von`` bis ``bis`` ohne Luecken ziehen.
+
+        Bei schnellem Wischen liefert die Maus nur einzelne Punkte; dazwischen
+        laeuft hier eine Linie (im Malpunkt-Raster der Aufloesung). Die Ebene
+        wird je Strich nur einmal gemeldet. True = geaendert."""
+        cols, rows, _pos = self.raster()
+        if self.werkzeug == FUELLEN or any(
+                not (0 <= c < cols and 0 <= r < rows) for c, r in (von, bis)):
+            return False
+        n = max(1, int(self.aufloesung))
+        geaendert = False
+        for bc, br in linie(von[0] // n, von[1] // n, bis[0] // n, bis[1] // n):
+            geaendert |= self._block_malen(bc * n, br * n, self.werkzeug)
         if geaendert:
             self._ebene_melden()
             self.update()
@@ -324,6 +370,12 @@ class VCPixelraster(VCWidget):
     def aufloesung_weiter(self) -> None:
         i = AUFLOESUNGEN.index(self.aufloesung) if self.aufloesung in AUFLOESUNGEN else 0
         self.set_aufloesung(AUFLOESUNGEN[(i + 1) % len(AUFLOESUNGEN)])
+
+    def set_mischart(self, art: str) -> None:
+        if art in MISCHARTEN and art != self.mischart:
+            self.mischart = art
+            self._ebene_melden()
+            self.update()
 
     def merken(self) -> int:
         """Aktuelle Zeichnung als Bild ablegen (hoechstens ``MAX_BILDER``,
@@ -451,6 +503,7 @@ class VCPixelraster(VCWidget):
         else:
             zelle = self.zelle_bei(p)
             self._zug = "malen" if zelle is not None else None
+            self._letzte_zelle = zelle
             if zelle is not None:
                 self.malen(*zelle)
         event.accept()
@@ -472,7 +525,9 @@ class VCPixelraster(VCWidget):
         elif self._zug == "malen" and self.werkzeug != FUELLEN:
             zelle = self.zelle_bei(p)
             if zelle is not None:
-                self.malen(*zelle)
+                self.strich(self._letzte_zelle or zelle, zelle)
+            # Ausserhalb abgesetzt: beim Wiedereintritt keine Linie quer hinueber
+            self._letzte_zelle = zelle
         event.accept()
 
     def mouseReleaseEvent(self, event):
@@ -512,6 +567,8 @@ class VCPixelraster(VCWidget):
             self._farbe_waehlen()
         elif k == "aufloesung":
             self.aufloesung_weiter()
+        elif k == "mischart":
+            self._mischart_waehlen()
         elif k == "loeschen":
             jetzt = time.monotonic()
             # VCB-52: was angezeigt wird, gilt — 'Sicher?' steht genau so lange,
@@ -526,6 +583,21 @@ class VCPixelraster(VCWidget):
             self.merken()
         elif k == "abruf":
             self.abrufen()
+
+    def _mischart_waehlen(self) -> None:
+        m = QMenu(self)
+        for art in MISCHARTEN:
+            a = m.addAction(MISCH_TEXTE[art][1])
+            a.setCheckable(True)
+            a.setChecked(art == self.mischart)
+            a.triggered.connect(lambda _c=False, x=art: self.set_mischart(x))
+        if touch_aktiv():
+            m.setStyleSheet("QMenu::item { min-height: 44px; padding: 0 18px 0 30px; }")
+        if self._misch_menue is not None:
+            self._misch_menue.deleteLater()
+        self._misch_menue = m
+        q = self.knopf_rechtecke()["mischart"]
+        m.popup(self.mapToGlobal(q.bottomLeft()))
 
     def _farbe_waehlen(self) -> None:
         from PySide6.QtWidgets import QColorDialog
@@ -561,6 +633,8 @@ class VCPixelraster(VCWidget):
     def _knopf_text(self, k: str, t: str) -> str:
         if k == "aufloesung":
             return f"{self.aufloesung}×{self.aufloesung}"
+        if k == "mischart":
+            return MISCH_TEXTE[self.mischart][0]
         if k == "loeschen" and self.loeschen_scharf():
             return "Sicher?"
         if k == "abruf" and self.bilder:
@@ -781,6 +855,7 @@ class VCPixelraster(VCWidget):
         d["farbe"] = self.farbe.name()
         d["werkzeug"] = self.werkzeug
         d["aufloesung"] = int(self.aufloesung)
+        d["mischart"] = self.mischart
         return d
 
     @staticmethod
@@ -840,4 +915,6 @@ class VCPixelraster(VCWidget):
         except (TypeError, ValueError):
             a = 1
         self.aufloesung = a if a in AUFLOESUNGEN else 1
+        art = d.get("mischart", "normal")
+        self.mischart = art if art in MISCHARTEN else "normal"
         self.raster_neu_laden()

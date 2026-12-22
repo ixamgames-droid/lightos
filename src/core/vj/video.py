@@ -38,6 +38,8 @@ import weakref
 
 import numpy as np
 
+from src.core.video_format import format_meldung
+
 from . import medien
 
 ZEITMODI = ("echtzeit", "strecken", "neustart", "halten")
@@ -252,6 +254,9 @@ class BildschirmLeser:
                 self.meldung = f"Video nicht lesbar: {self.name} (keine Bildspur)"
                 return
             vs = c.streams.video[0]
+            self.meldung = format_meldung(self.name, vs) or self.meldung
+            if vs.codec_context is None:
+                return
             try:
                 vs.thread_type = "AUTO"
             except Exception:

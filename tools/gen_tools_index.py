@@ -29,6 +29,33 @@ README = os.path.join(TOOLS, "README.md")
 SKIP = {"__init__.py"}
 
 
+#: Der Alltag: was fast jede Aufgabe braucht (gezaehlt an den Aufrufen in den
+#: Sitzungsprotokollen von Oktober bis Dezember 2026).
+ALLTAG = {"verify_loop.sh", "verify_loop.ps1", "verify_segmented.sh", "verify_segmented.ps1",
+          "session_claim.py", "pr_bereit.py", "pr_ci_status.py", "backlog_ids.py",
+          "anleitungsbilder.py", "gen_capabilities.py", "app.sh", "app.ps1"}
+
+
+def _faengt_an(*anfaenge):
+    return lambda name: name.startswith(anfaenge)
+
+
+#: Reihenfolge zaehlt: ein Werkzeug steht in der ersten Gruppe, die passt; die
+#: letzte faengt alles Uebrige, damit keins im Index fehlt.
+GRUPPEN = (
+    ("Alltag: Tests, Tafel, Merge, Bilder", lambda name: name in ALLTAG),
+    ("Demo- und Test-Shows bauen", _faengt_an("build_", "upgrade_shows", "lint_show")),
+    ("Backlog, Changelog, Doku und Listen", _faengt_an(
+        "backlog_", "changelog_", "check_doc", "gen_", "audit_", "ui_verification", "capture_",
+        "crop_", "render_", "gallery_", "web11_", "pseudonymisieren")),
+    ("Messen am Programm oder am Geraet", _faengt_an(
+        "app_messung", "benchmark_", "engine_frame", "hw5_", "mh_", "viz_", "vj_messung",
+        "verify_stage", "qt_module")),
+    ("Bibliothek, Patch, Diagnose, Pflege", lambda name: not name.startswith("_")),
+    ("Bausteine (nicht direkt aufrufen)", lambda name: True),
+)
+
+
 def py_purpose(path: str) -> str:
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -88,11 +115,15 @@ def build_readme() -> str:
         "> (`tests/test_tools_index.py` erinnert daran). Zweck-Zeile = erste",
         "> Docstring-/Synopsis-Zeile des Skripts.",
         "",
-        "| Werkzeug | Zweck |",
-        "|---|---|",
+        "Die meisten Aufgaben brauchen nur die erste Gruppe.",
     ]
-    for name, purpose in _entries(TOOLS):
-        lines.append(f"| `{name}` | {_md_escape(purpose)} |")
+    offen = _entries(TOOLS)
+    for titel, passt in GRUPPEN:
+        teil = [e for e in offen if passt(e[0])]
+        offen = [e for e in offen if not passt(e[0])]
+        if teil:
+            lines += ["", f"## {titel}", "", "| Werkzeug | Zweck |", "|---|---|"]
+            lines += [f"| `{name}` | {_md_escape(purpose)} |" for name, purpose in teil]
     lines += [
         "",
         "## _archiv/ — ausgemustert",

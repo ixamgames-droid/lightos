@@ -36,6 +36,8 @@ import shutil
 import threading
 from dataclasses import asdict, dataclass, field
 
+from src.core.video_format import format_meldung
+
 #: Praefix eines importierten Mediums im Block-Parameter ``medien``.
 PRAEFIX = "vj:"
 THUMB_GROESSE = (160, 90)
@@ -308,6 +310,9 @@ def _verarbeiten(av, pfad, h, name, endung, arbeit, melde, abbruch) -> MedienInf
         if not ein.streams.video:
             raise ImportFehler(f"Video nicht lesbar: {name} (keine Bildspur)")
         vs = ein.streams.video[0]
+        unbekannt = format_meldung(name, vs)
+        if unbekannt:
+            raise ImportFehler(unbekannt)
         cc = vs.codec_context
         rate = vs.average_rate or vs.guessed_rate
         fps = float(rate) if rate else 25.0

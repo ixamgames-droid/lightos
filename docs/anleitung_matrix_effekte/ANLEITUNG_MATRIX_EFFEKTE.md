@@ -71,10 +71,18 @@ auf das Raster der Gruppe legen — z. B. ein Logo oder einen Clip auf eine LED-
      Hochkant gefilmte Handy-Videos richtet LightOS vorher selbst auf (wie bei Fotos).
    - **Bild-Helligkeit:** dunkelt nur die Farbe ab. Der Dimmer läuft wie bei jedem
      Farb-Effekt **nicht** automatisch mit.
+   - **Bild-Kontrast, Bild-Sättigung, Bild-Gamma:** Farbkorrektur, 1 = unverändert.
+     Sättigung 0 ergibt Schwarz-Weiß; Gamma unter 1 macht die Mitteltöne dunkler, das
+     hilft gegen flaue Bilder auf LED.
    - **Bild-Tempo:** 1 = Originaltempo des GIFs bzw. Videos, 2 = doppelt so schnell. Der
      Schritte-Regler ändert das Abspieltempo nicht. **Rückwärts** spielt GIF und Video
      rückwärts.
    - **Schleife:** aus = das letzte Bild bleibt stehen.
+   - **Abspielart** (mit Schleife): *Durchlaufend* beginnt nach dem Ende von vorn,
+     *Ping-Pong* läuft hin und her.
+   - **Kamerafahrt** (nur Standbilder): hinein- oder herauszoomen oder nach rechts,
+     links, unten, oben über das Bild fahren; **Fahrt-Dauer** in Sekunden. Für hin und
+     zurück die Abspielart *Ping-Pong* nehmen.
 
 Das Bild wird beim Zuweisen **im Hintergrund** auf die Rastergröße umgerechnet; die
 DMX-Ausgabe liest danach nur noch fertige Pixel und ruckelt nicht. Bis dahin bleibt die
@@ -89,11 +97,13 @@ werden gestreamt — gehalten werden nur der Anfang und ein Fenster um die Abspi
 (höchstens 32 MB je Video). Bildraten über 50 B/s werden ausgedünnt (die Ausgabe läuft mit
 44 Hz), Quellen über 8K abgelehnt. Video braucht das Zusatzpaket **PyAV** (FFmpeg). Bei
 einer Installation aus dem Quelltext kommt es mit `requirements.txt`; im **Windows-Setup
-fehlt es derzeit** (Lizenzfrage, s. `THIRD_PARTY_NOTICES.md`) — dann meldet der Editor
-**„Video braucht das Zusatzpaket PyAV …"**, die Matrix bleibt dunkel, Bilder und GIFs
-laufen weiter.
+fehlt es derzeit** (es kommt, sobald es eine Fassung nur mit LGPL-Bausteinen gibt, s.
+`THIRD_PARTY_NOTICES.md`) — dann meldet der Editor **„Video braucht das Zusatzpaket PyAV
+…"**, die Matrix bleibt dunkel, Bilder und GIFs laufen weiter. Kennt LightOS das Format
+eines Videos nicht, steht das in der Meldung, zusammen mit dem Weg: die Datei z. B. mit
+dem kostenlosen HandBrake als MP4 mit H.264 speichern und noch einmal wählen.
 
-**Noch nicht:** Bildausschnitt wählen und Farbkorrektur; ein langes (gestreamtes) Video,
+**Noch nicht:** einen festen Bildausschnitt wählen; ein langes (gestreamtes) Video,
 das gleichzeitig in der Editor-Vorschau und live an einer anderen Stelle läuft, springt.
 
 ---

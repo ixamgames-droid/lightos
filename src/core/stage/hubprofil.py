@@ -163,3 +163,23 @@ def dmx_zu_hoehe(grob: int, fein: int, min_m: float, max_m: float) -> float:
         raise ValueError("fein muss ein int-Wert zwischen 0 und 255 sein.")
     wert = grob * 256 + fein
     return min_m + wert / 65535 * (max_m - min_m)
+
+
+
+def fahrt_pruefen(start_m: float, ziel_m: float, cue_zeit_s: float, v_max: float, a_max: float) -> dict:
+    """Prueft, ob die Cue-Zeit fuer die Fahrt ausreicht.
+
+    Gibt zurueck: {"ok": bool, "noetig_s": float, "text": str}.
+    """
+    if isinstance(cue_zeit_s, bool) or not isinstance(cue_zeit_s, (int, float)):
+        raise ValueError("cue_zeit_s muss eine Zahl sein.")
+    if not isfinite(cue_zeit_s):
+        raise ValueError("cue_zeit_s muss endlich sein.")
+    if cue_zeit_s < 0:
+        raise ValueError("cue_zeit_s muss >= 0 sein.")
+
+    T = fahrzeit(start_m, ziel_m, v_max, a_max)
+    ok = T <= cue_zeit_s + 1e-9
+    noetig_s = round(T, 3)
+    text = "" if ok else f"Fahrt braucht mindestens {T:.1f} s, Cue hat {cue_zeit_s:.1f} s"
+    return {"ok": ok, "noetig_s": noetig_s, "text": text}

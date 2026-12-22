@@ -192,6 +192,101 @@ def test_mit_der_maus_ziehen_malt_eine_spur(st):
     assert _werte(dmx, _kopf_adr(3)) == (0, 0, 0)
 
 
+def _voll(p, cols, rows):
+    """Freies Raster ohne Patch (nur die Zeichnung zaehlt)."""
+    p._raster = (cols, rows, {})
+    return p
+
+
+def test_schnelles_wischen_laesst_keine_luecken(st):
+    p = _raster()
+    _maus(p, QEvent.Type.MouseButtonPress, p.zelle_mitte(0, 0))
+    _maus(p, QEvent.Type.MouseMove, p.zelle_mitte(3, 0))      # ein einziger Sprung
+    _maus(p, QEvent.Type.MouseButtonRelease, p.zelle_mitte(3, 0))
+    assert set(p.pixel) == {"0,0", "1,0", "2,0", "3,0"}
+    # Radierer ebenso
+    p.set_werkzeug(RADIERER)
+    _maus(p, QEvent.Type.MouseButtonPress, p.zelle_mitte(3, 0))
+    _maus(p, QEvent.Type.MouseMove, p.zelle_mitte(0, 0))
+    assert p.pixel == {}
+
+
+def test_neuer_strich_und_wiedereintritt_verbinden_nicht(st):
+    p = _voll(_raster(), 20, 10)
+    _klick(p, p.zelle_mitte(0, 0))
+    _klick(p, p.zelle_mitte(19, 0))
+    assert set(p.pixel) == {"0,0", "19,0"}, "zwei Tipps sind kein Strich"
+    p.pixel = {}
+    _maus(p, QEvent.Type.MouseButtonPress, p.zelle_mitte(0, 5))
+    _maus(p, QEvent.Type.MouseMove, QPoint(-30, -30))         # Raster verlassen
+    _maus(p, QEvent.Type.MouseMove, p.zelle_mitte(19, 5))
+    assert set(p.pixel) == {"0,5", "19,5"}
+
+
+def test_strich_beachtet_aufloesung_und_meldet_einmal(st, monkeypatch):
+    p = _voll(_raster(), 20, 10)
+    p.set_aufloesung(2)
+    gemeldet = []
+    monkeypatch.setattr(p, "_ebene_melden", lambda: gemeldet.append(1))
+    assert p.strich((0, 0), (19, 9))
+    assert len(gemeldet) == 1
+    bloecke = {(int(k.split(",")[0]) // 2, int(k.split(",")[1]) // 2) for k in p.pixel}
+    assert len(p.pixel) == 4 * len(bloecke) and len(bloecke) == 10
+    assert not p.strich((0, 0), (19, 9)), "nichts Neues gemalt"
+    assert not p.strich((0, 0), (20, 0)) and not p.strich((-1, 0), (3, 0))
+    p.set_werkzeug(FUELLEN)
+    assert not p.strich((0, 0), (5, 0))
+
+
+@pytest.mark.parametrize("art,soll", [
+    ("normal", (0, 255, 0)), ("addieren", (200, 255, 100)), ("multiplizieren", (0, 0, 0)),
+    ("aufhellen", (200, 255, 100)), ("abdunkeln", (0, 0, 0)), ("differenz", (200, 255, 100))])
+def test_mischart_bis_ins_dmx(st, art, soll):
+    st.set_programmer_value(2, "color_r", 200)
+    st.set_programmer_value(2, "color_b", 100)
+    p = _raster()
+    p.set_farbe("#00ff00")
+    p.malen(0, 1)
+    p.set_mischart(art)
+    dmx = _dmx(st)
+    assert _werte(dmx, PAR_ADR) == soll
+    assert dmx[DIMMER[2] - 1] == 0, "Dimmer nie mitgezogen"
+    p.set_pegel(0.0)
+    assert _werte(_dmx(st), PAR_ADR) == (200, 0, 100)
+
+
+def test_mischart_menue_speichern_und_unbekannt(st):
+    p = _raster()
+    p.malen(0, 0)
+    _knopf(p, "mischart")
+    m = p._misch_menue
+    assert m is not None and m.isVisible()
+    assert [a.text() for a in m.actions() if a.isChecked()] == ["Normal – überdeckt, was läuft"]
+    assert p.mischart == "normal", "Oeffnen allein aendert nichts"
+    next(a for a in m.actions() if a.text().startswith("Addieren")).trigger()
+    m.close()
+    assert p.mischart == "addieren" and EBENEN.mischart(p.widget_id) == "addieren"
+    d = p.to_dict()
+    q = _raster()
+    q.apply_dict(d)
+    assert q.mischart == "addieren"
+    d["mischart"] = "quatsch"
+    q.apply_dict(d)
+    assert q.mischart == "normal"
+    del d["mischart"]                       # Show von vor der Mischart
+    q.apply_dict(d)
+    assert q.mischart == "normal"
+    p.set_mischart("quatsch")
+    assert p.mischart == "addieren"
+
+
+def test_mischart_ist_bedienung_und_keine_show_aenderung():
+    from src.core.show import show_file
+    felder = next(v["VCPixelraster"] for v in vars(show_file).values()
+                  if isinstance(v, dict) and "VCPixelraster" in v)
+    assert "mischart" in felder and "pixel" not in felder
+
+
 def test_ebene_liegt_ueber_dem_darunter_mit_pegel(st):
     st.set_programmer_value(2, "color_r", 200)
     st.set_programmer_value(2, "color_b", 100)

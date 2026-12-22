@@ -10,6 +10,7 @@ Nach jeder Code-Änderung an Widgets/Enums/Algos/Params neu laufen lassen
 from __future__ import annotations
 
 import _werkzeug_sandbox  # noqa: F401  (TOOL-27: eigene Sandbox, vor jedem src-Import)
+import argparse
 import os
 import sys
 
@@ -28,7 +29,14 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(_ROOT, "docs")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    # Ohne argparse schrieb auch ``--help`` die Dateien neu (22.12.2026).
+    argparse.ArgumentParser(
+        prog="gen_capabilities.py",
+        description="Schreibt docs/capability_manifest.json und docs/CAPABILITIES.md "
+                    "neu aus dem Code. Noetig, wenn sich Effekte, Parameter oder "
+                    "VC-Elemente aendern (tests/test_capability_manifest.py)."
+    ).parse_args(argv)
     json_path, md_path = write_manifest(OUT_DIR)
     print(f"Geschrieben:\n  {json_path}\n  {md_path}")
     return 0

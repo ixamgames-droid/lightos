@@ -9,6 +9,9 @@ Aufruf:  venv/Scripts/python.exe tools/render_apc_pages.py
 Ergebnis: docs/images/apc_page_0_farben.png … apc_page_5_color-chase.png
 """
 from __future__ import annotations
+from _hilfe import nur_hilfe  # noqa: E402
+if __name__ == "__main__":
+    nur_hilfe(__doc__)      # TOOL-31: vor den Importen, die schon Fenster oeffnen
 import json
 import os
 import sys

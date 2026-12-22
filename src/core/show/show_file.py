@@ -2024,7 +2024,7 @@ _LIVE_FELDER_LIVE_VIEW_META = ("zoom",)          # Ansicht, wie das Fensterlayou
 #:   VCRaumPad           ziel, hoehe, flaeche,    Ziel antippen (Boden/Wand),
 #:                       wand_hoehe               Zielhoehe (UI-127)
 #:   VCPixelraster       pegel, farbe, werkzeug,  Werkzeug, Pegel, Abruf
-#:                       aufloesung, abruf_index  (VCB-51; Zeichnung = Inhalt)
+#:                       aufloesung, abruf_index, mischart  (VCB-51; Zeichnung = Inhalt)
 #:   VCTempoBusController source, factor, fixed_bpm  Quelle/Tap, Faktor, Fix-Rad
 #:   VCMultiLiveEditor   joint                    Dropdown „Alle gemeinsam" (VCB-49)
 #: Bewusst NICHT live: VCColor-Farbe (der Doppelklick-Waehler aendert, WAS die
@@ -2044,7 +2044,8 @@ _LIVE_FELDER_VC = {
     # Bedienung im Run-Modus. Die Zeichnung selbst (pixel) und die gemerkten
     # Bilder sind Inhalt: Malen macht die Show "geaendert" (Rueckfrage beim
     # Schliessen), damit eine Zeichnung nicht still verloren geht.
-    "VCPixelraster": ("pegel", "farbe", "werkzeug", "aufloesung", "abruf_index"),
+    "VCPixelraster": ("pegel", "farbe", "werkzeug", "aufloesung", "abruf_index",
+                      "mischart"),
     "VCTempoBusController": ("source", "factor", "fixed_bpm"),
     # VCB-49: Wahl „Alle gemeinsam" im Dropdown = Bedienung (wie die Einzel-
     # Auswahl, die gar nicht gespeichert wird); der Haken-Satz joint_checked

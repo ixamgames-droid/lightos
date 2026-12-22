@@ -40,6 +40,25 @@ class ToolsIndexTest(unittest.TestCase):
                    if f"`_archiv/{n}`" not in text and f"`{n}`" not in text]
         self.assertEqual(missing, [], f"Archiv-Tools ohne Index-Eintrag: {missing} {HINT}")
 
+    def test_jedes_werkzeug_steht_in_genau_einer_gruppe(self):
+        zeilen = [z for z in self._readme().splitlines() if z.startswith("| `")]
+        namen = [z.split("`")[1] for z in zeilen]
+        self.assertEqual(len(namen), len(set(namen)))
+        self.assertEqual(set(namen), set(_scripts(TOOLS)))
+
+    def test_hilfe_von_gen_capabilities_schreibt_nichts(self):
+        """``--help`` schrieb frueher die Dateien neu statt Hilfe zu zeigen."""
+        import subprocess
+        import sys
+        ziel = os.path.join(REPO, "docs", "capability_manifest.json")
+        vorher = os.stat(ziel).st_mtime_ns
+        r = subprocess.run([sys.executable, os.path.join(TOOLS, "gen_capabilities.py"), "--help"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           cwd=REPO, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr[-500:])
+        self.assertIn("capability_manifest.json", r.stdout)
+        self.assertEqual(os.stat(ziel).st_mtime_ns, vorher)
+
     def test_no_ghost_entries(self):
         import re
         text = self._readme()

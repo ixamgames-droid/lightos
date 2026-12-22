@@ -1,5 +1,8 @@
 """Rendert die 5 Banks der Neue_Demo_2026-Show als PNG (für die Doku/Vorschau)."""
 from __future__ import annotations
+from _hilfe import nur_hilfe  # noqa: E402
+if __name__ == "__main__":
+    nur_hilfe(__doc__)      # TOOL-31: vor den Importen, die schon Fenster oeffnen
 import json
 import os
 import sys
