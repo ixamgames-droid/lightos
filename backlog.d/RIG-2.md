@@ -1,7 +1,7 @@
 ID: RIG-2
 Prioritaet: P2
 Status: teils
-Status-Notiz: Rechenkerne Fahrprofil (fahrzeit/position), Hoehe <-> 16-Bit-DMX und Gleichlauf mehrerer Hubpunkte, Pruefung Cue-Zeit gegen Fahrzeit geliefert; offen: Recherche, Modell, Freigabe, Cue-Fahrt, 3D
+Status-Notiz: Rechenkerne Fahrprofil (fahrzeit/position), Hoehe <-> 16-Bit-DMX und Gleichlauf mehrerer Hubpunkte, Pruefung Cue-Zeit gegen Fahrzeit geliefert; Konzept liegt zur Entscheidung vor; offen: Modell und 3D (Stufen A/B), Ausgabe nur nach Ja (Stufe C)
 Nach: RIG-1
 Titel: Fahrbare Traversen: Kettenzuege/Winden per DMX rauf und runter, im 3D-Visualisierer mitbewegt
 
@@ -15,3 +15,5 @@ Titel: Fahrbare Traversen: Kettenzuege/Winden per DMX rauf und runter, im 3D-Vis
 5. **Sicherheit:** LightOS treibt nie selbst Motoren an und sendet nur Zielwerte an eine zugelassene Motorsteuerung mit eigenem Not-Halt, Endschaltern und Lastueberwachung. In LightOS: Freigabe nur bewusst (scharf/unscharf wie bei Lasern), nach Show-Laden und Neustart unscharf; „Alles Weiss“, Matrix-, EFX- und Zufalls-Effekte fassen Hubachsen nie an; BLACKOUT laesst die Position unveraendert (kein ungewollter Sprung), NOT-AUS-Verhalten festlegen und dokumentieren. Hinweis: Lasten ueber Personen nur nach den genannten Regeln und mit befaehigter Person; die Software ersetzt keine Abnahme oder Freigabe.
 
 **Erledigt, wenn:** eine Traverse an zwei Hubpunkten in LightOS als fahrbar angelegt, per Cue mit Fahrzeit bewegt und im 3D-Visualisierer mit begrenzter Geschwindigkeit samt Lampen mitbewegt wird (Test mit festen Werten), ohne Freigabe keine Positionswerte ausgegeben werden (Test), Effekte/„Alles Weiss“ die Hubachsen nicht veraendern (Test), BLACKOUT die Position haelt (Test), Recherche und Sicherheits-Hinweis in docs/.
+
+**Recherche und Sicherheitskonzept (22.12.2026):** `docs/KONZEPT_BEWEGTE_LASTEN.md` (Regeln mit Quellen, Aufgabenteilung Windensteuerung/LightOS, Verhalten bei Ausfall, Stufen A–C). Entscheidung des Projektinhabers vom selben Tag: Steuerung mit einplanen, aber kein Code, der Werte an Antriebe ausgibt, bevor er das Konzept gesehen und ausdruecklich zugestimmt hat. Waechter: `tests/test_rig2_keine_ausgabe.py`.
