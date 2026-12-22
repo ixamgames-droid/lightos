@@ -1,6 +1,7 @@
 ID: RIG-2
 Prioritaet: P2
-Status: todo
+Status: teils
+Status-Notiz: Rechenkerne Fahrprofil (fahrzeit/position), Hoehe <-> 16-Bit-DMX und Gleichlauf mehrerer Hubpunkte geliefert; offen: Recherche, Modell, Freigabe, Cue-Fahrt, 3D
 Nach: RIG-1
 Titel: Fahrbare Traversen: Kettenzuege/Winden per DMX rauf und runter, im 3D-Visualisierer mitbewegt
 

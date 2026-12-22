@@ -1,7 +1,7 @@
 ID: VCB-51
 Prioritaet: P2
 Status: teils
-Status-Notiz: Element, Gruppen-Bindung (ueber Kennung), Matrix-Geraet-Bindung, Malen (Pinsel/Radierer/Fuellen/Loeschen, Aufloesung 1/2/4), eigene Ebene mit Pegel, Merken/Abruf, Speichern geliefert; Rest: Handy-Konsole, Mischarten, 20x40-Messung
+Status-Notiz: Element, Gruppen-Bindung (ueber Kennung), Matrix-Geraet-Bindung, Malen (Pinsel/Radierer/Fuellen/Loeschen, Aufloesung 1/2/4), eigene Ebene mit Pegel, Merken/Abruf, Speichern geliefert; Rest: Handy-Konsole, Mischarten, 20x40-Messung; Rechenkerne Pinselstrich (Linie ohne Luecken) und Mischarten geliefert, noch nicht im Element verdrahtet
 Titel: VC-Pixelraster: Matrix als eigenes Konsolen-Element, live darauf zeichnen, Aufloesung einstellbar
 
 **Herkunft:** Wunsch des Betreibers vom 22.11.2026 (loest den Rest „VC-Steuerung“ aus FM-13 ab: heute ist ein Panel in der Konsole nur ueber einzelne Koepfe ansprechbar).
