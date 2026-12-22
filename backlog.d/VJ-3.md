@@ -1,6 +1,7 @@
 ID: VJ-3
 Prioritaet: P2
-Status: todo
+Status: teils
+Status-Notiz: Rechenkern Kippwinkel <-> 16-Bit-DMX mit Endlagen-Rand und Umkehr geliefert; offen: Recherche, Fixture-Modell, Freigabe-Logik, 3D
 Nach: VJ-2
 Titel: Bewegliche Bildschirme: per DMX heben, senken und kippen, im 3D-Visualisierer mitbewegt
 

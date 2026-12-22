@@ -1,7 +1,7 @@
 ID: RIG-1
 Prioritaet: P2
 Status: teils
-Status-Notiz: Rechenkern punktlasten (zwei Aufhaengepunkte, Kragarm, Abheben) geliefert; offen: Normstuecke, Stueckliste, Belastungstabelle, Oberflaeche
+Status-Notiz: Rechenkerne punktlasten, normstuecke, stueckliste, belastung_pruefen (Herstellertabelle) und Ampel je Kettenzug geliefert; offen: Oberflaeche/Planungsansicht
 Nach: VIZ-68
 Titel: Stueckliste fuer den Aufbau: Traversen in Normlaengen, Ecken, Kleinteile, Gewichte als PDF
 

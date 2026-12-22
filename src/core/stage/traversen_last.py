@@ -155,3 +155,206 @@ def punktlasten(
         "gesamt_kg": round(gesamt, 2),
         "abheben": bool(abheben),
     }
+
+
+
+_BELASTUNG_MAX_EINTRAEGE = 200
+_BELASTUNG_STUFE_KNAPP = 0.8
+_BELASTUNG_STUFE_ZU_HOCH = 1.0
+
+
+def _belastung_endlich(wert: object, name: str) -> float:
+    """Wert als endliche float-Zahl pruefen.
+
+    Args:
+        wert: Zu pruefender Wert (irgendein Typ, der in float wandelbar ist).
+        name: Name fuer die Fehlermeldung.
+
+    Returns:
+        Der Wert als float, garantiert endlich (weder NaN noch unendlich).
+
+    Raises:
+        ValueError: Wenn der Wert keine Zahl ist oder NaN/unendlich ist.
+    """
+    try:
+        zahl = float(wert)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} muss eine Zahl sein: {wert!r}") from exc
+    if not math.isfinite(zahl):
+        raise ValueError(f"{name} muss endlich sein (kein NaN/inf): {wert!r}")
+    return zahl
+
+
+def _belastung_tabelle_pruefen(tabelle: object) -> list[tuple[float, float]]:
+    """Belastungstabelle pruefen und als Liste von (spannweite, zulaessig) liefern.
+
+    Args:
+        tabelle: Liste von (spannweite_m, zulaessig_kg) mit mindestens 2 und
+            hoechstens 200 Eintraegen.
+
+    Returns:
+        Neue Liste mit (spannweite_m, zulaessig_kg) als float-Paaren, die
+            Eingabe bleibt unveraendert.
+
+    Raises:
+        ValueError: Bei falscher Anzahl, ungueltigen Werten, nicht streng
+            aufsteigenden Spannweiten oder steigender zulassiger Last.
+    """
+    if tabelle is None:
+        raise ValueError("tabelle darf nicht None sein")
+    try:
+        eintraege = list(tabelle)
+    except TypeError as exc:
+        raise ValueError(
+            f"tabelle muss eine Liste von (spannweite_m, zulaessig_kg) sein: {tabelle!r}"
+        ) from exc
+
+    anzahl = len(eintraege)
+    if anzahl < 2:
+        raise ValueError(f"tabelle braucht mindestens 2 Eintraege: {anzahl}")
+    if anzahl > _BELASTUNG_MAX_EINTRAEGE:
+        raise ValueError(
+            "tabelle darf hoechstens "
+            f"{_BELASTUNG_MAX_EINTRAEGE} Eintraege haben: {anzahl}"
+        )
+
+    punkte: list[tuple[float, float]] = []
+    for index, eintrag in enumerate(eintraege):
+        try:
+            paar = tuple(eintrag)
+        except TypeError as exc:
+            raise ValueError(
+                f"tabelle[{index}] muss ein Paar (spannweite_m, zulaessig_kg) sein: "
+                f"{eintrag!r}"
+            ) from exc
+        if len(paar) != 2:
+            raise ValueError(
+                f"tabelle[{index}] muss genau 2 Werte haben (spannweite_m, "
+                f"zulaessig_kg): {eintrag!r}"
+            )
+
+        spanne = _belastung_endlich(paar[0], f"tabelle[{index}].spannweite_m")
+        zulaessig = _belastung_endlich(paar[1], f"tabelle[{index}].zulaessig_kg")
+        if spanne <= 0.0:
+            raise ValueError(
+                f"tabelle[{index}].spannweite_m muss > 0 sein: {spanne}"
+            )
+        if zulaessig <= 0.0:
+            raise ValueError(
+                f"tabelle[{index}].zulaessig_kg muss > 0 sein: {zulaessig}"
+            )
+
+        if punkte:
+            letzte_spanne, letzte_last = punkte[-1]
+            if spanne <= letzte_spanne:
+                raise ValueError(
+                    "Spannweiten der Tabelle muessen streng aufsteigend sein: "
+                    f"tabelle[{index}] = {spanne} <= {letzte_spanne}"
+                )
+            if zulaessig > letzte_last:
+                raise ValueError(
+                    "Die zulaessige Last der Tabelle darf mit der Spannweite nicht "
+                    f"steigen: tabelle[{index}] = {zulaessig} > {letzte_last}"
+                )
+        punkte.append((spanne, zulaessig))
+
+    return punkte
+
+
+def _belastung_wert(spanne: float, punkte: list[tuple[float, float]]) -> tuple[float, bool]:
+    """Zulaessige Gleichlast fuer eine Spannweite aus der Tabelle bestimmen.
+
+    Args:
+        spanne: Gewuenschte Spannweite in m (positiv, endlich).
+        punkte: Gepruefte Tabelle als aufsteigende (spannweite, zulaessig)-Paare.
+
+    Returns:
+        (zulaessig_kg, ausserhalb). Bei Stuetzstellen wird linear interpoliert,
+        auf einem Tabellenpunkt gilt dessen Wert. Unterhalb des ersten
+        Punkts gilt der erste Wert, oberhalb des letzten 0 (keine
+        Extrapolation nach aussen); in beiden Faellen ist "ausserhalb" True.
+    """
+    if spanne < punkte[0][0]:
+        return punkte[0][1], True
+    if spanne > punkte[-1][0]:
+        return 0.0, True
+
+    for index in range(len(punkte) - 1):
+        x0, y0 = punkte[index]
+        x1, y1 = punkte[index + 1]
+        if spanne <= x1:
+            if spanne == x0:
+                return y0, False
+            anteil = (spanne - x0) / (x1 - x0)
+            return y0 + (y1 - y0) * anteil, False
+
+    return punkte[-1][1], False
+
+
+def _belastung_stufe(auslastung: float) -> str:
+    """Auslastung in eine Rechenstufe einordnen.
+
+    Args:
+        auslastung: Ungerundete Auslastung (darf unendlich sein).
+
+    Returns:
+        "ok" bei auslastung <= 0.8, "knapp" bei 0.8 < auslastung <= 1.0,
+        sonst "zu_hoch".
+    """
+    if auslastung <= _BELASTUNG_STUFE_KNAPP:
+        return "ok"
+    if auslastung <= _BELASTUNG_STUFE_ZU_HOCH:
+        return "knapp"
+    return "zu_hoch"
+
+
+def belastung_pruefen(spannweite_m, last_kg, tabelle) -> dict:
+    """Gleichlast gegen die Hersteller-Belastungstabelle pruefen (Hinweis).
+
+    Args:
+        Spannweite und Last werden gegen eine Tabelle von (spannweite_m,
+        zulaessig_kg) abgeglichen; dazwischen wird linear interpoliert.
+
+    Args:
+        spannweite_m: Spannweite der Traverse in m, muss > 0 und endlich sein.
+        last_kg: Gleichlast in kg, muss >= 0 und endlich sein.
+        tabelle: Liste von (spannweite_m, zulaessig_kg), mindestens 2 und
+            hoechstens 200 Eintraege, Spannweiten streng aufsteigend,
+            zulaessig_kg > 0 und endlich, zulaessige Last darf nicht steigen.
+
+    Returns:
+        dict mit {"zulaessig_kg": float (1 Nachkommastelle),
+        "auslastung": float (3 Nachkommastellen, bei zulaessig 0 inf),
+        "stufe": "ok" | "knapp" | "zu_hoch", "ausserhalb": bool}.
+        Die Stufe wird aus der ungerundeten Auslastung bestimmt.
+
+    Raises:
+        ValueError: Bei ungueltigen oder unendlichen Werten, negativer Last,
+        Spannweite <= 0 oder einer ungueltigen Tabelle.
+    """
+    spanne = _belastung_endlich(spannweite_m, "spannweite_m")
+    if spanne <= 0.0:
+        raise ValueError(f"spannweite_m muss groesser 0 sein: {spanne}")
+
+    laste = _belastung_endlich(last_kg, "last_kg")
+    if laste < 0.0:
+        raise ValueError(f"last_kg muss >= 0 sein: {laste}")
+
+    punkte = _belastung_tabelle_pruefen(tabelle)
+    zulaessig, ausserhalb = _belastung_wert(spanne, punkte)
+
+    if zulaessig <= 0.0:
+        auslastung = float("inf")
+    else:
+        auslastung = laste / zulaessig
+
+    stufe = _belastung_stufe(auslastung)
+    auslastung_rund = (
+        auslastung if auslastung == float("inf") else round(auslastung, 3)
+    )
+    return {
+        "zulaessig_kg": round(zulaessig, 1),
+        "auslastung": auslastung_rund,
+        "stufe": str(stufe),
+        "ausserhalb": bool(ausserhalb),
+    }
