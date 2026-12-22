@@ -4,6 +4,7 @@ Rein rechnerisch, ohne Qt-Abhaengigkeit, nur Standardbibliothek.
 Wichtig: nur Anzeige/Planung; die echte Winde regelt ihre Fahrt selbst.
 """
 
+import math
 from math import isfinite, sqrt
 
 # Sicherheitsdeckel gegen unsinnige Werte in der Visualisierung
@@ -117,3 +118,48 @@ def position(start_m: float, ziel_m: float, t_s: float,
     # Sicherung gegen kleine Rundungsueberschreitungen (Stetigkeit/Monotonie)
     s = min(max(s, 0.0), d)
     return float(start_m + richtung * s)
+
+
+
+
+
+def _pruefe_spanne(min_m: float, max_m: float) -> None:
+    """Prueft, dass min_m < max_m, beide endlich und Spanne <= 100 m."""
+    if not math.isfinite(min_m) or not math.isfinite(max_m):
+        raise ValueError("min_m und max_m muessen endlich sein.")
+    if min_m >= max_m:
+        raise ValueError("min_m muss kleiner als max_m sein.")
+    if max_m - min_m > 100.0:
+        raise ValueError("Spanne max_m - min_m darf 100 m nicht ueberschreiten.")
+
+
+def hoehe_zu_dmx(hoehe_m: float, min_m: float, max_m: float) -> tuple[int, int]:
+    """Wandelt eine Hoehe in Metern in einen 16-Bit-DMX-Wert (grob, fein) um.
+
+    Die Hoehe wird auf [min_m, max_m] begrenzt (Clamping).
+    Der 16-Bit-Wert wird auf 0..65535 gerundet und in grob (//256) und
+    fein (%256) aufgeteilt.
+    """
+    _pruefe_spanne(min_m, max_m)
+    if not math.isfinite(hoehe_m):
+        raise ValueError("hoehe_m muss endlich sein.")
+    h = max(min_m, min(max_m, hoehe_m))
+    wert = round((h - min_m) / (max_m - min_m) * 65535)
+    grob = wert // 256
+    fein = wert % 256
+    return (grob, fein)
+
+
+def dmx_zu_hoehe(grob: int, fein: int, min_m: float, max_m: float) -> float:
+    """Wandelt einen 16-Bit-DMX-Wert (grob, fein) in eine Hoehe in Metern zurueck.
+
+    grob und fein muessen int-Werte im Bereich 0..255 sein (bool nicht erlaubt).
+    Die Rueckgabe liegt in [min_m, max_m].
+    """
+    _pruefe_spanne(min_m, max_m)
+    if isinstance(grob, bool) or not isinstance(grob, int) or not (0 <= grob <= 255):
+        raise ValueError("grob muss ein int-Wert zwischen 0 und 255 sein.")
+    if isinstance(fein, bool) or not isinstance(fein, int) or not (0 <= fein <= 255):
+        raise ValueError("fein muss ein int-Wert zwischen 0 und 255 sein.")
+    wert = grob * 256 + fein
+    return min_m + wert / 65535 * (max_m - min_m)
